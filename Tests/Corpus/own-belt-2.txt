@@ -1,0 +1,26 @@
+Item Class: Belts
+Rarity: Rare
+Sample Belt 2
+Ornate Belt
+--------
+Requires: Level 31
+--------
+Item Level: 36
+--------
+{ Implicit Modifier — Charm }
+15(15-10)% reduced Charm Charges used
+{ Implicit Modifier — Charm }
+Has 2(1-2) Charm Slots
+--------
+{ Prefix Modifier "Affecting" (Tier: 6) — Mana }
+7(5-10)% increased Flask Mana Recovery rate
+{ Prefix Modifier "Thorny" (Tier: 7) — Damage, Physical }
+2(1-2) to 3(3-4) Physical Thorns damage
+{ Prefix Modifier "Healthy" (Tier: 9) — Life }
++23(20-29) to maximum Life
+{ Suffix Modifier "of the Lion" (Tier: 6) — Attribute }
++19(17-20) to Strength
+{ Suffix Modifier "of Banishment" (Tier: 5) — Chaos, Resistance }
++11(8-11)% to Chaos Resistance
+{ Suffix Modifier "of Replenishing" (Tier: 4) }
+19(17-22)% increased Flask Charges gained

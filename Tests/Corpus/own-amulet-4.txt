@@ -1,0 +1,18 @@
+Item Class: Amulets
+Rarity: Unique
+Revered Resin
+Amber Amulet
+--------
+Requires: Level 8
+--------
+Item Level: 38
+--------
+{ Implicit Modifier — Attribute }
++13(10-15) to Strength
+--------
+{ Unique Modifier — Life }
++58(40-60) to maximum Life
+{ Unique Modifier — Life }
+20(20-30)% increased Flask Life Recovery rate
+{ Unique Modifier }
+Life Flasks gain 0.47(0.3-0.5) charges per Second

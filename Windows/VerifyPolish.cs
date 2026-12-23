@@ -1,0 +1,513 @@
+#if VERIFY_UI
+using System.Net;
+using System.Text.Json;
+namespace Lens;
+// 1.11.0. Whole window compact view, one next step per page, no idle wait before a request, faults that never cover the game.
+internal static class VerifyPolish {
+    sealed class Slow:HttpMessageHandler {
+        internal readonly List<string> Bodies=[];
+        internal TaskCompletionSource Gate=new();
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage message,CancellationToken token){
+            Bodies.Add(await message.Content!.ReadAsStringAsync(token));
+            await Gate.Task.WaitAsync(token);
+// Every asked decision gets an answer, so a group of items is complete.
+            using var doc=JsonDocument.Parse(Bodies[^1]);
+            JsonElement Questions(JsonElement e)=>e.ValueKind==JsonValueKind.Object?e.TryGetProperty("questions",out var q)?q:e.EnumerateObject().Select(p=>Questions(p.Value)).FirstOrDefault(x=>x.ValueKind!=JsonValueKind.Undefined):default;
+            var answers=Questions(doc.RootElement).EnumerateObject().Where(p=>p.Name.StartsWith("decision",StringComparison.Ordinal))
+                .ToDictionary(p=>p.Name,_=>new{choice="EQUIP",probabilities=new{EQUIP=.9,KEEP=.1}});
+            return new(HttpStatusCode.OK){Content=new StringContent(JsonSerializer.Serialize(new{answers}))};
+        }
+    }
+    // The mark is the first thing that is drawn in the middle of the page. Below it stands text, which may warn in its own color.
+    static bool WhiteMark(Control page){
+        using var shot=new Bitmap(page.Width,page.Height);
+        page.DrawToBitmap(shot,new(0,0,page.Width,page.Height));
+        int lit=0,dark=0;
+        for(int y=0;y<shot.Height && dark<10;y++){
+            bool any=false;
+            for(int x=page.Width/2-60;x<page.Width/2+60;x++){
+                var p=shot.GetPixel(x,y);int top=Math.Max(p.R,Math.Max(p.G,p.B)),low=Math.Min(p.R,Math.Min(p.G,p.B));
+                if(top<150)continue;
+                any=true;lit++;if(top-low>40)return false;
+            }
+            if(any)dark=0;else if(lit>0)dark++;
+        }
+        return lit>200;
+    }
+    static bool Until(Func<bool> done,int ms){
+        long end=Environment.TickCount64+ms;
+        while(!done() && Environment.TickCount64<end){Application.DoEvents();Thread.Sleep(2);}
+        return done();
+    }
+    const string Gear="Item Class: Boots\nRarity: Rare\nOld Trail\nLeather Boots\n--------\nEvasion Rating: 33\n--------\nItem Level: 31\n--------\n+10 to maximum Life\n+30% to Fire Resistance";
+    static Item Boots(string name,int life)=>Reader.Parse(Gear.Replace("Old Trail",name).Replace("+10","+"+life));
+    internal static void Run(string folder,Action<bool,string> check){
+        foreach(string lang in new[]{"tr","en"})Window(folder,check,lang);
+        Speed(folder,check);
+        Menus(check);
+        Sending(folder,check);
+        VerifyUpdates.Run(folder,check);
+        Panel(folder,check);
+        foreach(float unit in new[]{1f,1.25f,1.5f,2f,.8f})Dock(folder,check,unit);
+        Marks(check);
+        Knob(folder,check);
+        Frames(folder,check);
+        Resize(folder,check);
+    }
+    static double Glow(Bitmap b){
+        long sum=0,n=0;
+        for(int y=0;y<b.Height;y+=5)for(int x=0;x<b.Width;x+=5){var c=b.GetPixel(x,y);sum+=c.R+c.G+c.B;n++;}
+        return (double)sum/n;
+    }
+    // The window glides between its two sizes, turns around in the middle and never goes dark. A dock press keeps moving.
+    static void Resize(string folder,Action<bool,string> check){
+        var old=ActionButton.MotionOverride;ActionButton.MotionOverride=true;
+        string at=Path.Combine(folder,"resize-"+Guid.NewGuid().ToString("N"));
+        var state=new State{ShowOverlay=false,QuickChecks=false,ReplySound=false};
+        Words.Apply(state);state.Active.Level=state.Active.SheetLevel=48;state.Active.Record("Boots",Reader.Parse(Gear));
+        try{
+            using(var app=new Session(new Store(at),state,()=>throw new Exception("Unexpected clipboard access")){TestBridge=true}){
+                using var home=new Home(app,7){StartPosition=FormStartPosition.Manual,ShowInTaskbar=false,Opacity=.01};
+                app.Window=home;home.Show();Until(()=>home.TestDock.Visible,2000);Until(()=>false,700);
+                var full=home.ClientSize;var body=home.TestBody;
+                home.SetCompact(true);
+                var morph=home.TestMorph;
+                check(morph is {Moving:true} && home.TestBody!=body && state.CompactView && home.ClientSize==full,"the compact page is ready at once, the window starts from its own size");
+                if(morph==null)return;
+                morph.TestPause();
+                int last=int.MaxValue;bool steady=true;double first=0,least=double.MaxValue,end=0;int widest=0,wide=0;
+                for(int ms=0;ms<=420;ms+=20){
+                    var (window,picture)=morph.TestAt(ms);
+                    using(picture){double glow=Glow(picture);if(ms==0)first=glow;end=glow;least=Math.Min(least,glow);}
+                    if(last!=int.MaxValue)widest=Math.Max(widest,last-window.Width);
+                    steady&=window.Width<=last;last=wide=window.Width;
+                }
+                check(steady && wide==morph.Goal!.Value.Width && widest<(full.Width-wide)/2,"the window shrinks without a jump and ends at its goal");
+                check(least>=Math.Min(first,end)*.9,"the picture never goes dark on the way");
+                var (middle,shot)=morph.TestAt(60);shot.Dispose();
+                home.Bounds=middle;
+                morph.TestResume();
+                home.SetCompact(false);
+                check(home.TestMorph==morph && !state.CompactView && home.Width==middle.Width,"a second press turns around from the size on screen");
+                check(Until(()=>home.TestMorph==null,3000) && home.ClientSize==full && home.TestBody.ScaleDpi==body.ScaleDpi,"the window comes back to its exact size");
+                home.SetCompact(true);home.Go(8);
+                check(home.TestMorph==null && home.ClientSize.Width<full.Width && home.Page==8,"another page during the change lets the window arrive at once");
+                home.SetCompact(false);Until(()=>home.TestMorph==null,3000);home.Go(7);Until(()=>false,700);
+                var dock=home.TestDock;var tile=dock.Tiles[5];float x=tile.Left+tile.Size/2,y=GearDock.FullHeight-40;
+                dock.TestPointer(x,y);Until(()=>false,250);
+                body=home.TestBody;dock.TestDown(x,y);Until(()=>false,40);dock.TestUp(x,y);
+                check(home.Page==1 && home.TestBody!=body && dock.Moving,"a dock press opens the slot while the dock keeps moving");
+                dock.TestLeave();
+                check(Until(()=>!MotionClock.Active,3000),"nothing runs after the last movement");
+                home.Location=new(140,90);Until(()=>false,50);
+                var place=home.Location;home.WindowState=FormWindowState.Maximized;Until(()=>false,300);
+                int large=home.Width;home.SetCompact(true);
+                check(home.WindowState==FormWindowState.Normal && home.TestMorph is {Moving:true} && home.Width>large-40,"a maximized window leaves from the size it had on screen");
+                check(Until(()=>home.TestMorph==null,3000) && home.Location==place && home.ClientSize.Width<full.Width,"it arrives as a compact window at its earlier place");
+                home.SetCompact(false);Until(()=>home.TestMorph==null,3000);
+                ActionButton.MotionOverride=false;home.SetCompact(true);
+                check(home.TestMorph==null && home.ClientSize.Width<full.Width,"without animation effects the size changes at once");
+                home.Close();
+            }
+        }finally{ActionButton.MotionOverride=old;}
+        if(Directory.Exists(at))Directory.Delete(at,true);
+    }
+    // What keeps every movement whole on a busy or very large window.
+    static void Frames(string folder,Action<bool,string> check){
+        var time=new FrameTime();time.Reset();
+        check(time.Step(5000)==0 && time.Step(5010)==10 && time.Step(5400)==34,"a movement starts with its first frame and a pause costs one short step");
+        using(var picture=Backdrop.Light(Color.FromArgb(70,40,90),301,173)){
+            using var direct=new Bitmap(301,173,System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+            using(var g=Graphics.FromImage(direct))picture.Show(g);
+            bool same=true;
+            for(int y=0;y<173;y+=4)for(int x=0;x<301;x+=4)same&=(direct.GetPixel(x,y).ToArgb()&0xFFFFFF)==(picture.Image.GetPixel(x,y).ToArgb()&0xFFFFFF);
+            check(same && (direct.GetPixel(150,86).ToArgb()&0xFFFFFF)!=0,"a frame sent straight to the screen is the same picture");
+        }
+        using(var light=new Backdrop()){
+            light.Set(Color.FromArgb(80,0,0),96,new(100,100),200,200);
+            check(!light.Blend(.5f),"a light that stays the same asks for no painting");
+            light.Set(Color.FromArgb(0,0,80),96,new(100,100),200,200);
+            bool changing=light.Blend(.5f);
+            using var shot=new Bitmap(200,200);using(var g=Graphics.FromImage(shot))light.Paint(g,Point.Empty,true);
+            var middle=shot.GetPixel(100,100);
+            check(changing && middle.R is >34 and <46 && middle.B is >34 and <46,"a change of light passes through the middle of both colors");
+            check(light.Blend(1) && !light.Blend(1),"the change of light ends once");
+        }
+        var old=ActionButton.MotionOverride;ActionButton.MotionOverride=true;
+        string at=Path.Combine(folder,"frames-"+Guid.NewGuid().ToString("N"));
+        try{
+            using(var app=new Session(new Store(at),new State(),()=>throw new Exception("Unexpected clipboard access")){TestBridge=true})
+            using(var wait=new Popup(app,null,Popup.Pending){TestOffscreen=true,TestAnimation=true}){
+                wait.Display();Until(()=>false,350);
+                var seen=new HashSet<float>();Until(()=>{seen.Add(wait.TracePhase);return false;},500);
+                check(seen.Count>=20,"the light of a running request moves with every frame");
+                wait.DismissPanel();
+                check(Until(()=>wait.IsDisposed || !wait.Visible,2000) && Until(()=>!MotionClock.Active,1000),"the clock rests when the request panel has closed");
+            }
+        }finally{ActionButton.MotionOverride=old;}
+        if(Directory.Exists(at))Directory.Delete(at,true);
+    }
+    // The switch keeps its whole way when the interface pauses, and the page waits until it has arrived.
+    static void Knob(string folder,Action<bool,string> check){
+        var old=ActionButton.MotionOverride;
+        string at=Path.Combine(folder,"knob-"+Guid.NewGuid().ToString("N"));
+        var state=new State{ShowOverlay=false,ChatMode=true,UseApi=true,QuickChecks=false,ReplySound=false,ProviderId="google"};
+        Words.Apply(state);state.Active.Level=state.Active.SheetLevel=48;state.Active.Record("Boots",Reader.Parse(Gear));
+        try{
+            using(var app=new Session(new Store(at),state,()=>throw new Exception("Unexpected clipboard access")){TestBridge=true}){
+                app.Capture.PreviewListening();app.SaveCredential("google",DecisionModel.Id,"synthetic-test-token",false);app.LoadRoute();
+                ActionButton.MotionOverride=true;
+                using var home=new Home(app,0){StartPosition=FormStartPosition.Manual,Location=new(-6000,100),ShowInTaskbar=false};
+                app.Window=home;home.Show();home.Location=new(-6000,100);
+                Until(()=>{home.RefreshPage();return home.TestSwitch!=null;},3000);
+                var knob=home.TestSwitch;var page=home.TestBody;
+                knob.TestPress();
+                check(app.AutoAsk && knob.Sliding && home.TestBody==page && home.TestSwitch==knob,"sending is on at once, the switch moves before the page is rebuilt");
+                double now=MotionClock.NowMs+1000;
+                knob.TestFrame(now);float first=knob.TestKnob;
+                knob.TestFrame(now+16);knob.TestFrame(now+32);float third=knob.TestKnob;
+                knob.TestFrame(now+400);float late=knob.TestKnob;
+                check(first<.01f && third>first && late<.75f && late-third<.4f,"a pause of the interface does not skip the movement");
+                knob.TestPress();
+                check(!app.AutoAsk && knob.Sliding && knob.TestKnob>.02f,"a second press turns around from the place on screen");
+                check(Until(()=>!knob.Sliding && home.TestBody!=page,3000) && home.TestSwitch.TestKnob==0,"the page follows when the switch has arrived");
+                page=home.TestBody;ActionButton.MotionOverride=false;
+                knob=home.TestSwitch;knob.TestPress();
+                check(app.AutoAsk && !knob.Sliding && knob.TestKnob==1 && home.TestBody!=page,"without animation effects switch and page change at once");
+                home.Close();
+            }
+        }finally{ActionButton.MotionOverride=old;}
+        if(Directory.Exists(at))Directory.Delete(at,true);
+    }
+    // Presses the real switch in a shown window and writes when each frame of the knob was painted.
+    internal static void Switch(string target){
+        var lines=new List<string>();var old=ActionButton.MotionOverride;ActionButton.MotionOverride=true;
+        try{
+            foreach(var (w,h) in new[]{(928,624),(1500,940)})for(int round=0;round<3;round++){
+                string at=Path.Combine(Path.GetTempPath(),"lens-switch-"+Guid.NewGuid().ToString("N"));
+                var state=new State{ShowOverlay=false,ChatMode=true,UseApi=true,QuickChecks=false,ReplySound=false,ProviderId="google"};
+                Words.Apply(state);state.Active.Level=state.Active.SheetLevel=48;state.Active.Record("Boots",Reader.Parse(Gear));
+                using(var app=new Session(new Store(at),state,()=>throw new Exception("Unexpected clipboard access")){TestBridge=true}){
+                    app.Capture.PreviewListening();app.SaveCredential("google",DecisionModel.Id,"synthetic-test-token",false);app.LoadRoute();
+                    using var home=new Home(app,0){StartPosition=FormStartPosition.Manual,Location=new(-6000,100),ShowInTaskbar=false};
+                    app.Window=home;home.Show();home.Location=new(-6000,100);home.ClientSize=new(w,h);home.RefreshPage();Until(()=>false,500);
+                    foreach(string turn in new[]{"on","off"}){
+                        var log=ActionButton.KnobLog=[];double start=MotionClock.NowMs;
+                        home.TestPressSwitch();
+                        Until(()=>false,700);ActionButton.KnobLog=null;
+                        var moving=log.Where(x=>x.Knob is >.002f and <.998f).ToList();
+                        var end=log.FirstOrDefault(x=>turn=="on"?x.Knob>=.998f:x.Knob<=.002f && moving.Count>0 && x.At>moving[^1].At);
+                        float jump=0,last=turn=="on"?0:1;double gap=0,prev=start;
+                        foreach(var x in log.Where(x=>x.At<=(end.At>0?end.At:double.MaxValue))){jump=Math.Max(jump,Math.Abs(x.Knob-last));last=x.Knob;gap=Math.Max(gap,x.At-prev);prev=x.At;}
+                        double pause=moving.Zip(moving.Skip(1)).Select(p=>p.Second.At-p.First.At).DefaultIfEmpty(0).Max();
+                        lines.Add($"{w}x{h} {turn}: longest pause while moving {pause:F0} ms, moving frames {moving.Count}, first {(moving.Count>0?moving[0].At-start:-1):F0} ms, end {end.At-start:F0} ms, largest jump {jump:P0}, longest gap {gap:F0} ms");
+                    }
+                    home.Close();
+                }
+                if(Directory.Exists(at))Directory.Delete(at,true);
+            }
+        }catch(Exception e){lines.Add(e.ToString());}
+        ActionButton.MotionOverride=old;File.WriteAllLines(target,lines);
+    }
+    // The dock is played frame by frame with its own clock, so nothing here depends on the speed of the machine.
+    static void Dock(string folder,Action<bool,string> check,float unit){
+        string at=" at "+(unit*100).ToString("0");
+        string[] names=["Main I","Off I","Helmet","Body","Gloves","Boots","Belt","Amulet","Ring L","Ring R"];
+        DockSlot[] Slots(string boots)=>[..names.Select(n=>new DockSlot(n,n=="Boots"?boots:"",n=="Boots",false))];
+        using var dock=new GearDock{ForceMotion=true,Bounds=new(0,0,(int)(900*unit),(int)(GearDock.FullHeight*unit))};
+        string opened="";dock.Open=s=>opened=s;
+        dock.Show(Slots("Old Trail"),"Boots",Theme.Good,unit,true,true);
+        var rest=dock.Tiles;
+        check(!dock.Moving && rest.Length==10 && rest.All(t=>t.Left>0 && t.Left+t.Size<900) && rest[5].Size>rest[0].Size,"the dock rests with the chosen slot larger"+at);
+        float Middle(int i)=>rest[i].Left+rest[i].Size/2;
+        const float y=GearDock.FullHeight-40;
+        dock.TestPointer(Middle(2),y);
+        var sizes=new List<float>();
+        for(int f=0;f<6;f++){dock.TestAdvance(32);sizes.Add(dock.Tiles[2].Size);Film(f);}
+        void Film(int f){
+            if(unit!=1)return;
+            using var shot=new Bitmap(dock.Width,dock.Height);
+            using(var g=Graphics.FromImage(shot)){g.Clear(Color.Black);dock.DrawTiles(g);}
+            shot.Save(Path.Combine(folder,"dock-"+f+".png"));
+        }
+        check(sizes.Zip(sizes.Skip(1)).All(p=>p.Second>=p.First-.6f) && sizes[0]>rest[2].Size,"tiles grow steadily under the pointer"+at);
+        dock.TestAdvance(900);
+        var grown=dock.Tiles;
+        check(!dock.Moving && grown[2].Size>80 && grown[2].Size>grown[1].Size && grown[1].Size>grown[0].Size && grown[3].Size>grown[4].Size,"growth falls off to both sides and then rests"+at);
+        check(grown.Zip(grown.Skip(1)).All(p=>p.First.Left+p.First.Size<=p.Second.Left+.01f) && grown[0].Left>=0 && grown[^1].Left+grown[^1].Size<=900,"grown tiles never overlap or leave the window"+at);
+        check(Math.Abs(grown[2].Left+grown[2].Size/2-Middle(2))<1.5f,"the pointed tile stays under the pointer"+at);
+        for(int i=0;i<10;i++){
+            dock.TestPointer(Middle(i),y);dock.TestAdvance(700);opened="";dock.TestClick(Middle(i),y);
+            check(opened==names[i],"a click opens the tile that is seen, slot "+i+at);
+            dock.TestAdvance(900);
+        }
+        // Cost of one moving frame, for the report only.
+        using(var shot=new Bitmap(dock.Width,dock.Height))using(var g=Graphics.FromImage(shot)){
+            var costs=new List<double>();
+            for(int f=0;f<80;f++){
+                dock.TestPointer(rest[0].Left+f*9,y);
+                long start=System.Diagnostics.Stopwatch.GetTimestamp();dock.TestAdvance(8);dock.DrawTiles(g);
+                costs.Add(System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            }
+            costs.Sort();File.AppendAllText(Path.Combine(folder,"frames.txt"),$"dock{at} median {costs[40]:F2} ms, p95 {costs[75]:F2} ms{Environment.NewLine}");
+        }
+        // Turning around in the middle continues from the size on screen.
+        dock.TestLeave();dock.TestAdvance(80);float before=dock.Tiles[9].Size;
+        dock.TestPointer(Middle(9),y);dock.TestAdvance(8);
+        check(Math.Abs(dock.Tiles[9].Size-before)<6,"a movement turns around without a jump"+at);
+        dock.TestLeave();dock.TestAdvance(1500);
+        check(!dock.Moving && dock.Tiles.Zip(rest).All(p=>Math.Abs(p.First.Size-p.Second.Size)<.5f && Math.Abs(p.First.Left-p.Second.Left)<.5f),"the dock returns to rest and its clock stops"+at);
+        check(dock.Region!=null && !dock.Region.IsVisible(new Point(5,2)),"the page owns the space above a resting dock"+at);
+        opened="";dock.TestKey(Keys.Home);dock.TestAdvance(700);dock.TestKey(Keys.Right);dock.TestAdvance(700);dock.TestKey(Keys.Enter);
+        check(opened=="Off I" && dock.Tiles[1].Size>dock.Tiles[3].Size,"arrow keys move the lens and Enter opens the slot"+at);
+        dock.TestLeave();dock.TestAdvance(2500);
+        dock.Show(Slots("New Trail"),"Boots",Theme.Good,unit,true);
+        check(dock.Moving,"a new record makes its tile jump"+at);
+        dock.TestAdvance(1500);check(!dock.Moving,"one jump, then rest"+at);
+        dock.Judge("Boots");dock.TestAdvance(1000);bool jumping=dock.Moving;dock.TestAdvance(5000);
+        check(jumping && !dock.Moving,"a waiting slot jumps for a few seconds at most"+at);
+        dock.ForceMotion=false;
+        var old=ActionButton.MotionOverride;
+        try{
+            ActionButton.MotionOverride=false;
+            dock.Judge("");dock.TestPointer(Middle(2),y);
+            check(!dock.Moving && Math.Abs(dock.Tiles[2].Size-rest[2].Size)<.5f,"without animation effects the dock stays still"+at);
+        }finally{ActionButton.MotionOverride=old;}
+    }
+    // A choice bar is drawn finished. On screen its marker starts from the last place and always ends on the choice.
+    static void Marks(Action<bool,string> check){
+        Sheet.ForgetPlaces();
+        string[] names=["One","Two","Three"];
+        for(int i=0;i<3;i++){
+            using var sheet=new Sheet(96,Color.Black){W=400,Size=new Size(400,60)};
+            var made=sheet.Choices("polish",0,0,300,names,i,_=>{});
+            check(made.Length==3 && made.Count(b=>b.Kind=="segOn")==1 && made[i].Kind=="segOn" && Math.Abs(sheet.Markers[0].X-made[i].Left)<=4,"the marker is drawn on choice "+i);
+        }
+        Sheet.ForgetPlaces();
+    }
+    static void Window(string folder,Action<bool,string> check,string lang){
+        string at=Path.Combine(folder,"polish-"+Guid.NewGuid().ToString("N"));
+        var store=new Store(at);
+        var state=new State{ShowOverlay=false,ChatMode=true,UseApi=true,QuickChecks=false,ReplySound=false,ProviderId="google",UiLanguage=lang,ReplyLanguage=lang};
+        Words.Apply(state);
+        state.Active.Level=state.Active.SheetLevel=48;
+        using var app=new Session(store,state,()=>throw new Exception("Unexpected clipboard access")){TestBridge=true};
+        app.Capture.PreviewListening();
+        ActionButton Button(Home h,string label)=>h.TestBody.Controls.OfType<ActionButton>().Single(b=>b.AccessibleName==label);
+        // The one button on an empty home page is whatever is still missing.
+        using(var home=new Home(app,0)){
+            home.TestOpen(0);
+            check(!app.Configured && Button(home,Words.AddKey).Kind=="primary","home asks for the key first "+lang);
+            app.SaveCredential("google",DecisionModel.Id,"synthetic-test-token",false);app.LoadRoute();home.RefreshPage();
+            check(Button(home,Words.TurnOnSending).Kind=="primary","home then asks to turn on sending "+lang);
+            app.AskWarning=true;app.LastDiagnosticCode="rate_limited";home.RefreshPage();
+            check(WhiteMark(home.TestBody),"the mark on the empty page stays white after a warning "+lang);
+            app.AskWarning=false;
+            Button(home,Words.TurnOnSending).Exercise();home.RefreshPage();
+            check(!app.AsksFirst,"the decision model is turned on without a question "+lang);
+            check(app.AutoAsk && home.TestBody.Painted.Contains(Words.FirstGearTitle) &&
+                home.TestBody.Controls.OfType<ActionButton>().Count(b=>b.Kind=="primary")==1,"home then asks for the worn gear with a single main button "+lang);
+            state.Active.Record("Boots",Reader.Parse(Gear));home.RefreshPage();
+            check(!home.TestBody.Painted.Contains(Words.FirstGearTitle),"the first step ends with the first record "+lang);
+        }
+        // On every screen that is connected, so the result never depends on where the pointer rests.
+        foreach(var screen in Screen.AllScreens)foreach(int dpi in new[]{96,120,144,192}){
+            state.CompactView=false;
+            using var home=new Home(app,3){TestDpi=dpi};
+            home.TestSize(928,624);home.Location=screen.WorkingArea.Location;home.TestOpen(3);
+            var full=home.ClientSize;int scale=home.TestBody.ScaleDpi;
+            var goal=home.TestBody.Controls.OfType<TextBox>().First(b=>b.Text==state.Active.Plan || b.AccessibleName==Words.BuildGoal);
+            goal.Text="typed but not saved "+dpi;
+            home.SetCompact(true);
+            check(state.CompactView && home.TestBody.ScaleDpi<scale && home.ClientSize.Width<full.Width && home.ClientSize.Height<=full.Height,"compact view shrinks the window and the page at "+dpi+" "+lang);
+            check(home.TestBody.Controls.OfType<TextBox>().Any(b=>b.Text=="typed but not saved "+dpi),"compact view keeps typed profile text at "+dpi+" "+lang);
+            check(home.TestBody.Controls.OfType<Control>().Where(c=>c.Visible).All(c=>c.Right<=home.TestBody.Width+1),"nothing leaves the compact page at "+dpi+" "+lang);
+            check(new Store(at).Load().CompactView,"compact view is saved at "+dpi+" "+lang);
+            home.SetCompact(false);
+            // A window larger than the screen it stands on comes back as large as that screen allows.
+            var room=Screen.FromControl(home).WorkingArea;int margin(int n)=>(int)Math.Round(n*dpi/96d);
+            var back=new Size(Math.Min(full.Width,room.Width-margin(40)),Math.Min(full.Height,room.Height-margin(68)));
+            check(!state.CompactView && home.ClientSize==back && home.TestBody.ScaleDpi==scale && home.TestBody.Controls.OfType<TextBox>().Any(b=>b.Text=="typed but not saved "+dpi),
+                "leaving compact view restores size and text at "+dpi+" "+lang+" "+home.ClientSize+" of "+full+" on "+room);
+        }
+        using(var home=new Home(app,0)){
+            home.TestOpen(0);
+            using(var palette=new CommandPalette(app,home)){_=palette.Handle;check(palette.TestReach(),"every command can be reached with the arrow keys "+lang);}
+            var before=home.TestBody;
+            home.TestFail=true;
+            bool thrown=false;
+            try{home.RefreshPage();}catch(InvalidOperationException){thrown=true;}
+            home.TestFail=false;
+            check(thrown && home.TestBody==before && !before.IsDisposed && before.Parent!=null,"a page that fails to draw leaves the previous one "+lang);
+            home.RefreshPage();
+            check(home.TestBody!=before && home.TestBody.Parent!=null,"the window draws again after a failed page "+lang);
+        }
+        app.Fault();app.Fault();
+        check(app.AskStatus==Words.UnexpectedFault && app.LastDiagnosticCode=="ui_exception" && app.AskWarning,"an unexpected fault is a line on the page, not a box "+lang);
+        Directory.Delete(at,true);
+    }
+    static void Menus(Action<bool,string> check){
+        foreach(int dpi in new[]{96,120,144,192})foreach(string[] lines in new string[][]{["Panodan incele","Satıcı eşyalarını karşılaştır","Oturum özeti"],["Inspect clipboard","Compare vendor items","Session summary"],["A"]}){
+            using var menu=Home.BuildMenu(_=>{},lines,dpi);
+            menu.PerformLayout();_=menu.Handle;menu.Size=menu.GetPreferredSize(Size.Empty);menu.PerformLayout();
+            var all=menu.Items.Cast<ToolStripItem>().Select(i=>i.Bounds).ToArray();
+            int left=all.Min(b=>b.Left),right=menu.Width-all.Max(b=>b.Right),top=all.Min(b=>b.Top),bottom=menu.Height-all.Max(b=>b.Bottom);
+            check(left==right && top==bottom && left==top && left>0 && all.All(b=>b.Width==all[0].Width && b.Left==left) &&
+                all.Zip(all.Skip(1)).All(p=>p.Second.Top==p.First.Bottom),$"a menu has the same room on all four sides at {dpi}, {lines.Length} lines, {lines[0]}");
+        }
+        foreach(string lang in new[]{"tr","en"}){
+            Words.Apply(new State{UiLanguage=lang,ReplyLanguage=lang});
+            foreach(var provider in Provider.All)foreach(int dpi in new[]{96,120,144,192}){
+                using var font=Obsidian.CreateFont(13*dpi/96);
+                int high=TextRenderer.MeasureText(Words.ApiCost(provider.Id)+Words.SendsAfterSaving,font,new Size(532*dpi/96,int.MaxValue),TextFormatFlags.WordBreak).Height;
+                check(high<=56*dpi/96+1,$"the note about sending fits the key window, {provider.Id} {lang} {dpi}");
+            }
+            check(!Theme.Caption(Reader.Parse(Gear)).Contains("iLvl",StringComparison.OrdinalIgnoreCase) &&
+                Theme.Caption(Reader.Parse(Gear.Replace("Leather Boots\n--------","Leather Boots\n--------\nRequirements:\nLevel: 45\n--------"))).Contains(Words.NeedsLevel(45)),"an item shows the level it needs, not its item level "+lang);
+        }
+        using var many=Home.BuildMenu(_=>{},Enumerable.Range(0,200).Select(i=>"Line "+i),96);
+        check(many.GetPreferredSize(Size.Empty).Height>0 && many.Items.Count==200,"a menu longer than the screen keeps the layout that scrolls");
+    }
+    // Sending turns itself on as soon as everything is set up. Only the switch turns it off for good.
+    static void Sending(string folder,Action<bool,string> check){
+        string at=Path.Combine(folder,"sending-"+Guid.NewGuid().ToString("N"));
+        var store=new Store(at);
+        var state=new State{ShowOverlay=false,ChatMode=true,UseApi=true,QuickChecks=false,ReplySound=false,ProviderId="google",BatchCompare=true};
+        Words.Apply(state);
+        state.Active.Level=state.Active.SheetLevel=48;state.Active.Record("Boots",Reader.Parse(Gear));
+        var slow=new Slow();
+        using var client=new HttpClient(slow);
+        Session Open(){var made=new Session(store,state,()=>throw new Exception("Unexpected clipboard access")){TestBridge=true,Simulation=client};made.Capture.PreviewListening();made.LoadRoute();return made;}
+        using(var app=Open()){
+            app.ResumeSending();
+            check(!app.AutoAsk,"sending stays off without a key");
+            // The same button the player presses after typing a key.
+            using var home=new Home(app,4);
+            home.TestOpen(4);home.TestKey(DecisionModel.Id,"synthetic-test-token");
+            check(app.AutoAsk && state.AutoSend=="google" && slow.Bodies.Count==0 && new Store(at).Load().AutoSend=="google","saving the key turns sending on and sends nothing by itself");
+            check(home.TestBody.Painted.Contains(Words.SavedAndSending) || home.TestNote==Words.SavedAndSending,"the page says that sending is on");
+            state.AutoCopy=false;app.StopSending();app.ResumeSending();
+            check(!app.AutoAsk && state.AutoSend=="google","without copying there is nothing to send, the choice is kept");
+            state.AutoCopy=true;app.ResumeSending();
+            check(app.AutoAsk,"sending returns with copying");
+        }
+        using(var app=Open()){
+            app.ResumeSending();
+            check(app.AutoAsk && slow.Bodies.Count==0,"the next start begins with sending on and sends nothing by itself");
+            app.ToggleAsk();app.ResumeSending();
+            check(!app.AutoAsk && new Store(at).Load().AutoSend=="off","the switch turns sending off for good");
+        }
+        using(var app=Open()){
+            app.ResumeSending();check(!app.AutoAsk,"a new start respects the switch");
+            state.AutoSend="";app.ResumeSending();
+            check(app.AutoAsk,"an older record with the decision model starts with sending on");
+            app.StopSending();
+            app.SaveCredential("google","gemini-flash-lite-latest","synthetic-test-token",false);app.LoadRoute();app.ResumeSending();
+            check(app.AsksFirst && !app.AutoAsk,"an older record with a model that costs more waits for the switch");
+            state.AutoSend="openai";app.ResumeSending();
+            check(!app.AutoAsk,"the agreement for one service is not used for another");
+        }
+        if(Directory.Exists(at))Directory.Delete(at,true);
+    }
+    // The panel may move as much as it likes. It ends on the finished picture, never shows two verdicts in one place and rests.
+    static void Panel(string folder,Action<bool,string> check){
+        var old=ActionButton.MotionOverride;ActionButton.MotionOverride=true;
+        string at=Path.Combine(folder,"panel-"+Guid.NewGuid().ToString("N"));
+        static long Far(Bitmap a,Bitmap b,Rectangle part){
+            long worst=0;
+            for(int y=part.Top;y<Math.Min(part.Bottom,Math.Min(a.Height,b.Height));y+=1)for(int x=part.Left;x<Math.Min(part.Right,Math.Min(a.Width,b.Width));x++){
+                var p=a.GetPixel(x,y);var q=b.GetPixel(x,y);
+                worst=Math.Max(worst,Math.Max(Math.Abs(p.R-q.R),Math.Max(Math.Abs(p.G-q.G),Math.Abs(p.B-q.B))));
+            }
+            return worst;
+        }
+        static (int Mint,int Coral) Inks(Bitmap image,Rectangle part){
+            int mint=0,coral=0;
+            for(int y=part.Top;y<Math.Min(part.Bottom,image.Height);y++)for(int x=Math.Max(0,part.Left);x<Math.Min(part.Right,image.Width);x++){
+                var p=image.GetPixel(x,y);
+                if(p.G>85 && p.G-p.R>30)mint++;else if(p.R>85 && p.R-p.G>30)coral++;
+            }
+            return (mint,coral);
+        }
+        try{
+            var state=new State{UiLanguage="tr",ReplyLanguage="tr"};Words.Apply(state);
+            using var app=new Session(new Store(at),state,()=>throw new Exception("Unexpected clipboard access")){TestBridge=true};
+            var cards=Session.DemoCards();
+            using(var pop=new Popup(app,null,"GPT  /  ",cards){TestOffscreen=true,TestAnimation=true,Demo=true}){
+                pop.Display();pop.TestHold();
+                var show=pop.TestShow!;var word=show.Word;
+                check(show.Length is >600 and <1400 && pop.ContactMs is >60 and <140,"a verdict arrives in about a second and the sound meets the landing");
+                pop.TestBounds(9999);
+                using var early=pop.TestAt(40);using var hit=pop.TestAt(PanelShow.Contact+40);using var end=pop.TestAt(show.Length);
+                check(Inks(early,word).Mint<Inks(end,word).Mint/4 && Far(hit,end,new(0,word.Top,end.Width,60))>40,"the verdict builds itself up in front of the player");
+                using var read=pop.TestAt(330);
+                check(Inks(read,word).Mint>Inks(end,word).Mint*.8,"the verdict can be read after a third of a second");
+                pop.TestRest();
+                using var rest=pop.CaptureLiveComposite();
+                check(pop.TestShow==null && Far(end,rest,new(0,0,rest.Width,rest.Height-14))<=3,"the last moment is the finished picture");
+                pop.Turn(1);pop.TestHold();
+                show=pop.TestShow!;word=Rectangle.Union(word,show.Word);
+                bool mixed=false;for(float ms=0;ms<400;ms+=8){using var shot=pop.TestAt(ms);var (mint,coral)=Inks(shot,word);mixed|=mint>25 && coral>25;}
+                check(!mixed,"two verdicts never share the screen");
+                using var turned=pop.TestAt(show.Length);pop.TestRest();using var second=pop.CaptureLiveComposite();
+                check(Far(turned,second,new(0,0,second.Width,second.Height-14))<=3,"a turned card ends on its finished picture");
+                pop.Turn(-1);pop.TestHold();pop.TestAt(120).Dispose();pop.Turn(1);pop.TestHold();
+                check(pop.TestShow!=null && pop.Number==2,"a second press takes over in the middle of the first");
+                pop.TestRest();
+                using var folded=pop.CaptureLiveComposite();
+                pop.ToggleDetails();pop.TestHold();word=pop.TestShow!.Word;
+                bool still=true;
+                for(float ms=0;ms<500;ms+=60){pop.TestBounds(ms);using var shot=pop.TestAt(ms);int mid=(shot.Width-folded.Width)/2;using var part=new Bitmap(folded.Width,word.Bottom);using(var g=Graphics.FromImage(part))g.DrawImageUnscaled(shot,-mid,0);
+                    var a=Inks(folded,word with{X=0,Width=folded.Width});var b=Inks(part,word with{X=0,Width=folded.Width});still&=Math.Abs(a.Coral-b.Coral)<=a.Coral/12+4;}
+                check(still,"the verdict stands still while the details unfold");
+            }
+            using(var wait=new Popup(app,null,Popup.Pending){TestOffscreen=true,TestAnimation=true}){
+                wait.Display();Until(()=>false,320);
+                using var pop=new Popup(app,null,"GPT  /  ",cards){TestOffscreen=true,TestAnimation=true,Demo=true};
+                pop.GrowFrom(wait);var small=wait.Bounds;byte bright=wait.CurrentOpacity;
+                pop.Display();
+                check(pop.TestShow!=null && pop.CurrentOpacity>=bright && pop.Height<small.Height+90,"the answer grows out of the waiting panel without going dark");
+                check(Until(()=>pop.TestShow==null && !pop.IsMorphing,3000) && pop.Width>=small.Width && pop.Height>small.Height+60,"it arrives at its own size");
+                wait.Close();
+                pop.DismissPanel();check(Until(()=>pop.IsDisposed || !pop.Visible,2000) && Until(()=>!MotionClock.Active,1000),"nothing runs after the panel has gone");
+            }
+            ActionButton.MotionOverride=false;
+            using(var calm=new Popup(app,null,"GPT  /  ",cards){TestOffscreen=true,TestAnimation=true,Demo=true}){
+                calm.Display();
+                check(calm.TestShow==null && !calm.IsMorphing && calm.ContactMs==0,"without animation effects the panel stands finished at once");
+                calm.Turn(1);check(calm.TestShow is not {} show || show.Length<200,"without animation effects a card changes with a short fade at most");
+            }
+        }finally{ActionButton.MotionOverride=old;if(Directory.Exists(at))Directory.Delete(at,true);}
+    }
+    static void Speed(string folder,Action<bool,string> check){
+        string at=Path.Combine(folder,"speed-"+Guid.NewGuid().ToString("N"));
+        var state=new State{ShowOverlay=false,ChatMode=true,UseApi=true,QuickChecks=false,ReplySound=true,ProviderId="google",BatchCompare=true};
+        Words.Apply(state);
+        state.Active.Level=state.Active.SheetLevel=48;state.Active.Record("Boots",Reader.Parse(Gear));
+        var slow=new Slow();
+        using var client=new HttpClient(slow);
+        using var app=new Session(new Store(at),state,()=>throw new Exception("Unexpected clipboard access")){TestBridge=true};
+        app.Capture.PreviewListening();
+        app.SaveCredential("google",DecisionModel.Id,"synthetic-test-token",false);app.LoadRoute();app.Simulation=client;
+        int none=slow.Bodies.Count;
+        app.ToggleAsk();Until(()=>false,300);
+        check(none==0 && slow.Bodies.Count==0,"turning on sending makes no request");
+        app.Enqueue(Boots("First Trail",40));
+        check(Until(()=>slow.Bodies.Count>0,1500),"a decision model gets the first item without the collecting wait");
+        app.Enqueue(Boots("Second Trail",50));app.Enqueue(Boots("Third Trail",60));
+        int played=Chime.Played;
+        app.Enqueue(Boots("Third Trail",60));
+        check(Chime.Played==played+1 && app.Backlog==2,"copying a waiting item again sounds and adds nothing");
+        slow.Gate.SetResult();
+        check(Until(()=>app.Backlog==0 && !app.Asking,8000),"items copied meanwhile are answered next");
+        played=Chime.Played;
+        app.Enqueue(Boots("First Trail",40));
+        check(app.Replies.Count==1 && app.Replies[0].Cached && Chime.Played==played+1,"a saved verdict sounds too");
+        app.ToggleAsk();app.SaveCredential("google","gemini-flash-lite-latest","synthetic-test-token",false);app.LoadRoute();
+        check(app.AsksFirst,"another model still asks before the first send");
+        app.SaveCredential("google",DecisionModel.Id,"synthetic-test-token",false);app.LoadRoute();
+        check(app.Swift && !DecisionModel.Is("google","gemini-flash-lite-latest") && !DecisionModel.Is("openai",DecisionModel.Id),"only the decision model skips the wait");
+        if(Directory.Exists(at))Directory.Delete(at,true);
+    }
+}
+#endif

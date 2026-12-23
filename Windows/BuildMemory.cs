@@ -1,0 +1,107 @@
+namespace Lens;
+internal sealed partial class Session {
+    string memorySnapshot;
+    long memoryVersion;
+    string? draftSlot;
+    uint draftSequence;
+    internal bool PersistMemory()=>Save(false);
+    internal bool ObserveGem(string text){
+        if(!S.AutoTrack || Gem.Read(text) is not Gem gem)return false;
+        Capture.Cancel();
+        P.Observe(gem);
+        bool tracked=P.Skills.Contains(gem);
+        if(!PersistMemory())return true;
+        Status(tracked?Words.GemAlreadyTracked:Words.GemCopiedAddItIn,false);
+        if(Window?.Page==7)Window.RefreshPage();
+        if(S.ShowOverlay && Overlay is not ({IsAnswer:true} or {IsLoading:true}))
+            ShowResult(null,"Build   /   "+gem.Name+(tracked?Words.Tracked:Words.ReviewInLiveBuild));
+        return true;
+    }
+    internal void CheckMemory(){
+        var fresh=LiveBuild.Signature(P);
+        if(memorySnapshot==fresh)return;
+        Interlocked.Increment(ref memoryVersion);
+        cachedBuild=null;ClearManual();
+        memorySnapshot=fresh;
+        bool hadReply=AnswerText!="";
+        Replies.Clear();
+        suggestions=[];answeredDraft=ReplyTime=AnswerText=BatchDraft="";
+        if(Overlay is {IsAnswer:true,Demo:false})Overlay.Close();
+        int removed=Queue.RemoveWorn(P);
+        if(removed>0)Checkpoint();
+        if(Backlog==0 && !Asking){
+            delay.Stop();
+            if(Overlay?.IsLoading==true)Overlay.Close();
+        }
+        if(Original!="" && Draft!=""){
+            string previous=Draft;
+            var item=Reader.Parse(Original);
+            item.Vendor=draftVendor;
+            bool Confirmed(string s)=>P.Gear.GetValueOrDefault(s)==item.Raw && P.Sources.GetValueOrDefault(s)!=AutoGear.Drop;
+            if(draftSlot!=null && (!Confirmed(draftSlot) || !LiveBuild.SlotsFor(P).Contains(draftSlot)))draftSlot=null;
+            if(!draftVendor)draftSlot??=LiveBuild.SlotsFor(P).FirstOrDefault(Confirmed);
+            Draft=ComposeDraft(item,draftSlot,false);
+            // Only replace an unchanged draft still owned by this session.
+            if(!testing && draftSequence!=0 && Capture.Sequence==draftSequence){
+                try{
+                    draftSequence=read()==previous && Capture.Publish(draftSequence,previous,Draft,false)?Capture.Sequence:0;
+                }catch(System.Runtime.InteropServices.ExternalException){draftSequence=0;}
+            }
+        }
+        if(Asking)Status("Build changed. Waiting for the previous request to finish.",false,true);
+        else if(removed>0 || hadReply || Draft!=""){
+            Status(removed>0?"Equipped item removed from waiting list.":"Build updated. Previous results cleared.",false);
+        }
+    }
+    internal void SwitchProfile(int index){
+        if(index<0 || index>=S.Profiles.Count)return;
+        StopSending(false);
+        ClearConversation();Reset();Recent.Clear();S.Index=index;
+        LastSuccess=LastFailure="";LastResult=Words.Ready;Retry=Words.None;
+        Reviews=LoadReviews();LoadRoute();
+        memorySnapshot=LiveBuild.Signature(P);
+        Interlocked.Increment(ref memoryVersion);
+        if(!Save())return;
+        LinkProgress();ResumeSending(false);
+        if(Window!=null){Window.SelectChatTab(0);Window.Go(0);}
+    }
+    internal void SaveSkills(){
+        if(P.SelectedSkill=="")P.PrimarySkill="";
+        if(!Save())return;
+        CheckMemory();
+        Window?.Go(7);
+    }
+    internal bool SaveTargetBuild(BuildBlueprint? blueprint){
+        if(blueprint!=null){
+            if(!blueprint.Normalize(out _))return false;
+            blueprint.Verified=true;
+            P.TargetBuild=blueprint;
+        }else{
+            P.TargetBuild=null;
+        }
+        if(!Save())return false;
+        CheckMemory();
+        Window?.Go(7);
+        return true;
+    }
+    static readonly Lazy<HttpClient> guideClient=new(()=>new HttpClient(new SocketsHttpHandler{
+        AllowAutoRedirect=false,UseCookies=false,UseProxy=true,PooledConnectionLifetime=TimeSpan.FromMinutes(3)
+    }){Timeout=TimeSpan.FromSeconds(15)});
+    internal Task<GuideFetchResult> FetchGuideAsync(string url,CancellationToken token)=>
+        BuildGuide.FetchAsync(guideClient.Value,url,token);
+    internal async Task<(TransportResult Transport,BlueprintParseResult? Parsed)> AnalyzeGuideAsync(BlueprintPrompt.Request request,string sourceKind,string sourceUrl,CancellationToken token){
+        if(!Api || !Configured || credentials==null)return (new(ApiError.Configuration),null);
+        #if VERIFY_UI
+        var http=Simulation??client.Value;
+        #else
+        var http=client.Value;
+        #endif
+        var result=await Service.Send(http,credentials.Model,credentials.Secret,request.Prompt,token);
+        if(result.Error!=ApiError.None)return (result,null);
+        var parsed=BlueprintPrompt.Parse(request.Id,result.Text,sourceKind,sourceUrl,Service.Label,P);
+        return (result,parsed);
+    }
+    #if VERIFY_UI
+    internal long MemoryVersion=>Volatile.Read(ref memoryVersion);
+    #endif
+}

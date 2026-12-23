@@ -1,0 +1,27 @@
+Item Class: Daggers
+Rarity: Rare
+Sample Dagger 4
+Bloodletting Dagger
+--------
+Physical Damage: 13-34
+Cold Damage: 15-24 (cold)
+Critical Hit Chance: 15.00%
+Attacks per Second: 1.86 (augmented)
+--------
+Requires: Level 39, 46 Dex, 33 Int
+--------
+Item Level: 42
+--------
+{ Implicit Modifier }
+Ambushing Hits with this Weapon inflict Corrupted Blood on
+Hit equal to 22(21-37)% of Damage dealt
+--------
+{ Prefix Modifier "Frigid" (Tier: 7) — Damage, Elemental, Cold, Attack }
+Adds 15(11-15) to 24(17-24) Cold Damage
+{ Suffix Modifier "of Ease" (Tier: 7) — Attack, Speed }
+9(8-10)% increased Attack Speed
+{ Suffix Modifier "of the Remora" (Tier: 3) — Life, Physical, Attack }
+Leeches 7.35(7-7.9)% of Physical Damage as Life
+{ Suffix Modifier "of Radiance" (Tier: 1) — Attack }
++55(41-60) to Accuracy Rating
+15% increased Light Radius

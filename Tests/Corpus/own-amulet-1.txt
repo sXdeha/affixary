@@ -1,0 +1,11 @@
+Item Class: Amulets
+Rarity: Magic
+Azure Amulet of the Cloud
+--------
+Item Level: 24
+--------
+{ Implicit Modifier — Mana }
+22(20-30)% increased Mana Regeneration Rate
+--------
+{ Suffix Modifier "of the Cloud" (Tier: 8) — Elemental, Lightning, Resistance }
++10(6-10)% to Lightning Resistance

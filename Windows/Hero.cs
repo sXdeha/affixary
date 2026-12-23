@@ -1,0 +1,241 @@
+using System.Drawing.Drawing2D;
+using static Lens.Theme;
+namespace Lens;
+
+// The centered layout shared by Home, Build and Equipment: one picture, one headline, one line, one button.
+internal sealed partial class Sheet
+{
+    const TextFormatFlags Tight = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+    int Wide(string text, Font font) => TextRenderer.MeasureText(text, font, Size.Empty, Tight).Width;
+    internal int Measure(string text, int size, bool bold = false) => (int)Math.Ceiling(Wide(text, FontAt(size, bold)) * 96d / ScaleDpi);
+    // Width of the verdict face at a logical size, in logical pixels.
+    internal int Wide(string text, int size) => (int)Math.Ceiling(Wide(text, Own(Px(size), FontStyle.Regular)) * 96d / ScaleDpi) + 4;
+    readonly List<Font> own = [];
+    Font Own(int px, FontStyle style) { var f = new Font(Obsidian.Serif, px, style, GraphicsUnit.Pixel); own.Add(f); return f; }
+
+    // One line of the serif face. Parts marked as accent are italic. It shrinks until it fits.
+    internal int Headline(int cx, int y, int maxW, int size, params (string Text, bool Accent)[] runs)
+    {
+        Font plain, slant;
+        int total;
+        while (true)
+        {
+            plain = Own(Px(size), FontStyle.Regular); slant = Own(Px(size), FontStyle.Italic);
+            total = runs.Sum(r => Wide(r.Text, r.Accent ? slant : plain));
+            if (total <= Px(maxW) || size <= 20) break;
+            size -= 2;
+        }
+        int x = Pad + Px(cx) - total / 2, h = plain.Height, top = Px(y);
+        #if VERIFY_UI
+        Painted.Add(string.Concat(runs.Select(r => r.Text)));
+        #endif
+        foreach (var (text, accent) in runs)
+        {
+            var font = accent ? slant : plain;
+            int w = Wide(text, font);
+            var at = new Rectangle(x, top, w + Px(6), h);
+            Later(g => TextRenderer.DrawText(g, text, font, at, accent ? Obsidian.AccentLight : White, Tight | TextFormatFlags.PreserveGraphicsTranslateTransform));
+            x += w;
+        }
+        return y + (int)Math.Ceiling(h * 96d / ScaleDpi);
+    }
+
+    // The verdict. As large as the space allows, never on two lines.
+    internal (int Size, int Height) FitWord(string text, int maxW, int size, int floor)
+    {
+        using var probe = new Font(Obsidian.Serif, 100, GraphicsUnit.Pixel);
+        double wide = Math.Max(1, Wide(text, probe));
+        size = Math.Clamp((int)(maxW / wide * 100 * .985), Math.Min(floor, size), size);
+        return (size, (int)(size * 1.16));
+    }
+    internal void Word(string text, int cx, int y, int size, Color ink, int maxW)
+    {
+        var font = Own(Px(size), FontStyle.Regular);
+        int w = Math.Min(Wide(text, font) + Px(4), Px(maxW)), h = Px((int)(size * 1.16));
+        #if VERIFY_UI
+        Painted.Add(text);
+        #endif
+        var box = new Rectangle(Pad + Px(cx) - w / 2, Px(y), w + Px(4), h);
+        Later(g => TextRenderer.DrawText(g, text, font, box, ink, Tight | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.PreserveGraphicsTranslateTransform));
+    }
+    internal void CenterItem(string name, int cx, int y, int maxW, int size, int h, Item? item)
+    {
+        while (size > 16 && Wide(name, ItemFont(size)) > Px(maxW)) size--;
+        var face = ItemFont(size);
+        var ink = Obsidian.ItemInk(item);
+        var box = new Rectangle(Pad + Px(cx - maxW / 2), Px(y), Px(maxW), Px(h));
+        #if VERIFY_UI
+        Painted.Add(name);
+        #endif
+        Later(g => Draw(g, name, face, box, ink, false, true));
+    }
+
+    // Wrapped text with every line centered. Verified item names keep their own face.
+    internal int CenterText(string value, int cx, int y, int maxW, int size, Color ink, IReadOnlyList<string>? names = null)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return y;
+        #if VERIFY_UI
+        Painted.Add(value);
+        #endif
+        var (runs, height) = LayoutSemantic(value, size, Px(maxW), 0, names ?? [], false);
+        var normal = FontAt(size); var bold = ItemFont(size);
+        var lines = runs.GroupBy(r => r.Y).ToDictionary(l => l.Key, l => (Px(maxW) - l.Max(r => r.X + r.W)) / 2);
+        int left = Pad + Px(cx) - Px(maxW) / 2, top = Px(y);
+        Later(g =>
+        {
+            foreach (var r in runs)
+                TextRenderer.DrawText(g, r.Text, r.Highlight ? bold : normal, new Rectangle(left + lines[r.Y] + r.X, top + r.Y, r.W + 4, r.H),
+                    r.Highlight ? Obsidian.ItemGold : ink, Tight | TextFormatFlags.PreserveGraphicsTranslateTransform);
+        });
+        return y + (int)Math.Ceiling(height * 96d / ScaleDpi);
+    }
+    internal int TextHeight(string value, int maxW, int size, IReadOnlyList<string>? names = null) =>
+        string.IsNullOrWhiteSpace(value) ? 0 : (int)Math.Ceiling(LayoutSemantic(value, size, Px(maxW), 0, names ?? [], false).Height * 96d / ScaleDpi);
+
+    // Up to four measured differences side by side. Returns the edges, so each column can arrive by itself.
+    internal int[] Columns(IReadOnlyList<(string Value, string Label, Color Ink)> cells, int cx, int y, int maxW, int size = 25)
+    {
+        if (cells.Count == 0) return [];
+        int need = cells.Max(c => Math.Max(Measure(c.Value, size, true), Measure(c.Label, 13))) + 30;
+        int cell = Math.Clamp(need, 104, Math.Max(80, maxW / cells.Count)), x = cx - cell * cells.Count / 2;
+        var edges = new int[cells.Count - 1];
+        for (int i = 0; i < cells.Count; i++)
+        {
+            var c = cells[i];
+            Center(c.Value, x, y, cell, size + 9, size, c.Ink, true, true);
+            Center(c.Label, x + 3, y + size + 9, cell - 6, 20, 13, Obsidian.InkMuted);
+            x += cell;
+            if (i < edges.Length) edges[i] = x;
+        }
+        return edges;
+    }
+    // Draws one part of the page again, for the dock that grows over it.
+    internal void PaintPart(Graphics g, Point origin, Rectangle part)
+    {
+        var saved = g.Save();
+        g.SetClip(new Rectangle(part.X + origin.X, part.Y + origin.Y, part.Width, part.Height));
+        g.TranslateTransform(origin.X, origin.Y);
+        Render(g);
+        g.Restore(saved);
+        foreach (Control c in Controls)
+        {
+            if (!c.Visible || !c.Bounds.IntersectsWith(part)) continue;
+            using var shot = new Bitmap(c.Width, c.Height);
+            c.DrawToBitmap(shot, new Rectangle(Point.Empty, c.Size));
+            g.DrawImageUnscaled(shot, origin.X + c.Left, origin.Y + c.Top);
+        }
+    }
+    internal void CueAt(LensCue cue, int cx, int y, int size)
+    {
+        float u = ScaleDpi / 96f * size / 32f;
+        Later(g => cue.Draw(g, Pad + Px(cx), Px(y) + Px(size) / 2f, u, 1));
+    }
+}
+
+internal readonly record struct Quiet(string Text, Action? Run = null, Color? Ink = null, string Hint = "", string Kind = "quiet", string Name = "", bool Enabled = true);
+
+internal sealed partial class Home
+{
+    // The space a page has before it needs to scroll.
+    int Room => Logical(host.Height) - (Compact ? 10 : 20) - 6;
+
+    // Text buttons in one centered line. They wrap only when the window is too narrow for them.
+    List<ActionButton> QuietRow(int y, IReadOnlyList<Quiet> items, out int bottom, int cx = -1, int maxW = -1)
+    {
+        if (cx < 0) cx = W / 2;
+        if (maxW < 0) maxW = W;
+        const int high = 32, gap = 4;
+        var made = new List<ActionButton>();
+        int Size(Quiet q) => body.Measure(q.Text, 14) + (q.Run == null ? 20 : 26);
+        for (int i = 0; i < items.Count;)
+        {
+            int total = 0, end = i;
+            while (end < items.Count && (end == i || total + gap + Size(items[end]) <= maxW)) { total += (end == i ? 0 : gap) + Size(items[end]); end++; }
+            int x = cx - total / 2;
+            for (; i < end; i++)
+            {
+                var q = items[i];
+                int w = Math.Min(Size(q), maxW);
+                if (q.Run is not { } run) body.Center(q.Text, x, y, w, high, 14, q.Ink ?? Muted);
+                else
+                {
+                    var b = body.Button(q.Text, x, y, w, run, q.Kind, high);
+                    b.Font = body.FontAt(14); b.Flush = 0; b.TextInk = q.Ink; b.Enabled = q.Enabled;
+                    if (q.Name != "") b.AccessibleName = q.Name;
+                    if (q.Hint != "") hints.SetToolTip(b, q.Hint);
+                    made.Add(b);
+                }
+                x += w + gap;
+            }
+            y += high + 4;
+        }
+        bottom = y;
+        return made;
+    }
+    ActionButton HeroButton(string text, int cx, int y, Action run, string kind = "primary")
+    {
+        int w = Math.Max(150, body.Measure(text, 14, true) + 52);
+        var b = body.Button(text, cx - w / 2, y, w, run, kind, 40);
+        b.Font = body.FontAt(14, true);
+        return b;
+    }
+
+    // Moves the page to a section with one even glide. A wheel turn or a new page takes over at once.
+    Action<double>? glide;
+    double glideFrom, glideTo;
+    FrameTime glideTime;
+    void StopGlide() { if (glide == null) return; MotionClock.Unsubscribe(glide); glide = null; }
+    void GlideTo(int y)
+    {
+        StopGlide();
+        if (host == null || !IsHandleCreated) return;
+        int target = Math.Clamp(D(y), 0, Math.Max(0, host.DisplayRectangle.Height - host.ClientSize.Height));
+        if (!ActionButton.Motion || !Visible) { host.AutoScrollPosition = new Point(0, target); host.Invalidate(true); return; }
+        glideFrom = -host.AutoScrollPosition.Y; glideTo = target; glideTime.Reset();
+        if (Math.Abs(glideFrom - glideTo) < 2) return;
+        int last = (int)glideFrom;
+        glide = now =>
+        {
+            if (IsDisposed || host.IsDisposed || Math.Abs(-host.AutoScrollPosition.Y - last) > 2) { StopGlide(); return; }
+            float t = (float)Math.Clamp(glideTime.Step(now) / 340, 0, 1);
+            last = (int)Math.Round(glideFrom + (glideTo - glideFrom) * FluidSpring.Ease(t));
+            host.AutoScrollPosition = new Point(0, last);
+            host.Invalidate(true);
+            if (t >= 1) StopGlide();
+        };
+        MotionClock.Subscribe(glide);
+    }
+}
+
+// The lens breathes while an answer is on its way. The clock runs only as long as this is visible.
+internal sealed class LensPulse : Control
+{
+    readonly Action<double> tick;
+    double now;
+    internal LensPulse()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+        TabStop = false;
+        tick = t => { if (IsDisposed || !Visible) { MotionClock.Unsubscribe(tick!); return; } if (t - now < 13) return; now = t; Invalidate(); };
+    }
+    void Sync() { MotionClock.Unsubscribe(tick); if (Visible && IsHandleCreated && ActionButton.Motion) MotionClock.Subscribe(tick); }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Sync(); }
+    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); Sync(); }
+    protected override void Dispose(bool disposing) { if (disposing) MotionClock.Unsubscribe(tick); base.Dispose(disposing); }
+    protected override void OnPaintBackground(PaintEventArgs e) => Backdrop.Under(e.Graphics, this, Color.Black);
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        float half = Math.Min(Width, Height) / 2f, cx = Width / 2f, cy = Height / 2f;
+        for (int i = 0; i < 2; i++)
+        {
+            float u = (float)((now / 1700 + i * .5) % 1), r = half * (.42f + .54f * FluidSpring.Ease(u * .8f));
+            using var ring = new Pen(Color.FromArgb((int)(120 * (1 - u) * Math.Min(1, u * 6)), Gold), Math.Max(1, half / 34));
+            g.DrawEllipse(ring, cx - r, cy - r, r * 2, r * 2);
+        }
+        float s = half * (.80f + .05f * MathF.Sin((float)(now / 1700 * Math.Tau)));
+        FocusArt.Mark(g, Rectangle.Round(new RectangleF(cx - s / 2, cy - s / 2, s, s)), Obsidian.Mix(Obsidian.InkSoft, Gold, .5f + .5f * MathF.Sin((float)(now / 1700 * Math.Tau))));
+    }
+}

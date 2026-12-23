@@ -1,0 +1,26 @@
+Item Class: Helmets
+Rarity: Rare
+Sample Helmet 2
+Chain Tiara
+--------
+Energy Shield: 86 (augmented)
+--------
+Requires: Level 26, 30 (augmented) Int
+--------
+Sockets: S
+--------
+Item Level: 38
+--------
+{ Prefix Modifier "Stout" (Tier: 6) — Life }
++68(60-79) to maximum Life
+{ Prefix Modifier "Collector's" (Tier: 2) }
+13(12-15)% increased Rarity of Items found
+{ Prefix Modifier "Radiating" (Tier: 4) — Energy Shield }
++39(36-41) to maximum Energy Shield
+{ Suffix Modifier "of the Drake" (Tier: 6) — Elemental, Fire, Resistance }
++16(16-20)% to Fire Resistance
+{ Suffix Modifier "of Light" (Tier: 2) — Attack }
++33(21-40) to Accuracy Rating
+10% increased Light Radius
+{ Suffix Modifier "of the Apt" (Tier: 4) }
+20% reduced Attribute Requirements

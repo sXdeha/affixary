@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationIcon>lens.ico</ApplicationIcon>
+    <AssemblyTitle>Affixary</AssemblyTitle>
+    <Product>Affixary</Product>
+    <DefineConstants Condition="'$(VerifyUI)'=='true'">$(DefineConstants);VERIFY_UI</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
+    <ProjectReference Include="../Core/Core.csproj" />
+    <EmbeddedResource Include="Crystal/*.wav" LogicalName="Crystal.%(Filename).wav" />
+    <EmbeddedResource Include="lens.ico" LogicalName="Affixary.lens.ico" />
+    <EmbeddedResource Include="Icons\standard\*.png" LogicalName="Affixary.Icons.standard.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Icons\compact\*.png" LogicalName="Affixary.Icons.compact.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(VerifyUI)'!='true'"><Compile Remove="DesktopBridge.cs" /></ItemGroup>
+  <ItemGroup Condition="'$(VerifyUI)'=='true'"><Compile Include="../Core/DesktopAsk.cs" Link="DesktopAsk.cs" /></ItemGroup>
+</Project>

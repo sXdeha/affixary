@@ -1,0 +1,240 @@
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+
+namespace Lens;
+
+internal enum StageTransitionKind
+{
+    PageSlide,       // Another page: the parts arrive one after another from the side of the menu they belong to
+    SettingsTab,     // Another category inside the settings page
+    ItemSwap,        // A new verdict, offer or slot: the parts rise into place, the headline settles from a smaller size
+    SoftCrossfade    // Reduced motion: opacity only
+}
+
+// One part of a page. Parts arrive in order, each a moment after the one before. A still part only blends in place.
+internal readonly record struct Beat(Rectangle Area, float Delay, int Dx, int Dy, float Scale = 1, bool Still = false);
+
+/// <summary>
+/// Plays the change between two finished pages above the real controls. It is click-through and can be interrupted
+/// at any frame: the next change starts from the picture on screen. It holds no memory while nothing moves.
+/// </summary>
+internal sealed class TransitionStage : Control
+{
+    internal const float Out = 150, Part = 340, Soft = 170;
+    Canvas? from, to, ground, frame;
+    Beat[] beats = [];
+    double total;
+    FrameTime time;
+    int drift;
+    bool reduced, active;
+    readonly Action<double> tickHandler;
+    internal bool IsAnimating => active;
+    // Shares one timeline with the menu bar and the dock. The value is the progress of the light.
+    internal Action<float>? Step;
+
+    public TransitionStage()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.Opaque, true);
+        TabStop = false;
+        BackColor = Color.Black;
+        Visible = false;
+        tickHandler = OnFrame;
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        // Pass every mouse hit straight through to the real WinForms controls underneath!
+        if (m.Msg == 0x0084) { m.Result = (IntPtr)(-1); return; } // WM_NCHITTEST -> HTTRANSPARENT
+        base.WndProc(ref m);
+    }
+
+    // The picture on screen: the running change, or the page with the light around it.
+    internal Canvas? Shoot(Control page, Rectangle region, Backdrop light, bool live)
+    {
+        if (page.IsDisposed || !page.IsHandleCreated || region.Width <= 0 || region.Height <= 0) return null;
+        if (live && active && frame != null && Bounds == region) return frame.Clone();
+        var shot = Ground(region, light);
+        if (live && active && frame != null)
+        {
+            using var g = Graphics.FromImage(shot.Image);
+            g.DrawImageUnscaled(frame.Image, Left - region.X, Top - region.Y);
+            return shot;
+        }
+        try
+        {
+            // Only the page itself is drawn. Around it lies nothing but the light, which is already there.
+            bool bar = page is ScrollableControl { VerticalScroll.Visible: true } && region.Right > page.Right - SystemInformation.VerticalScrollBarWidth;
+            if (!bar && page.Controls.Count == 1 && page.Controls[0] is var sheet && sheet.Height <= region.Height * 3 / 2)
+            {
+                var at = sheet.Bounds; at.Offset(page.Left - region.X, page.Top - region.Y);
+                shot.Print(sheet, at.Location);
+                int end = page.Bottom - region.Y;
+                if (at.Bottom > end && end < region.Height)
+                {
+                    using var g = Graphics.FromImage(shot.Image);
+                    g.SetClip(new Rectangle(0, end, region.Width, region.Height - end));
+                    light.Paint(g, region.Location);
+                }
+                return shot;
+            }
+            var target = page.Bounds; target.Offset(-region.X, -region.Y);
+            page.DrawToBitmap(shot.Image, target);
+            return shot;
+        }
+        catch (Exception e) when (e is ArgumentException or ExternalException or InvalidOperationException) { shot.Dispose(); return null; }
+    }
+    internal static Canvas Ground(Rectangle region, Backdrop light)
+    {
+        var c = new Canvas(region.Width, region.Height);
+        light.Fill(c, region.Location);
+        return c;
+    }
+
+    // Keeps the old picture in place while the next one is being made, one step per frame.
+    internal void Hold(Rectangle region, Canvas before)
+    {
+        Stop();
+        frame = before;
+        Bounds = region;
+        active = held = true;
+        Step?.Invoke(0);
+        Visible = true;
+        BringToFront();
+        Invalidate();
+    }
+    bool held;
+    internal void Start(Rectangle region, Canvas? before, Canvas after, Canvas empty, IEnumerable<Beat> parts, bool soft)
+    {
+        if (held && before == null) { before = frame; frame = null; held = active = false; }
+        else Stop();
+        from = before; to = after; ground = empty;
+        reduced = soft || !ActionButton.Motion;
+        beats = reduced ? [new(new(0, 0, region.Width, region.Height), 0, 0, 0, 1, true)] : [.. parts];
+        drift = reduced ? 0 : -beats.Where(b => !b.Still).Select(b => b.Dx).DefaultIfEmpty(0).Max(Math.Abs) * Math.Sign(beats.Sum(b => b.Dx)) / 2;
+        total = reduced ? Soft : beats.Max(b => b.Delay) + Part;
+        frame = new Canvas(region.Width, region.Height);
+        Bounds = region;
+        time.Reset();
+        active = true;
+        Compose(0);
+        Visible = true;
+        BringToFront();
+        Invalidate();
+        MotionClock.Subscribe(tickHandler);
+    }
+
+    internal void Cancel() { if (active || Visible) Stop(); }
+
+    void OnFrame(double nowMs)
+    {
+        if (!active || IsDisposed || !Visible) { Stop(); return; }
+        float ms = (float)time.Step(nowMs);
+        if (ms >= total) { Stop(); return; }
+        Compose(ms);
+        Invalidate();
+    }
+
+    void Stop()
+    {
+        bool ran = active;
+        active = held = false;
+        MotionClock.Unsubscribe(tickHandler);
+        Visible = false;
+        from?.Dispose(); to?.Dispose(); ground?.Dispose(); frame?.Dispose();
+        from = to = ground = frame = null;
+        if (ran) Step?.Invoke(1);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+    void Compose(float ms)
+    {
+        if (from == null || to == null || ground == null || frame == null) return;
+        // The old page fades into the light and leans a little toward the side it leaves by.
+        float clear = Obsidian.Ease(Math.Min(1, ms / Out));
+        int stay = 256 - (int)(256 * clear), lean = (int)Math.Round(drift * clear);
+        frame.CopyFrom(ground);
+        if (stay > 0 && !reduced)
+        {
+            int a = Math.Max(0, lean), b = Math.Min(frame.W, frame.W + lean);
+            for (int y = 0; y < frame.H; y++) Canvas.Lerp(frame.Row(y)[a..b], from.Row(y)[(a - lean)..(b - lean)], stay);
+        }
+        foreach (var b in beats)
+        {
+            if (b.Still) { Blend(b.Area, (int)(256 * Obsidian.Ease(Math.Min(1, ms / Soft)))); continue; }
+            float u = Math.Clamp((ms - b.Delay) / Part, 0, 1);
+            if (u <= 0) continue;
+            float move = FluidSpring.Ease(u), alpha = FluidSpring.Ease(Math.Min(1, u * 1.3f));
+            if (b.Scale != 1 && move < .995f) Scaled(b, move, alpha);
+            else Shifted(b, (int)Math.Round(b.Dx * (1 - move)), (int)Math.Round(b.Dy * (1 - move)), (int)(256 * alpha));
+        }
+        Step?.Invoke(reduced ? Obsidian.Ease(Math.Min(1, ms / Soft)) : clear);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+    void Blend(Rectangle area, int weight)
+    {
+        area.Intersect(new(0, 0, to!.W, to.H));
+        for (int y = area.Top; y < area.Bottom; y++)
+        {
+            var row = frame!.Row(y)[area.Left..area.Right];
+            from!.Row(y)[area.Left..area.Right].CopyTo(row);
+            Canvas.Lerp(row, to.Row(y)[area.Left..area.Right], weight);
+        }
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+    void Shifted(Beat b, int dx, int dy, int weight)
+    {
+        var src = Rectangle.Intersect(b.Area, new(0, 0, to!.W, to.H));
+        int x0 = Math.Max(0, src.X + dx), x1 = Math.Min(frame!.W, src.Right + dx);
+        if (x1 <= x0) return;
+        for (int y = src.Y; y < src.Bottom; y++)
+        {
+            int ty = y + dy;
+            if (ty < 0 || ty >= frame.H) continue;
+            Canvas.Lerp(frame.Row(ty)[x0..x1], to.Row(y)[(x0 - dx)..(x1 - dx)], weight);
+        }
+    }
+    void Scaled(Beat b, float move, float alpha)
+    {
+        var src = Rectangle.Intersect(b.Area, new(0, 0, to!.W, to.H));
+        if (src.Width <= 0 || src.Height <= 0) return;
+        float s = b.Scale + (1 - b.Scale) * move;
+        var dst = new RectangleF(src.X + src.Width * (1 - s) / 2, src.Y + src.Height * (1 - s) / 2 + b.Dy * (1 - move), src.Width * s, src.Height * s);
+        using var g = Graphics.FromImage(frame!.Image);
+        using var fade = new ImageAttributes();
+        fade.SetColorMatrix(new ColorMatrix { Matrix33 = Math.Clamp(alpha, 0, 1) });
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Bilinear;
+        g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+        g.DrawImage(to.Image, [dst.Location, new PointF(dst.Right, dst.Top), new PointF(dst.Left, dst.Bottom)], src, GraphicsUnit.Pixel, fade);
+    }
+
+    // The dock floats above the page. It asks for the part of the running change behind it.
+    internal bool PaintBehind(Graphics g, Rectangle area)
+    {
+        if (!active || frame == null || !Bounds.IntersectsWith(area)) return false;
+        if (Left > area.Left || Right < area.Right) g.Clear(Color.Black);
+        g.DrawImageUnscaled(frame.Image, Left - area.X, Top - area.Y);
+        return true;
+    }
+
+    #if VERIFY_UI
+    internal double Length => total;
+    internal Bitmap? SampleAt(float ms)
+    {
+        if (frame == null) return null;
+        Compose(ms);
+        return new Bitmap(frame.Image);
+    }
+    #endif
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (!active || frame == null) { e.Graphics.Clear(Color.Black); return; }
+        MotionClock.Mark("stage");
+        frame.Show(e.Graphics);
+        MotionClock.Mark("stage end");
+    }
+
+    protected override void Dispose(bool disposing) { if (disposing) { Step = null; Stop(); } base.Dispose(disposing); }
+}

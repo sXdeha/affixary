@@ -1,0 +1,16 @@
+Item Class: Gloves
+Rarity: Rare
+Loath Palm
+Rope Cuffs
+--------
+Armour: 18 (augmented)
+Energy Shield: 8 (augmented)
+--------
+Requires: Level 16
+--------
+Item Level: 24
+--------
+Adds 1 to 13(10-15) Lightning damage to Attacks
+35(27-42)% increased Armour and Energy Shield
+Leech 5.48(5-5.9)% of Physical Attack Damage as Mana
+Gain 8(7-9) Life per enemy killed

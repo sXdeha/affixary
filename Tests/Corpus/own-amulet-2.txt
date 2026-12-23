@@ -1,0 +1,22 @@
+Item Class: Amulets
+Rarity: Rare
+Sample Amulet 2
+Lapis Amulet
+--------
+Requires: Level 26
+--------
+Item Level: 34
+--------
+{ Implicit Modifier — Attribute }
++12(10-15) to Intelligence
+--------
+{ Prefix Modifier "Resolute" (Tier: 5) — Energy Shield }
+22(21-26)% increased maximum Energy Shield
+{ Prefix Modifier "Beryl" (Tier: 13) — Mana }
++11(10-14) to maximum Mana
+{ Prefix Modifier "Adept's" (Tier: 5) — Damage, Caster }
+17(15-20)% increased Spell Damage
+{ Suffix Modifier "of the Falcon" (Tier: 5) — Attribute }
++19(17-20) to Dexterity
+{ Suffix Modifier "of the Lost" (Tier: 6) — Chaos, Resistance }
++5(4-7)% to Chaos Resistance

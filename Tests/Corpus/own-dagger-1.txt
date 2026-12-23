@@ -1,0 +1,35 @@
+Item Class: Daggers
+Rarity: Rare
+Sample Dagger 1
+Skinning Knife
+--------
+Quality: +11% (augmented)
+Physical Damage: 17-45 (augmented)
+Lightning Damage: 2-28 (lightning)
+Critical Hit Chance: 14.00%
+Attacks per Second: 1.87 (augmented)
+--------
+Requires: Level 16, 21 Dex, 16 Int
+--------
+Sockets: S
+--------
+Item Level: 21
+--------
+14% increased Physical Damage (rune)
+--------
+{ Implicit Modifier — Life }
+Gain 9(8-12) Life per enemy killed
+--------
+{ Prefix Modifier "Snapping" (Tier: 8) — Damage, Elemental, Lightning, Attack }
+Adds 2(1-2) to 28(20-30) Lightning Damage
+{ Prefix Modifier "Wicked" (Tier: 6) — Damage, Physical, Attack }
+81(65-84)% increased Physical Damage
+{ Prefix Modifier "Focused" (Tier: 7) — Attack }
++61(61-84) to Accuracy Rating
+{ Suffix Modifier "of Ease" (Tier: 7) — Attack, Speed }
+10(8-10)% increased Attack Speed
+{ Suffix Modifier "of Light" (Tier: 2) — Attack }
++40(21-40) to Accuracy Rating
+10% increased Light Radius
+{ Desecrated Suffix Modifier "of Dueling" (Tier: 4) — Attack }
++1 to Level of all Melee Skills

@@ -1,0 +1,21 @@
+Item Class: Body Armours
+Rarity: Rare
+Sample Body 1
+Waxed Jacket
+--------
+Evasion Rating: 64 (augmented)
+Energy Shield: 30 (augmented)
+--------
+Requires: Level 19, 13 Dex, 13 Int
+--------
+Item Level: 24
+--------
+{ Prefix Modifier "Musician's" (Tier: 5) — Life, Evasion, Energy Shield }
+20(14-20)% increased Evasion and Energy Shield
++19(11-19) to maximum Life
+{ Prefix Modifier "Stalwart" (Tier: 10) — Life }
++57(40-59) to maximum Life
+{ Suffix Modifier "of the Flatworm" (Tier: 9) — Life }
+3.3(3.1-4) Life Regeneration per second
+{ Suffix Modifier "of the Salamander" (Tier: 7) — Elemental, Fire, Resistance }
++11(11-15)% to Fire Resistance

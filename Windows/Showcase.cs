@@ -1,0 +1,122 @@
+#if VERIFY_UI
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+namespace Lens;
+// Pictures for the project page. Invented character, invented items, real windows.
+internal static class Showcase
+{
+    static string Text(string kind, string name, string basis, string props, int level, string mods) =>
+        $"Item Class: {kind}\nRarity: Rare\n{name}\n{basis}\n--------\n{props}\n--------\nRequires: Level {level}\n--------\nItem Level: {level + 6}\n--------\n{mods}";
+
+    internal static Session Make(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var state = new State { UiLanguage = "en", ReplyLanguage = "en", ChatMode = true, UseApi = true, ProviderId = "google", PanelScale = 100, ReplySound = false };
+        Words.Apply(state);
+        var p = state.Active;
+        p.Name = "Maren"; p.Class = "Ranger"; p.Ascendancy = "Deadeye"; p.Level = p.SheetLevel = 62; p.SheetAt = DateTimeOffset.UtcNow; p.Set = "I";
+        p.Plan = "Lightning Arrow"; p.PlanPending = false;
+        p.Totals["Fire res"] = 62; p.Totals["Cold res"] = 78; p.Totals["Lightning res"] = 76; p.Totals["Chaos res"] = 21;
+        void Wear(string slot, string raw) => p.Record(slot, Reader.Parse(raw));
+        Wear("Main I", Text("Bows", "Storm Reach", "Warmonger Bow", "Physical Damage: 48-92\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.25", 58, "Adds 12 to 148 Lightning Damage\n14% increased Attack Speed"));
+        Wear("Helmet", Text("Helmets", "Raven Brow", "Hunter Hood", "Evasion Rating: 214", 52, "+61 to maximum Life\n+24% to Cold Resistance"));
+        Wear("Body", Text("Body Armours", "Dusk Shelter", "Pathfinder Coat", "Evasion Rating: 486", 55, "+88 to maximum Life\n+31% to Lightning Resistance"));
+        Wear("Gloves", Text("Gloves", "Hollow Grasp", "Stalking Bracers", "Evasion Rating: 96", 50, "+42 to maximum Life\n10% increased Attack Speed"));
+        Wear("Boots", Text("Boots", "Old Trail", "Laced Boots", "Evasion Rating: 121", 44, "15% increased Movement Speed\n+38 to maximum Life\n+12% to Fire Resistance"));
+        Wear("Belt", Text("Belts", "Ash Cord", "Heavy Belt", "Charm Slots: 2", 48, "+74 to maximum Life\n+18% to Fire Resistance"));
+        Wear("Amulet", Text("Amulets", "Glimmer Knot", "Lapis Amulet", "Quality: +10%", 50, "+22 to Dexterity\n+35 to maximum Life"));
+        Wear("Ring L", Text("Rings", "Morbid Loop", "Topaz Ring", "Quality: +5%", 45, "+26% to Lightning Resistance\n+30 to maximum Life"));
+        Wear("Ring R", Text("Rings", "Frost Coil", "Sapphire Ring", "Quality: +5%", 45, "+28% to Cold Resistance\n+24 to maximum Life"));
+        state.Profiles.Add(new Profile { Name = "Vespera", Class = "Monk", Ascendancy = "Acolyte of Chayula", Level = 38, Plan = "Ice Strike", PlanPending = false });
+        var app = new Session(new Store(dir), state, () => "") { TestBridge = true };
+        app.Capture.PreviewListening();
+        app.SaveCredential("google", DecisionModel.Id, "synthetic-test-token", false); app.LoadRoute(); app.ResumeSending();
+        return app;
+    }
+
+    internal static LootReply[] Replies() => [
+        new("Storm Trail", "TAK", "More speed and life, and it closes most of the Fire gap.", "+15% Movement Speed, +34 Life, +16% Fire Resistance", "24 Evasion Rating") { Slot = "Boots", Candidate = 1, Milliseconds = 640 },
+        new("Wrath Coat", "KORU", "Your coat has more life, and this one costs you Lightning Resistance. Salvage it to recover the quality and socket.", "+61 Evasion Rating", "42 Life, 31% Lightning Resistance") { Slot = "Body", Candidate = 2, Milliseconds = 580, Out = new("SALVAGE", "", false) },
+        new("Iron Loop", "KORU", "Weaker than Frost Coil in every stat you use.", "+14 Mana", "28% Cold Resistance") { Slot = "Ring R", Candidate = 3, Milliseconds = 560, Out = new("SELL", "", false) }];
+
+    static Bitmap Panel(Session app, LootReply card, float scale)
+    {
+        using var pop = new Popup(app, null, "GPT  /  ", [card]) { TestOffscreen = true, Demo = true };
+        return pop.TestPicture((int)(96 * scale));
+    }
+
+    // Rounded, softly lit from above, with a quiet shadow, so that a black window stands out on a dark page.
+    static void Lay(Graphics g, Image image, Rectangle at, int radius)
+    {
+        for (int i = 14; i > 0; i--)
+        {
+            using var shade = Theme.Round(new RectangleF(at.X - i * 3, at.Y - i * 3 + 18, at.Width + i * 6, at.Height + i * 6), radius + i * 3);
+            using var ink = new SolidBrush(Color.FromArgb(9, 0, 0, 0)); g.FillPath(ink, shade);
+        }
+        using var fitted = new Bitmap(image, at.Size);
+        using var fill = new TextureBrush(fitted); fill.TranslateTransform(at.X, at.Y);
+        using var shape = Theme.Round(at, radius);
+        g.FillPath(fill, shape);
+        using var rim = new Pen(Color.FromArgb(46, 255, 255, 255), 1.4f); g.DrawPath(rim, shape);
+    }
+
+    static Bitmap Stage(int w, int h, Color warm)
+    {
+        var image = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(image);
+        g.Clear(Color.FromArgb(22, 24, 29));
+        using var ring = new GraphicsPath(); ring.AddEllipse(-w / 4, -h / 2, w * 3 / 2, h * 3 / 2);
+        using var glow = new PathGradientBrush(ring) { CenterPoint = new PointF(w / 2f, h * .3f), CenterColor = Color.FromArgb(150, warm), SurroundColors = [Color.FromArgb(0, warm)] };
+        g.FillRectangle(glow, 0, 0, w, h);
+        return image;
+    }
+
+    static void Save(Bitmap image, string path) => image.Save(path, ImageFormat.Png);
+
+    internal static void Run(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        string root = Path.Combine(Path.GetTempPath(), "affixary-show-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var app = Make(Path.Combine(root, "data"));
+            app.Replies.AddRange(Replies()); app.AnswerText = "GPT  /  Storm Trail  /  Demo";
+            Bitmap Page(int page, int tab, int w = 1010, int h = 680)
+            {
+                string file = Path.Combine(root, Guid.NewGuid() + ".png");
+                using (var home = new Home(app, page)) home.Preview(file, w, h, page, tab);
+                using var read = new Bitmap(file); return new Bitmap(read);
+            }
+            Color warm = Color.FromArgb(74, 66, 92);
+            void Shot(string name, Bitmap page, Color light)
+            {
+                using (page)
+                using (var stage = Stage(page.Width + 160, page.Height + 150, light))
+                {
+                    using (var g = Graphics.FromImage(stage)) { g.SmoothingMode = SmoothingMode.AntiAlias; Lay(g, page, new Rectangle(80, 66, page.Width, page.Height), 18); }
+                    Save(stage, Path.Combine(folder, name + ".png"));
+                }
+            }
+            Shot("home", Page(0, 0), Color.FromArgb(52, 92, 72));
+            Shot("build", Page(7, 0), warm);
+            Shot("settings", Page(4, 0, 1010, 760), warm);
+            app.S.CompactView = true; Shot("compact", Page(0, 0, 720, 520), warm); app.S.CompactView = false;
+            var cards = Replies();
+            using (var a = Panel(app, cards[0], 1.5f))
+            using (var b = Panel(app, cards[1], 1.5f))
+            using (var stage = Stage(a.Width + b.Width + 220, Math.Max(a.Height, b.Height) + 150, Color.FromArgb(58, 70, 84)))
+            {
+                using (var g = Graphics.FromImage(stage))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    int tall = Math.Max(a.Height, b.Height);
+                    Lay(g, a, new Rectangle(80, 66 + (tall - a.Height) / 2, a.Width, a.Height), 18); Lay(g, b, new Rectangle(140 + a.Width, 66 + (tall - b.Height) / 2, b.Width, b.Height), 18);
+                }
+                Save(stage, Path.Combine(folder, "panel.png"));
+            }
+        }
+        catch (Exception e) { File.WriteAllText(Path.Combine(folder, "error.txt"), e.ToString()); }
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+    }
+}
+#endif

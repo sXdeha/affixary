@@ -1,0 +1,29 @@
+Item Class: Daggers
+Rarity: Rare
+Soul Stinger
+Engraved Knife
+--------
+Physical Damage: 12-48 (augmented)
+Elemental Damage: 6-13 (cold), 1-20 (lightning)
+Critical Hit Chance: 16.50% (augmented)
+Attacks per Second: 1.60
+--------
+Requires: Level 27, 33 Dex, 24 Int
+--------
+Item Level: 29
+--------
+{ Implicit Modifier }
+Damage of Ambushing Hits with this weapon is Lucky
+--------
+{ Prefix Modifier "Snapping" (Tier: 8) — Damage, Elemental, Lightning, Attack }
+Adds 1(1-2) to 20(20-30) Lightning Damage
+{ Prefix Modifier "Icy" (Tier: 8) — Damage, Elemental, Cold, Attack }
+Adds 6(6-9) to 13(10-16) Cold Damage
+{ Prefix Modifier "Heavy" (Tier: 8) — Damage, Physical, Attack }
+44(40-49)% increased Physical Damage
+{ Suffix Modifier "of Success" (Tier: 8) — Life }
+Gain 5(4-6) Life per enemy killed
+{ Suffix Modifier "of Menace" (Tier: 6) — Attack, Critical }
+10(10-16)% increased Critical Hit Chance
+{ Suffix Modifier "of the Student" (Tier: 7) — Attribute }
++9(9-12) to Intelligence

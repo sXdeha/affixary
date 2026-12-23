@@ -1,0 +1,23 @@
+{
+  "Overview":"Genel bakış",
+  "Equipment":"Ekipman",
+  "Item Inspector":"Eşya inceleme",
+  "Builds":"Profiller",
+  "Settings":"Ayarlar",
+  "Edit profile":"Profili düzenle",
+  "New profile":"Yeni profil",
+  "Save profile":"Profili kaydet",
+  "Save settings":"Ayarları kaydet",
+  "Record as worn":"Takılı olarak kaydet",
+  "Inspect clipboard":"Panoyu incele",
+  "Current Priorities":"Öncelikler",
+  "WORKSPACE":"ÇALIŞMA ALANI",
+  "PREFERENCES":"TERCİHLER",
+  "ACTIVE CHARACTER":"AKTİF KARAKTER",
+  "Global shortcuts":"Genel kısayollar",
+  "Local data":"Yerel veriler",
+  "Data folder":"Veri klasörü",
+  "EQUIP":"TAK",
+  "KEEP":"SAKLA",
+  "KEEP CURRENT":"MEVCUDU KORU"
+}

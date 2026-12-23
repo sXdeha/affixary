@@ -1,0 +1,238 @@
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using static Lens.Theme;
+
+namespace Lens;
+
+/// <summary>An opaque picture in native memory. Rows are blended directly, and the memory is returned at once.</summary>
+internal sealed unsafe class Canvas : IDisposable
+{
+    uint* data;
+    IntPtr section;
+    internal readonly int W, H;
+    internal readonly Bitmap Image;
+    internal Canvas(int w, int h)
+    {
+        W = Math.Max(1, w); H = Math.Max(1, h);
+        var info = new Header { Size = sizeof(Header), Width = W, Height = -H, Planes = 1, Bits = 32 };
+        section = CreateDIBSection(IntPtr.Zero, ref info, 0, out var bits, IntPtr.Zero, 0);
+        if (section == IntPtr.Zero) throw new OutOfMemoryException();
+        data = (uint*)bits;
+        Image = new Bitmap(W, H, W * 4, PixelFormat.Format32bppRgb, (IntPtr)data);
+    }
+    internal Span<uint> Row(int y) => new(data + (long)y * W, W);
+    internal void CopyFrom(Canvas other)
+    {
+        if (other.W == W && other.H == H) Buffer.MemoryCopy(other.data, data, 4L * W * H, 4L * W * H);
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Header { public int Size, Width, Height; public short Planes, Bits; public int Compression, Bytes, X, Y, Used, Important; }
+    [DllImport("gdi32.dll")]
+    static extern int SetDIBitsToDevice(IntPtr hdc, int x, int y, uint w, uint h, int sx, int sy, uint first, uint lines, void* bits, ref Header info, uint usage);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr hdc, ref Header info, uint usage, out IntPtr bits, IntPtr file, uint offset);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr hdc);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr hdc, IntPtr item);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr item);
+    [DllImport("gdi32.dll")] static extern bool SetViewportOrgEx(IntPtr hdc, int x, int y, IntPtr old);
+    [DllImport("gdi32.dll")] static extern bool GdiFlush();
+    [DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr hwnd, int message, IntPtr hdc, IntPtr flags);
+    // A control and everything on it is painted straight into the picture, without a copy in between.
+    internal void Print(Control control, Point at)
+    {
+        IntPtr hdc = CreateCompatibleDC(IntPtr.Zero), old = SelectObject(hdc, section);
+        try
+        {
+            SetViewportOrgEx(hdc, at.X, at.Y, IntPtr.Zero);
+            SendMessageW(control.Handle, 0x0317, hdc, 0x001E); // WM_PRINT with frame, client area, ground and children
+            GdiFlush();
+        }
+        finally { SelectObject(hdc, old); DeleteDC(hdc); }
+    }
+    // The rows go to the screen as they are. Drawing the same picture through GDI+ takes several times as long.
+    internal void Show(Graphics g)
+    {
+        var info = new Header { Size = sizeof(Header), Width = W, Height = -H, Planes = 1, Bits = 32 };
+        IntPtr hdc = g.GetHdc();
+        int done;
+        try { done = SetDIBitsToDevice(hdc, 0, 0, (uint)W, (uint)H, 0, 0, 0, (uint)H, data, ref info, 0); }
+        finally { g.ReleaseHdc(hdc); }
+        if (done == 0) g.DrawImageUnscaled(Image, 0, 0);
+    }
+    internal Canvas Clone() { var c = new Canvas(W, H); c.CopyFrom(this); return c; }
+
+    // dst moves toward src by weight / 256. Eight or sixteen pixels at a time.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+    internal static void Lerp(Span<uint> dst, ReadOnlySpan<uint> src, int weight)
+    {
+        if (weight <= 0) return;
+        if (weight >= 256) { src.CopyTo(dst); return; }
+        var a = MemoryMarshal.AsBytes(dst);
+        var b = MemoryMarshal.AsBytes(src);
+        int n = Vector<byte>.Count, i = 0;
+        var keep = new Vector<ushort>((ushort)(256 - weight));
+        var take = new Vector<ushort>((ushort)weight);
+        for (; i <= a.Length - n; i += n)
+        {
+            Vector.Widen(new Vector<byte>(a.Slice(i, n)), out var a0, out var a1);
+            Vector.Widen(new Vector<byte>(b.Slice(i, n)), out var b0, out var b1);
+            Vector.Narrow(Vector.ShiftRightLogical(a0 * keep + b0 * take, 8), Vector.ShiftRightLogical(a1 * keep + b1 * take, 8)).CopyTo(a.Slice(i, n));
+        }
+        for (; i < a.Length; i++) a[i] = (byte)((a[i] * (256 - weight) + b[i] * weight) >> 8);
+    }
+
+    public void Dispose()
+    {
+        if (data == null) return;
+        Image.Dispose();
+        DeleteObject(section);
+        section = IntPtr.Zero; data = null;
+    }
+}
+
+/// <summary>
+/// The soft light behind every page. It is drawn once per color with noise, so a dark OLED panel shows no rings,
+/// and every control paints its own part of it. That is what makes buttons look transparent. Nothing runs while idle.
+/// </summary>
+internal sealed class Backdrop : IDisposable
+{
+    // The light between two colors is mixed once per frame and shared by everything that stands on it.
+    Canvas? now, old, mid;
+    float mixed = -1;
+    (Color Ink, int Dpi) key = (Color.Empty, 0);
+    internal Point Center { get; private set; }
+    internal Color Ink => key.Ink;
+    float mix = 1;
+
+    internal static Color Shade(Color ink, float strength) => Color.FromArgb(
+        (int)(ink.R * strength), (int)(ink.G * strength), (int)(ink.B * strength));
+
+    // Returns true when the color changed and a blend from the old light is possible.
+    internal bool Set(Color ink, int dpi, Point center, int width = 1040, int height = 660)
+    {
+        Center = center;
+        if (key == (ink, dpi) && now != null) return false;
+        bool blend = now != null && key.Dpi == dpi;
+        old?.Dispose(); old = blend ? now : null;
+        mixed = -1;
+        if (!blend) now?.Dispose();
+        key = (ink, dpi);
+        now = Light(ink, dpi * width / 96, dpi * height / 96);
+        mix = 1;
+        return blend;
+    }
+    // Returns true while the color is changing, so nothing is painted again for a light that stays the same.
+    internal bool Blend(float t)
+    {
+        bool changing = old != null;
+        mix = Math.Clamp(t, 0, 1);
+        if (mix >= 1) { old?.Dispose(); mid?.Dispose(); old = mid = null; }
+        return changing;
+    }
+    Canvas Mixed()
+    {
+        if (mid == null || mid.W != now!.W || mid.H != now.H) { mid?.Dispose(); mid = new Canvas(now!.W, now.H); mixed = -1; }
+        if (mixed == mix) return mid;
+        mixed = mix;
+        mid.CopyFrom(old!);
+        for (int y = 0; y < mid.H; y++) Canvas.Lerp(mid.Row(y), now.Row(y), (int)(256 * mix));
+        return mid;
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+    internal static Canvas Light(Color ink, int w, int h)
+    {
+        var c = new Canvas(w, h);
+        // A fixed sequence keeps every drawing of the same light identical.
+        uint seed = 2463534242;
+        float cx = w / 2f, cy = h / 2f;
+        for (int y = 0; y < h; y++)
+        {
+            var row = c.Row(y);
+            float dy = (y + .5f - cy) / cy; dy *= dy;
+            for (int x = 0; x < w; x++)
+            {
+                float dx = (x + .5f - cx) / cx, r = dx * dx + dy;
+                if (r >= 1) { row[x] = 0xFF000000; continue; }
+                float f = (1 - r) * (1 - r);
+                seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+                float n = (seed & 0xFFFF) / 65536f;
+                row[x] = 0xFF000000 | (uint)(ink.R * f + n) << 16 | (uint)(ink.G * f + n) << 8 | (uint)(ink.B * f + n);
+            }
+        }
+        return c;
+    }
+
+    // The finished light copied into an empty picture whose corner stands at the given place.
+    internal void Fill(Canvas into, Point at)
+    {
+        if (now == null) return;
+        int x = Center.X - now.W / 2 - at.X, y = Center.Y - now.H / 2 - at.Y;
+        int x0 = Math.Max(0, x), x1 = Math.Min(into.W, x + now.W);
+        if (x1 <= x0) return;
+        for (int row = Math.Max(0, y); row < Math.Min(into.H, y + now.H); row++) now.Row(row - y)[(x0 - x)..(x1 - x)].CopyTo(into.Row(row)[x0..x1]);
+    }
+    // The menu and the dock follow a change of color. The page itself is always drawn finished, its transition covers it.
+    internal void Paint(Graphics g, Point at, bool live = false)
+    {
+        g.Clear(Color.Black);
+        if (now == null) return;
+        int x = Center.X - now.W / 2 - at.X, y = Center.Y - now.H / 2 - at.Y;
+        g.DrawImageUnscaled((live && old != null && mix < 1 && old.W == now.W && old.H == now.H ? Mixed() : now).Image, x, y);
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Form, Sheet> dialogs = [];
+    // The same light in a dialog. The form shows the part around its page.
+    internal static void Behind(Form form, Sheet page, int y, Color? ink = null)
+    {
+        var light = new Backdrop();
+        int wide = form.ClientSize.Width * 96 / page.ScaleDpi;
+        light.Set(Shade(ink ?? Gold, .16f), page.ScaleDpi, new(form.ClientSize.Width / 2, page.Px(y)), wide * 5 / 4, 400);
+        page.Light = light; page.Origin = page.Location;
+        page.Disposed += (_, _) => light.Dispose();
+        if (!dialogs.TryGetValue(form, out _))
+            form.Paint += (_, e) => { if (dialogs.TryGetValue(form, out var now) && now is { IsDisposed: false, Light: { } l }) l.Paint(e.Graphics, Point.Empty); };
+        dialogs.AddOrUpdate(form, page);
+    }
+
+    // Finds the light behind a control. Pages outside the main window keep their flat color.
+    internal static void Under(Graphics g, Control c, Color flat)
+    {
+        Ground(g, c, flat);
+        // Cards and choice bars of the page belong to the background of everything that stands on them.
+        if (c is Sheet self) self.PaintUnder(g);
+        else if (c.Parent is Sheet page)
+        {
+            var saved = g.Save();
+            g.TranslateTransform(-c.Left, -c.Top);
+            page.PaintUnder(g);
+            g.Restore(saved);
+        }
+    }
+    static void Ground(Graphics g, Control c, Color flat)
+    {
+        int x = 0, y = 0;
+        bool page = false;
+        for (Control? p = c; p != null; p = p.Parent)
+        {
+            page |= p is PageHost;
+            if (p is Form) { if (p is Home { Light: { } light }) { light.Paint(g, new(x, y), !page); return; } break; }
+            if (p is Sheet { Light: { } own } s) { var at = s.Parent == null ? s.Origin : s.Location; own.Paint(g, new(x + at.X, y + at.Y)); return; }
+            x += p.Left; y += p.Top;
+        }
+        g.Clear(flat);
+    }
+    public void Dispose() { now?.Dispose(); old?.Dispose(); mid?.Dispose(); now = old = mid = null; }
+}
+
+// The page area. It shows the light and never erases to a flat color first.
+internal sealed class PageHost : Panel
+{
+    internal PageHost() { SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true); }
+    protected override void OnPaintBackground(PaintEventArgs e) => Backdrop.Under(e.Graphics, this, BackColor);
+    // The light stays still while the page moves over it.
+    protected override void OnScroll(ScrollEventArgs e) { base.OnScroll(e); Invalidate(true); }
+    protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); Invalidate(true); }
+}

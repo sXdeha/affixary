@@ -1,0 +1,89 @@
+<h1 align="center">Affixary</h1>
+
+<p align="center"><b>Copy an item in Path of Exile 2. Know in a second whether to wear it.</b></p>
+
+<p align="center">
+  <a href="https://github.com/sXdeha/affixary/releases/latest">Download for Windows</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="README.tr.md">Türkçe</a>
+</p>
+
+![Affixary showing the verdict Equip for a pair of boots, with the stats gained and lost](docs/images/home.png)
+
+You pick up a rare, and now you are doing math. Is 34 life worth losing the cold resistance? Are you still capped? Does your build even want this?
+
+Press **Ctrl+C** on the item. Affixary compares it with what you are wearing, looks at your build, and puts the answer on screen without leaving the game.
+
+![In-game panels: one says Equip, one says Salvage](docs/images/panel.png)
+
+## What it does
+
+- **Gives a straight answer.** *Equip*, or what to do with the item instead: *Salvage*, *Disenchant* or *Sell*.
+- **Shows the trade.** Every stat you gain and lose against the piece you have on, including resistances that would drop below the cap.
+- **Knows your character.** It remembers your gear, level, resistances and build goal, for as many characters as you like.
+- **Follows your build guide.** Import a guide from Maxroll or Mobalytics and items are judged against that plan, at the stage you have reached.
+- **Points at your weakest slot.** The Build page tells you which piece to replace next and what to look for on it.
+- **Compares vendor items.** Copy a few in a row and see which one is worth the gold.
+
+![The Build page suggesting the amulet as the next upgrade](docs/images/build.png)
+
+## Getting started
+
+You need Windows 10 or 11 (64-bit) and the free [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (choose **Desktop Runtime**, **x64**).
+
+1. Download **AffixarySetup** from the [latest release](https://github.com/sXdeha/affixary/releases/latest) and run it.
+2. Choose who judges your items. There are two ways:
+   - **With an API key.** Open **Settings → Item analysis**, choose Gemini, ChatGPT or Claude and paste your own key. Every item you copy is then judged automatically. The provider's own limits and prices apply.
+   - **Without a key.** Affixary prepares the question, you paste it into a chat you already use and copy the answer back.
+3. In the game, hover each piece you are wearing and press **Ctrl+C**. Affixary now knows your gear.
+4. Copy anything you find. The verdict appears over the game.
+
+Keep the game language on English, because Affixary reads the English item text.
+
+> **Windows says "Windows protected your PC".** The installer is not code signed, so SmartScreen warns about it. If you downloaded it from this page, choose **More info → Run anyway**. Each release lists the SHA-256 of its files if you want to check them first.
+
+## Updates
+
+When a new version is out, an **Update** button appears at the top of the window. Press it once: Affixary downloads the update from this page, checks it, restarts, and your characters and settings are still there. You can turn the automatic check off under **Settings → General → System**.
+
+## Shortcuts
+
+| Key | What it does |
+| --- | --- |
+| `Ctrl+C` | Judge the item under the cursor, or record it if you are wearing it |
+| `F8` | Show or hide all stat changes in the panel |
+| `Ctrl+Shift+F8` | Judge the item on the clipboard |
+| `Ctrl+Shift+F9` | Record the suggested item as equipped |
+| `Ctrl+K` | Find any page or action, in the Affixary window |
+
+The global ones can be changed in **Settings → Shortcuts**.
+
+## Privacy and fair play
+
+- Affixary reads the text the game puts on your clipboard when you press Ctrl+C. It does not read game memory, press keys or act in the game for you.
+- Characters, gear and history stay in a folder on your computer. API keys are encrypted for your Windows account.
+- To judge an item, the item, the relevant gear and your build goal go to the provider you chose. On free plans some providers may use what you send to improve their products.
+- The update check asks GitHub for the newest version number. There is no telemetry and no Affixary account.
+
+## Good to know
+
+- The verdict is advice from a language model, checked against the stats Affixary can read. It can be wrong, especially about unusual Uniques.
+- Affixary does not know trade prices. Look up anything rare before you salvage it.
+- Automatic tracking of what you equip works best at 16:9.
+
+Found a bug or an item it misreads? [Open an issue](https://github.com/sXdeha/affixary/issues) and paste the item text.
+
+## Building it yourself
+
+With the .NET 10 SDK on Windows:
+
+```powershell
+dotnet run --project Tests -c Release
+.\Build.ps1
+```
+
+`Build.ps1` runs the tests and puts the installer and the update package in `outputs`.
+
+---
+
+Copyright © 2026 sXdeha. All rights reserved. Affixary isn't affiliated with or endorsed by Grinding Gear Games in any way.

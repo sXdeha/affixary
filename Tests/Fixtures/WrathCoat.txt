@@ -1,0 +1,16 @@
+Item Class: Body Armours
+Rarity: Rare
+Wrath Coat
+Marabout Garb
+--------
+Evasion Rating: 71
+Energy Shield: 30
+--------
+Requires: Level 23, 17 Dex, 17 Int
+--------
+Item Level: 29
+--------
+5(5-7) to 7(7-10) Physical Thorns damage
++8(6-10)% to Cold Resistance
++12(11-15)% to Lightning Resistance
++81(73-97) to Stun Threshold

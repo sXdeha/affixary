@@ -1,0 +1,24 @@
+Item Class: Daggers
+Rarity: Rare
+Sample Dagger 2
+Skinning Knife
+--------
+Physical Damage: 13-33 (augmented)
+Critical Hit Chance: 15.82% (augmented)
+Attacks per Second: 1.70
+--------
+Requires: Level 16, 21 Dex, 16 Int
+--------
+Item Level: 18
+--------
+{ Implicit Modifier — Life }
+Gain 12(8-12) Life per enemy killed
+--------
+{ Prefix Modifier "Focused" (Tier: 7) — Attack }
++61(61-84) to Accuracy Rating
+{ Prefix Modifier "Serrated" (Tier: 7) — Damage, Physical, Attack }
+57(50-64)% increased Physical Damage
+{ Suffix Modifier "of the Lynx" (Tier: 7) — Attribute }
++9(9-12) to Dexterity
+{ Suffix Modifier "of Menace" (Tier: 6) — Attack, Critical }
+13(10-16)% increased Critical Hit Chance

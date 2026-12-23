@@ -1,0 +1,20 @@
+Item Class: Boots
+Rarity: Rare
+Sample Boot 2
+Hunting Shoes
+--------
+Evasion Rating: 65
+Energy Shield: 22
+--------
+Requires: Level 33, 26 Dex, 26 Int
+--------
+Item Level: 35
+--------
+{ Prefix Modifier "Stallion's" (Tier: 4) — Speed }
+20% increased Movement Speed
+{ Suffix Modifier "of the Seal" (Tier: 8) — Elemental, Cold, Resistance }
++9(6-10)% to Cold Resistance
+{ Suffix Modifier "of the Hydra" (Tier: 4) — Life }
+7.2(6.1-9) Life Regeneration per second
+{ Suffix Modifier "of the Pupil" (Tier: 8) — Attribute }
++7(5-8) to Intelligence

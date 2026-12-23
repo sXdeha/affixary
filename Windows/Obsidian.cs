@@ -1,0 +1,342 @@
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Text.RegularExpressions;
+
+namespace Lens;
+
+internal enum LensState { Idle, Capturing, Analyzing, Completed, Error }
+
+/// <summary>
+/// Centralized Project Obsidian design tokens, typography resolver,
+/// asymmetric motion curves, and signature precision painters.
+/// </summary>
+internal static class Obsidian
+{
+    public static Color Hex(int c) => Color.FromArgb((c >> 16) & 255, (c >> 8) & 255, c & 255);
+    public static string Upper(string s) => s.ToUpper(Words.Culture);
+
+    // 1. Background Layers & Surface Hierarchy (Pure OLED Black -> Subtle Stepped Charcoal)
+    public static readonly Color Void = Color.Black;                // #000000 true OLED canvas
+    public static readonly Color Recessed = Hex(0x0C0B10);          // instrument rail / secondary column
+    public static readonly Color Surface = Hex(0x141318);           // subtle recessed well / input fill
+    public static readonly Color Elevated = Hex(0x1C1A22);          // dock tile, hover / active row tint
+    public static readonly Color Well = Hex(0x2A2832);              // active control fill / track
+
+    // 2. Border & Hairline Treatments (Swiss 1px discipline)
+    public static readonly Color RowDivider = Hex(0x1B1A20);        // subtle intra-table / intra-group row hairline
+    public static readonly Color Hairline = Hex(0x25232B);          // primary structural divider
+    public static readonly Color Line = Hex(0x35333D);              // control border / focused divider
+    public static readonly Color LineBright = Hex(0x625F6C);        // hover / active edge
+    public static Color SelectedEdge => activeAccent.SelectedEdge;  // subtle accent edge on selected rows/offers
+    public static readonly Color Sheen = Hex(0x404040);             // subtle 1px optical highlight
+
+    // 3. Typography Ink Hierarchy (Controlled Bone-White to prevent OLED halation)
+    public static readonly Color Ink = Hex(0xF4F3F1);               // primary editorial text
+    public static readonly Color InkSoft = Hex(0xCFCDD6);           // secondary body copy
+    public static readonly Color InkMuted = Hex(0xA5A2AE);          // labels, captions, metadata
+    public static readonly Color InkGhost = Hex(0x8A8794);          // indices, disabled, unknown markers
+
+    // 4. Restrained Semantic & Precision Signal Accents
+    public static readonly Color Equip = Hex(0x80D6A7);             // Patina Emerald (EQUIP / BUY / gain)
+    public static readonly Color Brass = Hex(0xF1B45E);             // Obsidian Brass (CHECK / KEEP / Vendor / active index)
+    public static readonly Color Sell = Hex(0xFF9286);              // Crimson Clay (SELL / PASS / loss / error)
+    public static readonly Color Info = Hex(0xCECECE);              // Muted Steel (informational note)
+
+    // Dynamic User-Selectable Accent Palette (defaults to Champagne Gold)
+    public sealed record AccentPreset(string Id, Color Primary, Color Light, Color Dark, Color SelectedFill, Color SelectedHover, Color SelectedEdge);
+    public static readonly AccentPreset[] Accents =
+    [
+        new("gold",    Hex(0xDBBA84), Hex(0xF6E5C4), Hex(0xB89763), Hex(0x23201B), Hex(0x2E2A22), Hex(0x4A4132)),
+        new("violet",  Hex(0xB794F6), Hex(0xD7C3FA), Hex(0x916BD4), Hex(0x1F1A26), Hex(0x2B2336), Hex(0x46385C)),
+        new("cyan",    Hex(0x7CC4FA), Hex(0xB4DEFC), Hex(0x529FD9), Hex(0x172026), Hex(0x202E38), Hex(0x324B5C)),
+        new("emerald", Hex(0x6EE7B7), Hex(0xA7F3D0), Hex(0x47BF90), Hex(0x16241E), Hex(0x1E332A), Hex(0x2D5243)),
+        new("rose",    Hex(0xF48FB1), Hex(0xF8BBD0), Hex(0xD16A8D), Hex(0x26191E), Hex(0x362229), Hex(0x543440)),
+        new("silver",  Hex(0xD4D4D8), Hex(0xF4F4F5), Hex(0xA1A1AA), Hex(0x202022), Hex(0x2C2C30), Hex(0x48484E))
+    ];
+    static AccentPreset activeAccent = Accents[0];
+    public static string AccentId => activeAccent.Id;
+    public static Color ItemGold => activeAccent.Primary;           // Active UI accent (buttons, underlines, switches, highlights)
+    public static Color AccentLight => activeAccent.Light;
+    public static Color AccentDark => activeAccent.Dark;
+    public static Color SelectedFill => activeAccent.SelectedFill;
+    public static Color SelectedHover => activeAccent.SelectedHover;
+    public static void ApplyAccent(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) { activeAccent = Accents[0]; return; }
+        foreach (var a in Accents) if (a.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) { activeAccent = a; return; }
+        activeAccent = Accents[0];
+    }
+
+    // 5. Stat Category Micro-Tick Colors (2px vertical key markers only — never heavy fills)
+    public static readonly Color CatLife = Hex(0xD96B78);
+    public static readonly Color CatFire = Hex(0xE0844F);
+    public static readonly Color CatCold = Hex(0x66B2DC);
+    public static readonly Color CatLight = Hex(0xDEC262);
+    public static readonly Color CatChaos = Hex(0xAE78DF);
+    public static readonly Color CatAttr = Hex(0x84B0CE);
+
+    // Buttons that are not the main one, and the bar that holds the equipment.
+    public static readonly Color Pill = Hex(0x1C1A22);
+    public static readonly Color PillHover = Hex(0x2A2832);
+    public static readonly Color DockFill = Hex(0x0F0E13);
+    public static readonly Color SwitchOff = Hex(0x39393F);
+
+    // 6. Geometry & Radius Tokens. Buttons are pills, fields and surfaces share one soft corner.
+    public const int RadiusNone = 0;
+    public const int RadiusSharp = 10;
+    public const int RadiusTight = 8;
+
+    // 7. Spacing Scale (4px base grid)
+    public const int Space1 = 4;
+    public const int Space2 = 8;
+    public const int Space3 = 12;
+    public const int Space4 = 16;
+    public const int Space5 = 24;
+    public const int Space6 = 32;
+
+    // 8. Motion Durations (ms) — Sub-300ms UI discipline; asymmetric enter/exit & press/release
+    public const float DurPressMs = 105f;
+    public const float DurReleaseMs = 155f;
+    public const float DurSwitchMs = 280f;
+    public const float DurHoverMs = 135f;
+    public const float DurEnterMs = 175f;
+    public const float DurExitMs = 115f;
+    public const float DurNavMs = 200f;
+    public const float DurMorphMs = 155f;
+    public const float DurBarMs = 210f;
+    public const float DurNoticeAccentMs = 220f;
+
+    // Single proportional family, including legacy technical labels.
+    static readonly HashSet<string> installed = LoadFamilies();
+    public static readonly string DisplayFamily = Pick("Segoe UI Variable Display", "Inter", "Segoe UI");
+    public static readonly string TextFamily = Pick("Segoe UI Variable Text", "Inter", "Segoe UI");
+    public static readonly string SmallFamily = Pick("Segoe UI Variable Small", "Inter", "Segoe UI");
+    public static readonly string IconFamily = Pick("Segoe Fluent Icons", "Segoe MDL2 Assets");
+
+    static HashSet<string> LoadFamilies()
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using var col = new InstalledFontCollection();
+            foreach (var fam in col.Families) set.Add(fam.Name);
+        }
+        catch { }
+        return set;
+    }
+
+    static string Pick(params string[] names)
+    {
+        foreach (var n in names) if (installed.Contains(n)) return n;
+        return names[^1];
+    }
+
+    internal static readonly string Serif = Pick("Georgia", "Cambria", "Times New Roman");
+    public static Font ItemFace(int px) => new(Serif, px, FontStyle.Bold, GraphicsUnit.Pixel);
+    public static Color ItemInk(Item? item) => item?.Rarity switch
+    {
+        "Normal" => Hex(0xECEBE8),
+        "Magic" => Hex(0xC2D4FA),
+        "Rare" => Hex(0xF4EFE0),
+        "Unique" => Hex(0xE7D2F8),
+        _ => ItemGold
+    };
+
+    public static Font CreateFont(int px, bool strong = false, bool mono = false, bool display = false)
+    {
+        // Headlines use the serif face of the item names. Numbers keep the text face, its digits share one height.
+        if (display && strong && !mono) return new Font(Serif, px, FontStyle.Regular, GraphicsUnit.Pixel);
+        if (display || px >= 20)
+        {
+            string family = strong && installed.Contains("Segoe UI Variable Display Semib") ? "Segoe UI Variable Display Semib"
+                : strong && installed.Contains("Inter SemiBold") ? "Inter SemiBold"
+                : strong ? "Segoe UI Semibold" : DisplayFamily;
+            return new Font(family, px, FontStyle.Regular, GraphicsUnit.Pixel);
+        }
+        if (px <= 11)
+        {
+            string family = strong && installed.Contains("Segoe UI Variable Small Semibol") ? "Segoe UI Variable Small Semibol"
+                : strong ? "Segoe UI Semibold" : SmallFamily;
+            return new Font(family, px, FontStyle.Regular, GraphicsUnit.Pixel);
+        }
+        string body = strong && installed.Contains("Segoe UI Variable Text Semibold") ? "Segoe UI Variable Text Semibold"
+            : strong && installed.Contains("Inter Medium") ? "Inter Medium"
+            : strong ? "Segoe UI Semibold" : TextFamily;
+        return new Font(body, px, FontStyle.Regular, GraphicsUnit.Pixel);
+    }
+
+    // 10. Canonical Cubic-Bezier & Motion Curves (zero-allocation, Emil Kowalski STANDARDS.md)
+    public static float CubicBezier(float x1, float y1, float x2, float y2, float t)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        if (t <= 0f) return 0f;
+        if (t >= 1f) return 1f;
+        float cx = 3f * x1, bx = 3f * (x2 - x1) - cx, ax = 1f - cx - bx;
+        float cy = 3f * y1, by = 3f * (y2 - y1) - cy, ay = 1f - cy - by;
+        float u = t;
+        for (int i = 0; i < 5; i++)
+        {
+            float x = ((ax * u + bx) * u + cx) * u - t;
+            if (MathF.Abs(x) < 1e-4f) break;
+            float dx = (3f * ax * u + 2f * bx) * u + cx;
+            if (MathF.Abs(dx) < 1e-5f) break;
+            u = Math.Clamp(u - x / dx, 0f, 1f);
+        }
+        return ((ay * u + by) * u + cy) * u;
+    }
+
+    // Standard hover/color ease: cubic-bezier(0.25, 0.1, 0.25, 1)
+    public static float Ease(float t) => CubicBezier(0.25f, 0.1f, 0.25f, 1f, t);
+    // Strong UI ease-out: cubic-bezier(0.23, 1, 0.32, 1)
+    public static float EaseOutStrong(float t) => CubicBezier(0.23f, 1f, 0.32f, 1f, t);
+    // Strong on-screen movement: cubic-bezier(0.77, 0, 0.175, 1)
+    public static float EaseInOutStrong(float t) => CubicBezier(0.77f, 0f, 0.175f, 1f, t);
+    // Drawer / overlay morph curve: cubic-bezier(0.32, 0.72, 0, 1)
+    public static float EaseDrawer(float t) => CubicBezier(0.32f, 0.72f, 0f, 1f, t);
+    public static float EaseOutCubic(float t) { t = Math.Clamp(t, 0f, 1f); float u = 1f - t; return 1f - u * u * u; }
+    public static float EaseOutExpo(float t) => t <= 0f ? 0f : t >= 1f ? 1f : 1f - MathF.Pow(2f, -10f * t);
+    public static float SpringSmooth(float t) => EaseOutStrong(t);
+    public static float SpringSnappy(float t) => EaseOutStrong(t);
+
+    public static Color Mix(Color a, Color b, float t)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        return Color.FromArgb(
+            (int)(a.A + (b.A - a.A) * t),
+            (int)(a.R + (b.R - a.R) * t),
+            (int)(a.G + (b.G - a.G) * t),
+            (int)(a.B + (b.B - a.B) * t));
+    }
+
+    public static void DrawLensCore(Graphics g, Rectangle bounds, LensState state, float phase = 0f, bool reducedMotion = false)
+    {
+        // The mark never turns into a warning. What went wrong is written next to it.
+        var ink = state == LensState.Completed ? ItemGold : Ink;
+        if (state == LensState.Analyzing && !reducedMotion)
+            ink = Mix(InkSoft, Ink, (1 + MathF.Sin(phase * 2 * MathF.PI)) * .5f);
+        FocusArt.Mark(g, bounds, ink);
+    }
+
+    public static void DrawEdgeLight(Graphics g, int x, int y, int width, int height, Color accent, float sweep = -1f)
+    {
+        using var b = new SolidBrush(sweep < 0 ? Line : ItemGold);
+        int length = sweep < 0 ? width : Math.Max(24, width / 4);
+        // Smooth ping-pong ease-in-out sweep prevents abrupt wrap-around teleportation
+        float pos = sweep < 0 ? 0f : EaseInOutStrong(sweep <= 0.5f ? sweep * 2f : (1f - sweep) * 2f);
+        g.FillRectangle(b, x + (int)Math.Round((width - length) * pos), y, length, Math.Max(1, height));
+    }
+
+    // 13. Stat Delta System — Category classification & structured row parsing
+    public sealed record DeltaRow(string Label, string Current, string Candidate, string Delta, bool? Positive, Color Category);
+
+    public static Color StatCategoryColor(string key)
+    {
+        string k = key.ToLowerInvariant();
+        if (k.Contains("fire")) return CatFire;
+        if (k.Contains("cold")) return CatCold;
+        if (k.Contains("light")) return CatLight;
+        if (k.Contains("chaos")) return CatChaos;
+        if (k.Contains("life")) return CatLife;
+        if (k.Contains("str") || k.Contains("dex") || k.Contains("int") || k.Contains("spirit") || k.Contains("req") || k.Contains("level")) return CatAttr;
+        if (k.Contains("speed") || k.Contains("crit") || k.Contains("aps") || k.Contains("move")) return Brass;
+        return Ink;
+    }
+
+    public static List<DeltaRow> FromResult(Result r, int maxRows = 7)
+    {
+        var rows = new List<DeltaRow>(maxRows);
+        if (r.Current == null) return rows;
+        foreach (var d in r.Changes.OrderByDescending(d => d.Key is "weapon DPS" or "Move %").Take(maxRows))
+        {
+            string cur, cand, label = ChatDraft.StatName(d.Key).TrimEnd(' ', '%');
+            if (d.Key == "weapon DPS")
+            {
+                label = "Weapon DPS";
+                cur = r.Current.Rate > 0 ? Theme.F(r.Current.Rate) : "—";
+                cand = r.Next.Rate > 0 ? Theme.F(r.Next.Rate) : "—";
+            }
+            else
+            {
+                string unit = Item.Res.Contains(d.Key) || d.Key.EndsWith('%') ? "%" : "";
+                string Cell(Item item) => Math.Abs(item[d.Key]) > 0.0001 ? Theme.F(item[d.Key]) + unit : Lacks(item, label) ? "0" + unit : "";
+                cur = Cell(r.Current);
+                cand = Cell(r.Next);
+            }
+            string unitDelta = Item.Res.Contains(d.Key) || d.Key.EndsWith('%') ? "%" : "";
+            rows.Add(new DeltaRow(label, cur, cand, d.Delta.ToString("+0.##;−0.##;0", Words.Culture) + unitDelta, d.Delta > 0, StatCategoryColor(d.Key)));
+        }
+        return rows;
+    }
+
+    // A stat is truly absent only when the item is identified and no unread line mentions it.
+    internal static bool Lacks(Item item, string label) => !item.Unidentified &&
+        !item.Unknown.Any(line => line.Contains(label, StringComparison.OrdinalIgnoreCase));
+
+    // Short panels show at least one gain and one loss when both exist.
+    internal static List<DeltaRow> Balanced(List<DeltaRow> rows, int max)
+    {
+        var shown = rows.Take(max).ToList();
+        foreach (bool side in new[] { true, false })
+            if (shown.Count == max && shown.All(r => r.Positive != side) && rows.Find(r => r.Positive == side) is { } other) shown[^1] = other;
+        return shown;
+    }
+
+    static readonly Regex AlwaysPercent = new(@"^(?:(?:All |Maximum )?(?:Fire|Cold|Lightning|Chaos|Elemental) Resistances?|(?:Movement|Attack|Cast) Speed)$", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static readonly Regex LeadingSignNum = new(@"^(?<num>[+-]?\d+(?:[.,]\d+)?%?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?)\s+(?<stat>.+)$", RegexOptions.Compiled);
+    static readonly Regex TrailingSignNum = new(@"^(?<stat>.+?)\s+(?<num>[+-]?\d+(?:[.,]\d+)?%?)$", RegexOptions.Compiled);
+    static readonly Regex ListSplit = new(@"(?<!\d),\s*|,\s+|;\s*|\r?\n", RegexOptions.Compiled);
+
+    public static List<DeltaRow> FromReply(LootReply reply, int maxRows = 6, bool balanceSides = false)
+    {
+        var gains = ParseSide(reply.Gains, true);
+        var losses = ParseSide(reply.Losses, false);
+        var rows = new List<DeltaRow>(maxRows);
+        if (balanceSides && gains.Count > 0 && losses.Count > 0 && maxRows >= 2)
+        {
+            int take = Math.Min(gains.Count, maxRows - 1);
+            for (int i = 0; i < take; i++) rows.Add(gains[i]);
+            for (int i = 0; i < losses.Count && rows.Count < maxRows; i++) rows.Add(losses[i]);
+            return rows;
+        }
+        foreach (var g in gains) { if (rows.Count >= maxRows) break; rows.Add(g); }
+        foreach (var l in losses) { if (rows.Count >= maxRows) break; rows.Add(l); }
+        return rows;
+    }
+
+    static List<DeltaRow> ParseSide(string raw, bool positive)
+    {
+        var list = new List<DeltaRow>();
+        if (string.IsNullOrWhiteSpace(raw) || raw is "-" or "—" or "Yok" or "None") return list;
+        foreach (var rawPart in ListSplit.Split(raw))
+        {
+            string part = rawPart.Trim();
+            if (part == "" || part == Words.Unknown2 || part is "?" or "-" or "—" or "Yok" or "None") continue;
+            string label = part;
+            string delta = positive ? "+" : "−";
+            var m1 = LeadingSignNum.Match(part);
+            if (m1.Success)
+            {
+                string num = m1.Groups["num"].Value.TrimStart('+', '-');
+                label = m1.Groups["stat"].Value.Trim();
+                if (label.StartsWith("puan ", StringComparison.OrdinalIgnoreCase)) label = label[5..].Trim();
+                delta = (positive ? "+" : "−") + num;
+            }
+            else
+            {
+                var m2 = TrailingSignNum.Match(part);
+                if (m2.Success)
+                {
+                    string num = m2.Groups["num"].Value.TrimStart('+', '-');
+                    label = m2.Groups["stat"].Value.Trim();
+                    delta = (positive ? "+" : "−") + num;
+                }
+            }
+            // These stats exist only as percentages. A reply may leave the sign out.
+            if (!delta.Contains('%') && delta.Length > 1 && AlwaysPercent.IsMatch(label)) delta += "%";
+            list.Add(new DeltaRow(label, "", "", delta, positive, StatCategoryColor(label)));
+        }
+        return list;
+    }
+
+    // 14. Active Session -> LensState mapper
+}

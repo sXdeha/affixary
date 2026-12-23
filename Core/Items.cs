@@ -1,0 +1,270 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace Lens;
+
+public static class Slots
+{
+    public static readonly string[] All = ["Main I","Off I","Main II","Off II","Helmet","Body","Gloves","Boots","Belt","Amulet","Ring L","Ring R"];
+    public static readonly Dictionary<string,string> Kinds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Daggers"]="Dagger", ["Bows"]="Bow", ["Crossbows"]="Crossbow", ["Quivers"]="Quiver",
+        ["Wands"]="Wand", ["Staves"]="Staff", ["Quarterstaves"]="Quarterstaff", ["Spears"]="Spear",
+        ["One Hand Maces"]="Mace", ["Two Hand Maces"]="Great mace", ["Sceptres"]="Sceptre",
+        ["One Hand Swords"]="Sword", ["Two Hand Swords"]="Great sword", ["Claws"]="Claw",
+        ["One Hand Axes"]="Axe", ["Two Hand Axes"]="Great axe", ["Talismans"]="Talisman",
+        ["Shields"]="Shield", ["Targes"]="Shield", ["Foci"]="Focus", ["Bucklers"]="Buckler",
+        ["Rings"]="Ring", ["Amulets"]="Amulet", ["Belts"]="Belt", ["Boots"]="Boots", ["Gloves"]="Gloves",
+        ["Body Armours"]="Body", ["Helmets"]="Helmet"
+    };
+    public static bool Shared(string s) => !s.Contains(" I");
+    public static string Set(string s) => s.EndsWith(" II") ? "II" : "I";
+    public static string[] For(string k) => k switch {
+        "Ring"=>["Ring L","Ring R"],
+        "Quiver" or "Shield" or "Focus" or "Buckler"=>["Off I","Off II"],
+        "Dagger" or "Mace" or "Sword" or "Axe" or "Claw" or "Sceptre" or "Wand"=>["Main I","Off I","Main II","Off II"],
+        _ when All.Contains(k)=>[k],
+        _=>["Main I","Main II"]
+    };
+}
+public sealed class Item
+{
+    public required string Raw, Name, Base, Kind, Rarity;
+    public bool Vendor;
+    internal Item Copy(){
+        var clone=(Item)MemberwiseClone();
+        clone.Stats=new(Stats);clone.Needs=new(Needs);clone.Unknown=[..Unknown];clone.Grants=[..Grants];
+        return clone;
+    }
+    public string Price=>VendorOffer.Price(Raw);
+    public int Level, Ilvl, Sockets, Quality, Prefixes, Suffixes;
+    public bool Corrupt, Unidentified;
+    public Dictionary<string,int> Needs = new();
+    public List<string> Unknown = new();
+    public List<string> Grants = new();
+    // Fractured and desecrated modifiers appear as a line marker or, with advanced descriptions, as a header.
+    public bool Special=>Array.Exists(SpecialMarks,m=>Raw.Contains(m,StringComparison.OrdinalIgnoreCase));
+    static readonly string[] SpecialMarks=["(fractured)","(desecrated)","{ Fractured ","{ Desecrated ","Fractured Item"];
+    // The first part of the item that the local score does not cover, or null.
+    public string? Unscored=>Unknown.FirstOrDefault()??Stats.Keys.FirstOrDefault(CasterMods.Has)??Grants.FirstOrDefault();
+    public Dictionary<string,double> Stats = new();
+    public double this[string key] => Stats.GetValueOrDefault(key);
+    public void Add(string key,double v) => Stats[key]=this[key]+v;
+    public bool Weapon => Slots.For(Kind)[0]=="Main I";
+    public bool Armour => Kind is "Helmet" or "Body" or "Boots" or "Gloves" or "Shield" or "Focus" or "Buckler";
+    public double Hit => Types.Sum(t=>this[t]);
+    public double Rate => Hit*this["APS"];
+    public static readonly string[] Types=["Physical","Lightning","Cold","Fire","Chaos","Elemental"];
+    public static readonly string[] Res=["Fire res","Cold res","Lightning res","Chaos res"];
+    public static readonly string[] Attr=["Str","Dex","Int"];
+}
+
+public static class Reader
+{
+    static readonly Dictionary<string,string> Flat = new(StringComparer.OrdinalIgnoreCase) {
+        ["maximum life"]="Life", ["maximum mana"]="Mana", ["accuracy rating"]="Accuracy",
+        ["strength"]="Str", ["dexterity"]="Dex", ["intelligence"]="Int", ["spirit"]="Spirit",
+        ["maximum energy shield"]="ES", ["evasion rating"]="Evasion", ["armour"]="Armour",
+        ["energy shield"]="ES", ["critical damage bonus"]="Crit bonus", ["stun threshold"]="Stun threshold",
+        ["stun and ailment threshold"]="Stun threshold"
+    };
+    static readonly Dictionary<string,string> Inc = new(StringComparer.OrdinalIgnoreCase) {
+        ["movement speed"]="Move %", ["attack speed"]="Attack %", ["cast speed"]="Cast %",
+        ["critical hit chance"]="Crit %", ["critical damage bonus"]="Crit bonus", ["physical damage"]="Physical %",
+        ["elemental damage with attacks"]="Elemental %", ["elemental damage"]="Elemental %",
+        ["lightning damage"]="Lightning %", ["chaos damage"]="Chaos %", ["projectile damage"]="Projectile %",
+        ["melee damage"]="Melee %", ["attack damage"]="Damage %", ["damage"]="Damage %",
+        ["mana regeneration rate"]="Mana regen %", ["light radius"]="Light radius %",
+        ["mana recovery from flasks"]="Mana flask %", ["life recovery from flasks"]="Life flask %",
+        ["evasion"]="Evasion %", ["rarity of items found"]="Item rarity %", ["evasion rating"]="Evasion %", ["armour"]="Armour %",
+        ["energy shield"]="ES %", ["maximum energy shield"]="ES %", ["maximum life"]="Life %"
+    };
+    // Only literal patterns owned by the parser reach Rx. They exceed the runtime's shared regex cache.
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string,Regex> patterns=new();
+    static Match Rx(string l,string regex)=>patterns.GetOrAdd(regex,static pattern=>
+        new Regex(pattern,RegexOptions.IgnoreCase|RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(150))).Match(l);
+    static double D(string s) => double.Parse(s,CultureInfo.InvariantCulture);
+    static int N(string s) => int.Parse(s,CultureInfo.InvariantCulture);
+    public static Item Parse(string? text)
+    {
+        if(string.IsNullOrWhiteSpace(text) || text.Length>16384 || text.Contains('\0')) throw Bad();
+        string raw=text.Trim().Replace("\r","").TrimStart('\uFEFF');
+        var lines=raw.Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries);
+        if(lines.Length<5 || lines.Length>200 || lines.Any(l=>l.Length>400)) throw Bad();
+        int stop=Array.FindIndex(lines,l=>l.StartsWith("-----"));
+        if(stop is <3 or >4 || !lines[0].StartsWith("Item Class: ") || !lines[1].StartsWith("Rarity: ")) throw Bad();
+        if(!Slots.Kinds.TryGetValue(lines[0][12..].Trim(),out var kind)) throw new FormatException("Unsupported equipment class. Copy an English gear tooltip.");
+        var i=new Item {Raw=raw, Name=lines[2], Base=lines[stop-1], Kind=kind,Rarity=lines[1][8..].Trim()};
+        if(i.Rarity is not ("Normal" or "Magic" or "Rare" or "Unique") || i.Name.Length>110 || i.Base.Length>110) throw Bad();
+        foreach(string line in lines.Skip(stop+1))
+        {
+            if(line.StartsWith("-----") || line==i.Kind) continue;
+            if(line.StartsWith('{') && line.EndsWith('}')){
+                if(line.StartsWith("{ Prefix")) i.Prefixes++;
+                if(line.StartsWith("{ Suffix")) i.Suffixes++;
+                continue;
+            }
+            string l=Regex.Replace(line,@"\((?:augmented|implicit|rune|enchant|crafted|corrupted|fractured|desecrated|sanctified|mirrored|unmet|fire|cold|lightning|chaos|physical|\d+(?:\.\d+)?\s*[-–]\s*\d+(?:\.\d+)?)\)","",RegexOptions.IgnoreCase).Trim();
+            // A removed marker leaves two spaces, as in "36 (augmented) Dex".
+            while(l.Contains("  "))l=l.Replace("  "," ");
+            if(l=="Corrupted"){i.Corrupt=true;continue;}
+            if(l=="Unidentified" || Rx(l,@"^Unidentified \(Tier \d{1,2}\)$").Success){i.Unidentified=true;continue;}
+            if(l is "Requirements:" or "Requires:" or "Mirrored" or "Sanctified" or "Split" or "Fractured Item")continue;
+            if(l.StartsWith("Note:",StringComparison.OrdinalIgnoreCase) || l.StartsWith("Reload Time:",StringComparison.OrdinalIgnoreCase))continue;
+            if(l.StartsWith("Grants Skill: ")){i.Grants.Add(l);continue;}
+            if(l.StartsWith("Sockets:")){ i.Sockets=l[8..].Split([' ','-'],StringSplitOptions.RemoveEmptyEntries).Length;continue; }
+            if(l.StartsWith("Requires: ")||l.StartsWith("Requirements: ")){
+                foreach(string piece in l[(l.IndexOf(':')+1)..].Split(',',StringSplitOptions.TrimEntries))
+                    if(!Requirement(i,piece)) i.Unknown.Add(piece);
+                continue;
+            }
+            if(i.Weapon && line.StartsWith("Elemental Damage: ",StringComparison.OrdinalIgnoreCase)){
+                foreach(var part in line[(line.IndexOf(':')+1)..].Split(',',StringSplitOptions.TrimEntries)){
+                    var roll=Rx(part,@"^(\d{1,6})\s*[-–]\s*(\d{1,6})(?:\s*\((fire|cold|lightning)\))?(?:\s*\(augmented\))?$");
+                    if(!roll.Success || N(roll.Groups[1].Value)>N(roll.Groups[2].Value))throw Bad();
+                    string type=Item.Types.FirstOrDefault(t=>t.Equals(roll.Groups[3].Value,StringComparison.OrdinalIgnoreCase))??"Elemental";
+                    i.Add(type,(D(roll.Groups[1].Value)+D(roll.Groups[2].Value))/2);
+                }
+                continue;
+            }
+            if(i.Weapon && l.Equals("Damage of Ambushing Hits with this weapon is Lucky",StringComparison.OrdinalIgnoreCase)){
+                i.Add("Lucky ambush",1);continue;
+            }
+            if(Requirement(i,l))continue;
+            if(l.StartsWith("Item Class:") || l.StartsWith("Rarity:"))throw Bad();
+            Match m=Rx(l,@"^Item Level: (\d{1,3})$");
+            if(m.Success){if(i.Ilvl!=0)throw Bad();i.Ilvl=N(m.Groups[1].Value);continue;}
+            m=Rx(l,@"^(Armour|Evasion Rating|Evasion|Energy Shield|Quality|Critical Hit Chance|Critical Strike Chance|Attacks per Second|Block Chance|Spirit): \+?(\d{1,6}(?:\.\d{1,3})?)%?$");
+            if(m.Success){
+                string key=m.Groups[1].Value switch {"Evasion Rating"=>"Evasion","Energy Shield"=>"ES","Critical Hit Chance" or "Critical Strike Chance"=>"Base crit","Attacks per Second"=>"APS","Block Chance" or "Block chance"=>"Block %",var k=>k};
+                if(key=="Quality") i.Quality=(int)D(m.Groups[2].Value);
+                else { if(i.Stats.ContainsKey(key))throw Bad(); i.Add(key,D(m.Groups[2].Value)); }
+                continue;
+            }
+            m=Rx(l,@"^(Physical|Cold|Fire|Lightning|Chaos|Elemental) Damage: (.+)$");
+            if(m.Success && i.Weapon){
+                foreach(var range in m.Groups[2].Value.Split(',',StringSplitOptions.TrimEntries)){
+                    var a=Rx(range,@"^(\d{1,6})\s*[-–]\s*(\d{1,6})$");
+                    if(!a.Success || N(a.Groups[1].Value)>N(a.Groups[2].Value))throw Bad();
+                    i.Add(m.Groups[1].Value,(D(a.Groups[1].Value)+D(a.Groups[2].Value))/2);
+                }
+                continue;
+            }
+            if(!Mod(i,l)) i.Unknown.Add(line);
+        }
+        if(i.Ilvl is <1 or >100 || i.Level>100 || i["APS"]>20 || i.Sockets>12 || i.Quality>100)throw Bad();
+        if(i.Armour && i["Armour"]+i["Evasion"]+i["ES"]+i["Block %"]==0)i.Unknown.Add("Missing base defences");
+        if(i.Weapon && i.Kind is not ("Wand" or "Staff" or "Sceptre") && (i["APS"]<=0 || i.Hit<=0)) i.Unknown.Add("Incomplete attack values");
+        if(i.Rarity is "Magic" or "Rare" && !i.Unidentified && raw.Split("Item Level:").Last().Split('\n').Skip(1).All(l=>l.Trim().Length==0||l.StartsWith("----"))) i.Unknown.Add("Missing modifiers");
+        return i;
+    }
+    static FormatException Bad()=>new("Copy one complete English item with Ctrl+C, including Item Level.");
+    static bool Requirement(Item i,string s)
+    {
+        Match m=Rx(s,@"^(Level|Str(?:ength)?|Dex(?:terity)?|Int(?:elligence)?):?\s+(\d{1,4})$");
+        if(!m.Success) m=Rx(s,@"^(\d{1,4}) (Str(?:ength)?|Dex(?:terity)?|Int(?:elligence)?)$");
+        if(!m.Success)return false;
+        bool reverse=char.IsDigit(s[0]);
+        int v=N(m.Groups[reverse?1:2].Value);
+        string k=m.Groups[reverse?2:1].Value[..3];
+        if(k=="Lev") i.Level=v; else i.Needs[k]=v;
+        return true;
+    }
+    static bool Mod(Item i,string l)
+    {
+        var m=Rx(l,@"^([+-]?\d{1,4})% to (all Elemental|Fire|Cold|Lightning|Chaos)(?: and (Fire|Cold|Lightning|Chaos))? Resistances?$");
+        if(m.Success){
+            foreach(var key in Item.Res)
+                if((m.Groups[2].Value=="all Elemental" && key!="Chaos res") || l.Contains(key.Split(' ')[0])) i.Add(key,N(m.Groups[1].Value));
+            return true;
+        }
+        m=Rx(l,@"^\+?(\d{1,5})%? to (.+)$");
+        if(m.Success){
+            int n=N(m.Groups[1].Value); string t=m.Groups[2].Value;
+            if(t=="all Attributes"){ foreach(string k in Item.Attr)i.Add(k,n);return true; }
+            if(Flat.TryGetValue(t,out var key)){
+                if(!i.Armour || key is not ("ES" or "Evasion" or "Armour")) i.Add(key,n);
+                return true;
+            }
+            var skill=Rx(t,@"^Level of all (?:(Melee|Projectile|Lightning|Chaos|Attack|Dagger|Bow|Spell|Minion|Trap|Fire|Cold|Physical|Elemental|Quarterstaff|Crossbow|Spear|Mace|Sword|Axe|Claw)( Spell)?\s+)?Skills$");
+            if(skill.Success){i.Add((skill.Groups[1].Success?skill.Groups[1].Value:"All")+(skill.Groups[2].Success?" Spell":"")+" levels",n);return true;}
+        }
+        m=Rx(l,@"^(\d{1,4})% increased (.+)$");
+        if(m.Success && Inc.TryGetValue(m.Groups[2].Value,out string? inc)){
+            // Local rolls are already included in displayed item properties.
+            if(i.Weapon && inc is "Attack %" or "Physical %" or "Crit %")return true;
+            if(i.Armour && inc is "Armour %" or "Evasion %" or "ES %")return true;
+            i.Add(inc,N(m.Groups[1].Value));return true;
+        }
+        m=Rx(l,@"^(\d{1,4})% increased Attack and Cast Speed$");
+        if(m.Success && !i.Weapon){i.Add("Attack %",N(m.Groups[1].Value));i.Add("Cast %",N(m.Groups[1].Value));return true;}
+        // Critical and bow lines limited to attacks. They keep their own keys, because spells do not benefit.
+        m=Rx(l,@"^(\d{1,4})% increased (Critical Hit Chance for Attacks|Critical Damage Bonus for Attack Damage|Damage with Bow Skills)$");
+        if(m.Success){
+            i.Add(char.ToUpperInvariant(m.Groups[2].Value[0])=='D'?"Bow Damage %":m.Groups[2].Value.Contains("Chance",StringComparison.OrdinalIgnoreCase)?"Attack Critical Hit Chance %":"Attack Critical Damage Bonus",N(m.Groups[1].Value));
+            return true;
+        }
+        // Off armour pieces a combined increase applies to the whole character.
+        m=Rx(l,@"^(\d{1,4})% increased (Armour|Evasion) and (Evasion|Energy Shield)$");
+        if(m.Success && !i.Armour){
+            foreach(int part in new[]{2,3})i.Add(m.Groups[part].Value.Contains(' ')?"ES %":m.Groups[part].Value.Equals("Armour",StringComparison.OrdinalIgnoreCase)?"Armour %":"Evasion %",N(m.Groups[1].Value));
+            return true;
+        }
+        // The displayed requirements already include this line.
+        if(i.Needs.Count>0 && Rx(l,@"^\d{1,3}% (?:reduced|increased) Attribute Requirements$").Success)return true;
+        // The displayed Spirit of a sceptre already includes its own increase.
+        if(i.Kind=="Sceptre" && i["Spirit"]>0 && Rx(l,@"^\d{1,4}% increased Spirit$").Success)return true;
+        m=Rx(l,@"^Adds (\d{1,5}) to (\d{1,5}) (Physical|Cold|Fire|Lightning|Chaos) Damage( to Attacks)?$");
+        if(m.Success){
+            if(!i.Weapon || m.Groups[4].Success)i.Add("Added "+m.Groups[3].Value,(D(m.Groups[1].Value)+D(m.Groups[2].Value))/2);
+            return true;
+        }
+        if(i.Armour && Rx(l,@"^\d+% increased (Armour|Evasion(?: Rating)?) and (Evasion(?: Rating)?|Energy Shield)$").Success)return true;
+        if(i.Armour && Rx(l,@"^\d+% increased (?:Armour, Evasion and Energy Shield|Defences)$").Success)return true;
+        // The displayed Block chance already includes its own increase.
+        if(i["Block %"]>0 && Rx(l,@"^\d{1,3}% increased Block chance$").Success)return true;
+        m=Rx(l,@"^(?:Regenerate )?(\d{1,4}(?:\.\d+)?) Life (?:Regeneration )?per second$");
+        if(m.Success){i.Add("Life/s",D(m.Groups[1].Value));return true;}
+        m=Rx(l,@"^Gain (\d{1,4}) (Life|Mana) per enemy killed$");
+        if(m.Success){i.Add(m.Groups[2].Value+" on kill",N(m.Groups[1].Value));return true;}
+        // Thorns is a separate effect. Never include it in the weapon hit or flat attack damage.
+        m=Rx(l,@"^(?:Adds? )?(\d{1,5})(?:\s*(?:to|[-–])\s*(\d{1,5}))? (Physical|Fire|Cold|Lightning|Chaos) Thorns Damage$");
+        if(m.Success){
+            int low=N(m.Groups[1].Value),high=m.Groups[2].Success?N(m.Groups[2].Value):low;
+            if(high<low)return false;
+            string type=Item.Types.First(t=>t.Equals(m.Groups[3].Value,StringComparison.OrdinalIgnoreCase));
+            i.Add(type+" Thorns",(low+high)/2d);return true;
+        }
+        m=Rx(l,@"^(\d{1,3})% increased (?:(?:Physical|Fire|Cold|Lightning|Chaos) )?Thorns Damage$");
+        if(m.Success){i.Add("Thorns %",N(m.Groups[1].Value));return true;}
+        m=Rx(l,@"^(\d{1,3})% (?:increased (Stun Recovery|Stun Threshold|Ailment Threshold)|reduced (Freeze|Shock|Ignite|Chill|Bleeding|Poison) Duration on you)$");
+        if(m.Success){
+            i.Add((m.Groups[2].Success?m.Groups[2].Value:m.Groups[3].Value+" duration reduction").ToLowerInvariant()+" %",N(m.Groups[1].Value));return true;
+        }
+        m=Rx(l,@"^(\d{1,3})% reduced Duration of Bleeding on You$");
+        if(m.Success){i.Add("bleeding duration reduction %",N(m.Groups[1].Value));return true;}
+        // Physical attack leech is conditional sustain, not a flat resource or a damage roll.
+        m=Rx(l,@"^Leech (\d{1,3}(?:\.\d{1,3})?)% of Physical Attack Damage as (Mana|Life)$");
+        if(!m.Success)m=Rx(l,@"^(\d{1,3}(?:\.\d{1,3})?)% of Physical Attack Damage Leeched as (Mana|Life)$");
+        // Weapons word the same effect as a property of their own hits.
+        if(!m.Success && i.Weapon)m=Rx(l,@"^Leeches (\d{1,3}(?:\.\d{1,3})?)% of Physical Damage as (Mana|Life)$");
+        if(m.Success && D(m.Groups[1].Value) is >0 and <=100){
+            i.Add((m.Groups[2].Value.Equals("Mana",StringComparison.OrdinalIgnoreCase)?"Mana":"Life")+" leech %",D(m.Groups[1].Value));
+            return true;
+        }
+        m=Rx(l,@"^Gain (\d{1,4}) (Life|Mana) per (?:enemy|target) hit (?:by|with) attacks$");
+        if(!m.Success && i.Weapon)m=Rx(l,@"^Grants (\d{1,4}) (Life|Mana) per enemy hit$");
+        if(m.Success){
+            i.Add((m.Groups[2].Value.Equals("Mana",StringComparison.OrdinalIgnoreCase)?"Mana":"Life")+" on hit",N(m.Groups[1].Value));return true;
+        }
+        m=Rx(l,@"^(\d{1,3})% (?:increased (Flask Charges gained|Charm Charges gained|Flask Effect Duration|Charm Effect Duration|Flask Life Recovery rate|Flask Mana Recovery rate)|reduced (Flask Charges used|Charm Charges used))$");
+        if(m.Success){
+            i.Add((m.Groups[2].Success?m.Groups[2]:m.Groups[3]).Value.ToLowerInvariant()+" %",N(m.Groups[1].Value));return true;
+        }
+        m=Rx(l,@"^Has (\d) Charm Slots?$");
+        if(m.Success){i.Add("Charm slots",N(m.Groups[1].Value));return true;}
+        m=Rx(l,@"^Gain (\d{1,3})% of Damage as Extra Chaos Damage$");
+        if(m.Success){i.Add("Extra chaos %",N(m.Groups[1].Value));return true;}
+        return CasterMods.Read(i,l);
+    }
+}

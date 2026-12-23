@@ -1,0 +1,19 @@
+Item Class: Boots
+Rarity: Rare
+Sample Boot 3
+Lizardscale Boots
+--------
+Evasion Rating: 118
+--------
+Requires: Level 33, 36 (augmented) Dex
+--------
+Item Level: 34
+--------
+{ Prefix Modifier "Sprinter's" (Tier: 5) — Speed }
+15% increased Movement Speed
+{ Suffix Modifier "of the Narwhal" (Tier: 6) — Elemental, Cold, Resistance }
++18(16-20)% to Cold Resistance
+{ Suffix Modifier "of Steel Skin" (Tier: 7) }
++89(73-97) to Stun Threshold
+{ Suffix Modifier "of the Apt" (Tier: 4) }
+20% reduced Attribute Requirements

@@ -1,0 +1,21 @@
+Item Class: Helmets
+Rarity: Rare
+Sample Helmet 1
+Hooded Mask
+--------
+Quality: +6% (augmented)
+Evasion Rating: 49 (augmented)
+Energy Shield: 20 (augmented)
+--------
+Requires: Level 16, 15 Dex, 15 Int
+--------
+Item Level: 17
+--------
+{ Prefix Modifier "Sanguine" (Tier: 8) — Life }
++35(30-39) to maximum Life
+{ Suffix Modifier "of the Newt" (Tier: 8) — Life }
+1.7(1-2) Life Regeneration per second
+{ Suffix Modifier "of the Cloud" (Tier: 8) — Elemental, Lightning, Resistance }
++7(6-10)% to Lightning Resistance
+{ Suffix Modifier "of the Salamander" (Tier: 7) — Elemental, Fire, Resistance }
++15(11-15)% to Fire Resistance

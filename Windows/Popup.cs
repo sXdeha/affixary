@@ -1,0 +1,419 @@
+using System.Runtime.InteropServices;
+using static Lens.Theme;
+
+namespace Lens;
+
+internal sealed record GearNotice(string Slot, string ItemName, string? PreviousName, string CharacterName, string StatusLabel, string Detail, bool IsError, bool IsWarning, bool IsNoChange);
+
+internal sealed partial class Popup : Form
+{
+    internal readonly Session app;
+    readonly Result? result;
+    readonly string message;
+    internal GearNotice? Notice;
+    readonly System.Windows.Forms.Timer timer = new();
+    internal LootReply? CurrentSuggestion => HasCards && !Demo && !Standalone ? cards[index] : null;
+    public bool CanConfirm => IsHandleCreated && IsWindowVisible(Handle) && app.Confirmable(CurrentSuggestion);
+
+    #if VERIFY_UI
+    internal bool NativeVisible => IsHandleCreated && IsWindowVisible(Handle);
+    internal bool HasStatBreakdown => HasCards && cards[index].HasChanges;
+    #endif
+    internal bool Bridge;
+    internal bool IsAnswer => message.StartsWith("GPT  /  ");
+    internal string DisplayStatus { get; private set; } = "No display";
+    [DllImport("user32.dll", SetLastError = true)] static extern bool SetWindowPos(IntPtr hwnd, IntPtr insert, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint key, byte opacity, uint flags);
+    protected override bool ShowWithoutActivation => true;
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x21) { m.Result = 3; return; }
+        base.WndProc(ref m);
+    }
+    #if VERIFY_UI
+    internal bool TestOffscreen, TestAnimation;
+#if VERIFY_UI
+    // On a real screen, but almost transparent, because Windows paints nothing outside of a screen.
+    internal bool TestGhost;
+    internal List<(double At, double Cost)>? TestPaints;
+#endif
+    #endif
+    internal OverlayClose? Dismiss { get; private set; }
+    internal bool OverClose(Point cursor) => Dismiss is { IsDisposed: false } x && (x.Covers(cursor) || x.Capture);
+    Bitmap? layer;
+    protected override void OnPaintBackground(PaintEventArgs e) { if (layer == null) base.OnPaintBackground(e); }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+#if VERIFY_UI
+        double began = MotionClock.NowMs;
+#endif
+        PaintSurface(e.Graphics, Width, Height, true);
+        DrawProgress(e.Graphics);
+#if VERIFY_UI
+        TestPaints?.Add((began, MotionClock.NowMs - began));
+#endif
+    }
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ExStyle |= 0x08000000 | 0x80 | 0x20 | 0x80000; // NOACTIVATE, TOOLWINDOW, TRANSPARENT, LAYERED
+            return cp;
+        }
+    }
+
+    public Popup(Session session, Result? r, string text, IEnumerable<LootReply>? replies = null, bool compactLocal = false)
+    {
+        app = session; result = r; message = text;
+        #if VERIFY_UI
+        TestOffscreen = session.TestBridge;
+        #endif
+        AutoScaleMode = AutoScaleMode.None; BackColor = Obsidian.Line; FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
+        SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true);
+        DoubleBuffered = true;
+        if (replies != null) cards.AddRange(replies);
+        // A local comparison contains facts only and cannot authorize a gear change.
+        if (r != null)
+        {
+            var fact = Evaluation.Facts(app.P, r.Next);
+            classicLabel = fact?.Decision ?? (r.Current == null ? Words.MissingSlot : Words.StatsMode); classicInk = Soft;
+            classicDetails = !app.P.PlanPending; Expanded = classicDetails && !compactLocal;
+            cards.Add(fact ?? new LootReply(r.Next.Name, "STATS", r.Current == null ? Words.SlotHelp(r.Slot) : Words.OfflineStats,
+                r.Current == null ? "" : r.Gains, r.Current == null ? "" : r.Losses)
+            { Local = true, Slot = r.Slot, Evidence = Evidence.Missing });
+        }
+        motionHandler = Frame;
+        timer.Interval = HasCards || Notice != null ? 33 : IsLoading ? 33 : 200;
+        DpiChanged += (_, _) =>
+        {
+            if (Dismiss == null || closingPanel || repaintPending) return;
+            repaintPending = true;
+            BeginInvoke(() =>
+            {
+                repaintPending = false;
+                if (!IsDisposed && !closingPanel && Dismiss != null) RedrawPanel();
+            });
+        };
+        timer.Tick += (_, _) => Pulse();
+    }
+
+    public void Display()
+    {
+        Point mouse = Cursor.Position;
+        var primary = Screen.PrimaryScreen;
+        if (primary == null) { Close(); return; }
+        Rectangle a = OverlayLayout.Area(primary.WorkingArea, app.Capture.GameArea(), app.S.PrimaryOnly);
+        #if VERIFY_UI
+#if VERIFY_UI
+        if (TestOffscreen && !TestGhost) a = new Rectangle(-20000, -20000, 1920, 1080);
+#else
+        if (TestOffscreen) a = new Rectangle(-20000, -20000, 1920, 1080);
+#endif
+        #endif
+        area = a;
+        Location = a.Location;
+        Size = new Size(480, result == null ? (message.StartsWith("GPT  /  ") ? 183 : 82) : 364);
+        _ = Handle;
+        RoundCorners(this);
+        layer = RenderPanel(); Size = layer.Size;
+        PositionAndShow(a, mouse, Size.Width, Size.Height);
+    }
+
+    bool repaintPending;
+    internal int PanelDpi { get; private set; } = 96;
+    internal static int Scaled(int dpi, int scale, int width, int available) =>
+        Math.Max(1, Math.Min((int)Math.Round(dpi * scale / 100d), Math.Max(1, available - 2) * 96 / width));
+
+    internal Color EdgeAccent =>
+        Notice != null ? LensCue.Gear(Notice).Ink :
+        IsLoading ? Obsidian.InkSoft :
+        Bridge ? (app.AskWarning || app.RetiredDraft ? Obsidian.Sell : Obsidian.InkSoft) :
+        HasCards ? cue.Ink :
+        app.AskWarning ? Obsidian.Sell : Obsidian.Equip;
+
+    // Use the real painters without showing either form or starting timers.
+    // Composite toolbar via an isolated bitmap so GDI TextRenderer coordinates match GDI+ shapes at all DPIs.
+    #if VERIFY_UI
+    internal Bitmap TestPicture(int dpi)
+    {
+        area = new Rectangle(0, 0, 4096, 4096);
+        return RenderPanel(dpi);
+    }
+    #endif
+    internal static Bitmap Preview(Session session, int dpi)
+    {
+        using var sample = new Popup(session, null, "", Session.DemoCards()) { Demo = true };
+        sample.area = new Rectangle(0, 0, 4096, 4096);
+        var image = sample.RenderPanel(dpi);
+        using var tools = new OverlayClose(sample);
+        int D(int n) => (int)Math.Round(n * sample.PanelDpi / 96d);
+        int tw = Math.Max(1, image.Width - D(20)), th = Math.Max(1, D(30));
+        tools.ClientSize = new Size(tw, th);
+        using var bar = new Bitmap(tw, th);
+        using (var bg = Graphics.FromImage(bar)) tools.RenderTools(bg);
+        using var g = Graphics.FromImage(image);
+        g.DrawImageUnscaled(bar, D(10), D(4));
+        sample.Outline(g, image.Width, image.Height);
+        var cut = new Bitmap(image.Width, image.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using (var paint = Graphics.FromImage(cut))
+        using (var fill = new TextureBrush(image))
+        using (var shape = Theme.Round(new RectangleF(0, 0, image.Width, image.Height), 12 * sample.PanelDpi / 96f))
+        {
+            paint.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            paint.FillPath(fill, shape);
+        }
+        image.Dispose();
+        return cut;
+    }
+
+    // The finished panel, the same panel without its icon, and the empty light. The last two feed the entrance.
+    Bitmap? plain, glow;
+    PointF cueAt;
+    float cueUnit = 1;
+    Rectangle verdictPart;
+    Rectangle[] columnParts = [];
+    Bitmap Ground(int w, int h, int dpi)
+    {
+        var image = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+        using var g = Graphics.FromImage(image);
+        g.Clear(Black);
+        using var light = Backdrop.Light(Backdrop.Shade(IsLoading || Bridge ? Gold : cue.Id != 0 ? cue.Ink : EdgeAccent, .19f), w * 5 / 4, 330 * dpi / 96);
+        g.DrawImageUnscaled(light.Image, (w - light.W) / 2, 100 * dpi / 96 - light.H / 2);
+        return image;
+    }
+    internal void PaintGround(Graphics g, Point at)
+    {
+        g.Clear(Black);
+        // While the light changes the toolbar shows the same moment as the panel behind it.
+        if (show != null && shownMs >= 0) g.DrawImageUnscaled(show.Ground.Image, -at.X, -at.Y);
+        else if (glow != null) g.DrawImageUnscaled(glow, (Width - glow.Width) / 2 - at.X, -at.Y);
+    }
+    void Outline(Graphics g, int w, int h)
+    {
+        var saved = g.Save();
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using var path = Theme.Round(new RectangleF(.5f, .5f, Math.Max(1, w - 1.5f), Math.Max(1, h - 1.5f)), 8 * DeviceDpi / 96f);
+        using var pen = new Pen(Obsidian.Mix(Obsidian.Line, EdgeAccent, .22f));
+        g.DrawPath(pen, path);
+        g.Restore(saved);
+    }
+
+    // What it is about, the item, then the verdict with its icon as one centered pair.
+    int Hero(Sheet s, string context, string name, string action, Color ink, Item? item, bool doctor = false)
+    {
+        // Without a line above it the name moves up, with one everything keeps clear of the toolbar.
+        int w = s.W, cx = w / 2, top = context == "" ? 45 : 61, word = top + 30;
+        s.Center(Theme.Short(context, 64), 0, 41, w, 20, 13, Obsidian.InkMuted);
+        if (doctor) s.Center(name, 0, top, w, 28, Odak.Compact, White, true); else s.CenterItem(name, cx, top, w, 19, 28, item);
+        int icon = cue.Id == 0 ? 0 : 36, gap = icon == 0 ? 0 : 12;
+        var (size, high) = s.FitWord(action, w - icon - gap - 6, 48, 19);
+        int text = Math.Min(w - icon - gap, s.Wide(action, size)), left = cx - (icon + gap + text) / 2;
+        s.Word(action, left + icon + gap + text / 2, word + (58 - high) / 2, size, ink, text + 6);
+        float u = s.ScaleDpi / 96f;
+        cueUnit = u * icon / 32f;
+        cueAt = new(s.Pad + (left + icon / 2f) * u, (word + 29) * u);
+        verdictPart = new(0, s.Px(word), s.Px(PanelWidth), s.Px(58));
+        return word + 63;
+    }
+    int Deltas(Sheet s, IReadOnlyList<Obsidian.DeltaRow> rows, int y)
+    {
+        var cells = rows.Select(r => (r.Delta, r.Label, r.Positive == true ? Good : r.Positive == false ? Bad : Obsidian.InkMuted)).ToList();
+        var edges = s.Columns(cells, s.W / 2, y, s.W, DeltaSize).Select(x => s.Pad + s.Px(x)).Prepend(0).Append(s.Px(PanelWidth)).ToArray();
+        columnParts = [.. Enumerable.Range(0, edges.Length - 1).Select(i => new Rectangle(edges[i], s.Px(y), edges[i + 1] - edges[i], s.Px(56)))];
+        columnCells = [.. cells.Select(cell => (cell.Delta, cell.Item3))];
+        columnFace = s.FontAt(DeltaSize, true, true); columnValue = new(s.Px(y), s.Px(DeltaSize + 9));
+        return y + 58;
+    }
+
+    const int DeltaSize = 21;
+    (string Text, Color Ink)[] columnCells = [];
+    Font? columnFace;
+    Point columnValue;
+    List<(Rectangle Area, Rectangle Value, string Text, Pixels? Strip, int Cell)> columns = [];
+    // The ten digits in the face and color of each difference, so the number can turn like a counter.
+    void CutColumns()
+    {
+        columns = [];
+        for (int i = 0; i < columnParts.Length && i < columnCells.Length; i++)
+        {
+            var (text, ink) = columnCells[i];
+            int cell = Enumerable.Range(0, 10).Max(d => TextRenderer.MeasureText(d.ToString(), columnFace!, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width) + 6;
+            using var strip = new Bitmap(cell * 10, columnValue.Y, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+            using (var g = Graphics.FromImage(strip))
+            {
+                g.Clear(Color.Black);
+                for (int d = 0; d < 10; d++) Draw(g, d.ToString(), columnFace!, new Rectangle(d * cell, 0, cell, columnValue.Y), ink, false, true);
+            }
+            var part = columnParts[i];
+            var digits = Pixels.From(strip);
+            for (int y = 0; y < digits.H; y++) foreach (ref uint p in digits.Row(y)) p &= 0xFFFFFF;
+            columns.Add((part, new Rectangle(part.X, columnValue.X, part.Width, columnValue.Y), text, digits, cell));
+        }
+    }
+    Bitmap RenderPanel(int? previewDpi = null)
+    {
+        int dpi = Scaled(previewDpi ?? DeviceDpi, app.S.PanelScale, PanelWidth, area.Width);
+        verdictPart = Rectangle.Empty; columnParts = []; columnCells = []; columns = [];
+        plain?.Dispose(); glow?.Dispose(); plain = glow = null;
+        if (HasCards || Notice != null || Bridge || IsLoading)
+        {
+            // Render without creating a native window for every line of text.
+            for (; ; )
+            {
+                using var sheet = new Sheet(dpi, Black, app.Fonts) { W = Inner };
+                sheet.Pad = sheet.Px(Inset);
+                int h = sheet.Px(HasCards ? CardPanel(sheet, cards[index]) : Notice is { } gear ? NoticePanel(sheet, gear) : Bridge ? BridgePanel(sheet) : LoadingPanel(sheet));
+                // The button itself belongs to the clickable toolbar window.
+                if (ExplainRow) h += sheet.Px(50);
+                if (h > area.Height && dpi > 64)
+                {
+                    dpi = Math.Max(64, Math.Min(dpi - 1, (int)(dpi * area.Height / (double)h))); continue;
+                }
+                PanelDpi = dpi;
+                glow = Ground(sheet.Px(PanelWidth), h, dpi);
+                plain = (Bitmap)glow.Clone();
+                using (var g = Graphics.FromImage(plain)) sheet.Render(g);
+                if (previewDpi == null && !NoMotion && !ReducedFadeOnly) CutColumns();
+                var image = (Bitmap)plain.Clone();
+                using (var g = Graphics.FromImage(image)) if (HasCards || Notice != null) cue.Draw(g, cueAt.X, cueAt.Y, cueUnit, 1);
+                return image;
+            }
+        }
+        PanelDpi = dpi;
+        using var s = new Sheet(dpi, Black, app.Fonts) { W = Inner };
+        int w = s.Px(PanelWidth), height = IsAnswer ? ReplyPanel(s, message, false) : s.Px(result == null ? 108 : 364);
+        s.SetBounds(s.Px(Inset), 1, s.Px(Inner), height - 2);
+        using var bg = new Panel { BackColor = Black, Bounds = new Rectangle(0, 0, w, height) };
+        bg.Controls.Add(s);
+        Fill(s, result, message, app.Logo, app.P, null, app.TrackingNote, app.KeyError == "" ? app.S.Confirm : "", app.Results, app.AskWarning && Session.FriendlyStatus(app.AskStatus) == message);
+        var image2 = new Bitmap(w, height);
+        bg.DrawToBitmap(image2, bg.Bounds);
+        return image2;
+    }
+
+    int NoticePanel(Sheet s, GearNotice n)
+    {
+        cue = LensCue.Gear(n);
+        var known = n.IsError || n.IsWarning ? null : app.P.At(n.Slot);
+        int y = Hero(s, n.Slot, n.ItemName, n.StatusLabel, EdgeAccent, known?.Name == n.ItemName ? known : null);
+        var names = new[] { n.ItemName, n.PreviousName ?? "" }.Where(ItemHighlight.IsValidItemName).ToArray();
+        return s.CenterText(n.Detail, s.W / 2, y, s.W - 6, Odak.Note, n.IsError ? Bad : Soft, names) + 18;
+    }
+    int BridgePanel(Sheet s)
+    {
+        int cx = s.W / 2;
+        s.CenterItem(app.DraftName, cx, 42, s.W, 18, 28, null);
+        int y = s.CenterText(app.KeyError != "" ? Words.BridgeFallback : Words.ShortcutHint(app.S.WebKey, app.S.ImportKey), cx, 74, s.W, 13, app.KeyError == "" ? Soft : Warn) + 4;
+        y = s.CenterText(app.RetiredDraft ? Words.OldestExpired : message, cx, y, s.W, 12, app.AskWarning || app.RetiredDraft ? Warn : Muted) + 8;
+        var compared = app.DraftComparison;
+        var rows = compared == null ? [] : Obsidian.Balanced(Obsidian.FromResult(compared, 99), 3);
+        if (rows.Count == 0) return y + 6;
+        y = s.CenterText(Words.LocalDelta(compared!.Slot, compared.Current!.Name, compared.Next.Unknown.Count + compared.Current.Unknown.Count), cx, y, s.W, 12, Soft) + 8;
+        return Deltas(s, rows, y) + 8;
+    }
+    int LoadingPanel(Sheet s)
+    {
+        var item = app.Queue.Active.FirstOrDefault() ?? app.Queue.Waiting.FirstOrDefault();
+        if (item == null) s.Center(app.P.Plan, 0, 42, s.W, 28, 17, White, true); else s.CenterItem(item.Name, s.W / 2, 42, s.W, 19, 28, item);
+        return 84;
+    }
+
+    internal static void Fill(Sheet s, Result? result, string message, Icon icon, Profile profile, Advice? advice, string note, string confirm, IReadOnlyList<Result>? all = null, bool appWarning = false)
+    {
+        s.LensCoreAt(0, 12, 18, appWarning ? LensState.Error : LensState.Idle);
+        s.Txt("Affixary", 24, 11, 110, 10, White, true, 20, false, true);
+        s.Txt(profile.Name + "  ·  " + Level(profile), 137, 11, 251, 11, Muted, false, 20, true, true);
+        if (result is Result r)
+        {
+            s.Rule(40);
+            s.Rect(0, 50, 3, 22, Status(r));
+            s.ItemTitle(r.Next.Name, 12, 47, 428, 17, 26, r.Next);
+            s.Txt(r.Slot + "  ·  " + (r.Current == null ? Words.NoBaseline : r.Current.Name), 12, 76, 428, 11, Muted, true, 20, false, true);
+            if (r.Current != null)
+            {
+                var rows = Obsidian.FromResult(r, 6);
+                if (rows.Count > 0) s.DeltaTable(rows, 0, 106, 440, withBaseline: false);
+                else
+                {
+                    s.Txt(r.Gains, 0, 116, 440, 13, Good, false, 22, false, true);
+                    s.Txt(r.Losses, 0, 146, 440, 13, Bad, false, 22, false, true);
+                }
+            }
+        }
+        else if (message.StartsWith("GPT  /  "))
+        {
+            ReplyPanel(s, message, true);
+        }
+        else
+        {
+            s.Rule(38);
+            bool warn = appWarning || message.StartsWith(Words.ClipboardBusy) || message.StartsWith(Words.Inferred) || message.StartsWith(Words.SaveFailed);
+            s.CenterText(message, s.W / 2, 50, s.W - 12, Odak.Body, warn ? Warn : Good);
+        }
+    }
+
+    internal static int ReplyPanel(Sheet s, string message, bool draw)
+    {
+        var parts = message["GPT  /  ".Length..].Split("  /  ", 2, StringSplitOptions.TrimEntries);
+        string title = parts.Length > 1 ? parts[0] : "Affixary";
+        if (draw)
+        {
+            s.Rule(42);
+
+            s.Txt(title, 0, 46, 440, Odak.Compact, White, true, 30);
+        }
+        var lines = parts[^1].ReplaceLineEndings("\n").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        int y = s.Px(82);
+        for (int j = 0; j < lines.Length; j++)
+        {
+            var font = s.FontAt(j == 0 ? 15 : 13, j == 0);
+            int h = TextRenderer.MeasureText(lines[j], font, new Size(s.Px(435), int.MaxValue),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + s.Px(4);
+            if (draw) s.Controls.Add(new Label
+            {
+                Text = lines[j], Font = font, ForeColor = j == 0 ? White : Soft,
+                BackColor = Black, UseMnemonic = false, AutoSize = false, Bounds = new Rectangle(0, y, s.Px(440), h)
+            });
+            y += h + s.Px(7);
+        }
+        return y + s.Px(10);
+    }
+
+    void PositionAndShow(Rectangle a, Point mouse, int w, int height)
+    {
+        var target = app.S.PanelX is int x && app.S.PanelY is int y ? OverlayLayout.RestorePoint(a, Size, x, y) : OverlayLayout.Locate(a, mouse, Size, (int)Math.Round(18 * PanelDpi / 96d), app.S.Position);
+        bool moves = !NoMotion && !ReducedFadeOnly;
+        // The answer grows out of the panel that was waiting for it, where that panel stands.
+        if (grownFrom is { } seed && app.S.PanelX == null) target = OverlayLayout.Clamp(a, Size, new(seed.Bounds.X + (seed.Bounds.Width - w) / 2, seed.Bounds.Y));
+        anchorLocation = target;
+        var goal = new Rectangle(target, new(w, height));
+        var start = !moves ? goal : grownFrom?.Bounds ?? Small(goal, .90, .80, 20);
+        var startPt = start.Location;
+
+        SetOpacity(NoMotion ? (byte)255 : grownFrom != null && moves ? grownFrom.Value.Opacity : (byte)1);
+        // Explicitly show without activation, including the initial transition to topmost.
+        if (moves) Begin(PanelShow.Act.Arrive, goal.Size, start.Size, fresh: true);
+        bool placed = SetWindowPos(Handle, new IntPtr(-1), startPt.X, startPt.Y, start.Width, start.Height, 0x0010 | 0x0040 | 0x0200);
+        if (!placed || !IsWindowVisible(Handle))
+        {
+            Bounds = start;
+            Show();
+            SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0010 | 0x0001 | 0x0002 | 0x0200);
+        }
+        Dismiss = new OverlayClose(this);
+        Dismiss.Attach();
+        DisplayStatus = $"visible={IsWindowVisible(Handle)} screen={Screen.FromHandle(Handle).DeviceName} bounds={Bounds} target={a}";
+        RestartClock(); Invalidate(); Update(); timer.Start();
+        if (moves) GlideTo(goal, grownFrom != null ? 460 : 420);
+        Animate(false);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { StopMotionClock(); Dismiss?.Dispose(); Dismiss = null; show?.Dispose(); show = null; layer?.Dispose(); plain?.Dispose(); glow?.Dispose(); timer.Dispose(); }
+        base.Dispose(disposing);
+    }
+}

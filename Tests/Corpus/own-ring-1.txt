@@ -1,0 +1,22 @@
+Item Class: Rings
+Rarity: Rare
+Sample Ring 1
+Iron Ring
+--------
+Requires: Level 12
+--------
+Item Level: 16
+--------
+{ Implicit Modifier — Damage, Physical, Attack }
+Adds 1 to 4 Physical Damage to Attacks
+--------
+{ Prefix Modifier "Snapping" (Tier: 7) — Damage, Elemental, Lightning, Attack }
+Adds 1 to 16(16-22) Lightning damage to Attacks
+{ Prefix Modifier "Charged" (Tier: 6) — Damage, Elemental, Lightning }
+11(8-12)% increased Lightning Damage
+{ Prefix Modifier "Glinting" (Tier: 9) — Damage, Physical, Attack }
+Adds 2(1-2) to 3 Physical Damage to Attacks
+{ Suffix Modifier "of the Student" (Tier: 7) — Attribute }
++12(9-12) to Intelligence
+{ Suffix Modifier "of the Sky" (Tier: 3) — Attribute }
++7(5-7) to all Attributes

@@ -1,0 +1,20 @@
+Item Class: Gloves
+Rarity: Rare
+Sample Glove 1
+Linen Wraps
+--------
+Evasion Rating: 23
+Energy Shield: 10
+--------
+Requires: Level 20, 13 Dex, 13 Int
+--------
+Item Level: 25
+--------
+{ Prefix Modifier "Chilled" (Tier: 8) — Damage, Elemental, Cold, Attack }
+Adds 4(3-4) to 6(5-8) Cold damage to Attacks
+{ Prefix Modifier "Azure" (Tier: 7) — Mana }
++33(25-34) to maximum Mana
+{ Prefix Modifier "Heated" (Tier: 9) — Damage, Elemental, Fire, Attack }
+Adds 2(1-2) to 3 Fire damage to Attacks
+{ Suffix Modifier "of the Storm" (Tier: 6) — Elemental, Lightning, Resistance }
++20(16-20)% to Lightning Resistance

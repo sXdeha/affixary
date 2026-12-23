@@ -1,0 +1,24 @@
+Item Class: Boots
+Rarity: Unique
+Atziri's Step
+Cinched Boots
+--------
+Evasion Rating: 488 (augmented)
+--------
+Requires: Level 65, 86 Dex
+--------
+Item Level: 77
+--------
+{ Unique Modifier — Speed }
+30% increased Movement Speed
+{ Unique Modifier — Evasion }
+120(80-120)% increased Evasion Rating
+{ Unique Modifier — Life }
++85(70-100) to maximum Life
+{ Unique Modifier — Evasion }
+Gain Deflection Rating equal to 48(40-60)% of Evasion Rating
+{ Unique Modifier }
+-7(-12--6)% to amount of Damage Prevented by Deflection
+{ Unique Modifier }
+Cannot be Light Stunned by Deflected Hits — Unscalable Value
+--------

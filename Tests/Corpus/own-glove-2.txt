@@ -1,0 +1,24 @@
+Item Class: Gloves
+Rarity: Rare
+Sample Glove 2
+Moulded Mitts
+--------
+Quality: +6% (augmented)
+Armour: 173 (augmented)
+--------
+Requires: Level 33, 42 Str
+--------
+Item Level: 35
+--------
+{ Prefix Modifier "Ribbed" (Tier: 5) — Armour }
++74(57-77) to Armour
+{ Prefix Modifier "Chilled" (Tier: 8) — Damage, Elemental, Cold, Attack }
+Adds 4(3-4) to 5(5-8) Cold damage to Attacks
+{ Prefix Modifier "Glinting" (Tier: 9) — Damage, Physical, Attack }
+Adds 2(1-2) to 3 Physical Damage to Attacks
+{ Suffix Modifier "of the Seal" (Tier: 8) — Elemental, Cold, Resistance }
++8(6-10)% to Cold Resistance
+{ Suffix Modifier "of Menace" (Tier: 5) — Critical }
+13(10-14)% increased Critical Hit Chance
+{ Suffix Modifier "of the Parched" (Tier: 4) — Mana, Physical, Attack }
+Leech 5.54(5-5.9)% of Physical Attack Damage as Mana

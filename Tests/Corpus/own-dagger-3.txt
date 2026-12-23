@@ -1,0 +1,29 @@
+Item Class: Daggers
+Rarity: Rare
+Sample Dagger 3
+Obsidian Dagger
+--------
+Physical Damage: 19-45 (augmented)
+Cold Damage: 1-4 (cold)
+Critical Hit Chance: 19.20% (augmented)
+Attacks per Second: 1.80
+--------
+Requires: Level 33, 39 Dex, 29 Int
+--------
+Item Level: 35
+--------
+{ Implicit Modifier }
+Ambushing Hits with this weapon inflict Bleeding
+--------
+{ Prefix Modifier "Polished" (Tier: 7) — Damage, Physical, Attack }
+Adds 9(6-9) to 16(11-16) Physical Damage
+{ Prefix Modifier "Frosted" (Tier: 10) — Damage, Elemental, Cold, Attack }
+Adds 1(1-2) to 4(3-4) Cold Damage
+{ Prefix Modifier "Infusing" (Tier: 5) — Damage, Elemental, Fire, Cold, Lightning }
+49(36-52)% increased Elemental Damage with Attacks
+{ Suffix Modifier "of Rejuvenation" (Tier: 4) — Life, Attack }
+Grants 2 Life per Enemy Hit
+{ Suffix Modifier "of Absorption" (Tier: 8) — Mana }
+Gain 3(2-3) Mana per enemy killed
+{ Suffix Modifier "of Havoc" (Tier: 5) — Attack, Critical }
+20(17-26)% increased Critical Hit Chance

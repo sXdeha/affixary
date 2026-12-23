@@ -1,0 +1,311 @@
+[ee2-caster-amulet]
+Amulet, Rare, Level 60, iLvl 81
+Chaos res = 17
+Cold res = 37
+Fire res = 17
+Item rarity % = 18
+Mana = 90
+Spell Damage % = 29
+Spell levels = 3
+Spirit = 30
+unread: Allocates Cooked (enchant)
+
+[ee2-focus-unique]
+Focus, Unique, Level 26, iLvl 81
+needs Int 43
+ES = 44
+Lightning res = 26
+Mana regen % = 40
+Maximum Lightning Resistance = 5
+unread: 40% increased Mana Regeneration Rate while stationary
+
+[ee2-helmet-caster-unique]
+Helmet, Unique, Level 30, iLvl 82
+needs Dex 10
+needs Int 10
+ES = 32
+Evasion = 63
+Int = 17
+Spell Critical Hit Chance % = 21
+Str = 13
+unread: Blood Magic — Unscalable Value
+
+[ee2-ring-unidentified-tier]
+Ring, Magic, Level 0, iLvl 54, unidentified
+Cold res = 23
+
+[ee2-sceptre]
+Sceptre, Rare, Level 72, iLvl 79
+needs Int 98
+needs Str 39
+Ally Added Lightning Damage = 18
+Int = 27
+Mana = 83
+Mana regen % = 18
+Minion Life % = 28
+Spirit = 152
+Grants Skill: Level 17 Purity of Lightning
+
+[ee2-shield-normal]
+Shield, Normal, Level 54, iLvl 54
+needs Dex 42
+needs Str 42
+Armour = 71
+Block % = 25
+Evasion = 64
+Grants Skill: Raise Shield
+
+[ee2-wand-unidentified]
+Wand, Rare, Level 0, iLvl 69, unidentified
+needs Int 113
+Grants Skill: Level 15 Volatile Dead
+
+[ee2-wand]
+Wand, Rare, Level 90, iLvl 82
+needs Int 125
+Chaos % = 71
+Extra Cold Damage % = 28
+Light radius % = 15
+Mana regen % = 22
+Grants Skill: Level 20 Chaos Bolt
+
+[own-amulet-1]
+Amulet, Magic, Level 0, iLvl 24
+Lightning res = 10
+Mana regen % = 22
+
+[own-amulet-2]
+Amulet, Rare, Level 26, iLvl 34
+Chaos res = 5
+Dex = 19
+ES % = 22
+Int = 12
+Mana = 11
+Spell Damage % = 17
+
+[own-amulet-3]
+Amulet, Unique, Level 0, iLvl 41
+Fire res = 19
+Life/s = 2.9
+Light radius % = 25
+Mana regen % = 21
+Grants Skill: Level 11 Warmth
+unread: Life Recovery from Regeneration is not applied — Unscalable Value
+unread: Every 4 seconds, Recover 4 Life for every 0.5 Life Recovery per second from Regeneration — Unscalable Value
+
+[own-amulet-4]
+Amulet, Unique, Level 8, iLvl 38
+Life = 58
+Life Flask charges per Second = 0.47
+Str = 13
+flask life recovery rate % = 20
+
+[own-belt-1]
+Belt, Rare, Level 12, iLvl 20
+Armour = 32
+Charm slots = 1
+Life/s = 1.5
+Mana = 32
+Mana flask % = 40
+Str = 9
+
+[own-belt-2]
+Belt, Rare, Level 31, iLvl 36
+Chaos res = 11
+Charm slots = 2
+Life = 23
+Physical Thorns = 2.5
+Str = 19
+charm charges used % = 15
+flask charges gained % = 19
+flask mana recovery rate % = 7
+
+[own-belt-3]
+Belt, Magic, Level 20, iLvl 34
+Charm slots = 2
+Life flask % = 36
+Lightning res = 17
+flask life recovery rate % = 9
+
+[own-body-1]
+Body, Rare, Level 19, iLvl 24
+needs Dex 13
+needs Int 13
+ES = 30
+Evasion = 64
+Fire res = 11
+Life = 76
+Life/s = 3.3
+
+[own-body-2]
+Body, Rare, Level 33, iLvl 34
+needs Dex 31
+needs Int 31
+ES = 84
+Evasion = 238
+Life = 39
+Life/s = 3.4
+Lightning res = 15
+Stun threshold = 34
+
+[own-boot-1]
+Boots, Rare, Level 16, iLvl 17
+needs Dex 14
+needs Int 14
+ES = 15
+Evasion = 35
+Life = 32
+Lightning res = 11
+Move % = 10
+Stun threshold = 30
+
+[own-boot-2]
+Boots, Rare, Level 33, iLvl 35
+needs Dex 26
+needs Int 26
+Cold res = 9
+ES = 22
+Evasion = 65
+Int = 7
+Life/s = 7.2
+Move % = 20
+
+[own-boot-3]
+Boots, Rare, Level 33, iLvl 34
+needs Dex 36
+Cold res = 18
+Evasion = 118
+Move % = 15
+Stun threshold = 89
+
+[own-dagger-1]
+Dagger, Rare, Level 16, iLvl 21
+needs Dex 21
+needs Int 16
+APS = 1.87
+Accuracy = 101
+Base crit = 14
+Life on kill = 9
+Light radius % = 10
+Lightning = 15
+Melee levels = 1
+Physical = 31
+
+[own-dagger-2]
+Dagger, Rare, Level 16, iLvl 18
+needs Dex 21
+needs Int 16
+APS = 1.7
+Accuracy = 61
+Base crit = 15.82
+Dex = 9
+Life on kill = 12
+Physical = 23
+
+[own-dagger-3]
+Dagger, Rare, Level 33, iLvl 35
+needs Dex 39
+needs Int 29
+APS = 1.8
+Base crit = 19.2
+Cold = 2.5
+Elemental % = 49
+Life on hit = 2
+Mana on kill = 3
+Physical = 32
+unread: Ambushing Hits with this weapon inflict Bleeding
+
+[own-dagger-4]
+Dagger, Rare, Level 39, iLvl 42
+needs Dex 46
+needs Int 33
+APS = 1.86
+Accuracy = 55
+Base crit = 15
+Cold = 19.5
+Life leech % = 7.35
+Light radius % = 15
+Physical = 23.5
+unread: Ambushing Hits with this Weapon inflict Corrupted Blood on
+unread: Hit equal to 22(21-37)% of Damage dealt
+
+[own-glove-1]
+Gloves, Rare, Level 20, iLvl 25
+needs Dex 13
+needs Int 13
+Added Cold = 5
+Added Fire = 2.5
+ES = 10
+Evasion = 23
+Lightning res = 20
+Mana = 33
+
+[own-glove-2]
+Gloves, Rare, Level 33, iLvl 35
+needs Str 42
+Added Cold = 4.5
+Added Physical = 2.5
+Armour = 173
+Cold res = 8
+Crit % = 13
+Mana leech % = 5.54
+
+[own-helmet-1]
+Helmet, Rare, Level 16, iLvl 17
+needs Dex 15
+needs Int 15
+ES = 20
+Evasion = 49
+Fire res = 15
+Life = 35
+Life/s = 1.7
+Lightning res = 7
+
+[own-helmet-2]
+Helmet, Rare, Level 26, iLvl 38
+needs Int 30
+Accuracy = 33
+ES = 86
+Fire res = 16
+Item rarity % = 13
+Life = 68
+Light radius % = 10
+
+[own-ring-1]
+Ring, Rare, Level 12, iLvl 16
+Added Lightning = 8.5
+Added Physical = 5
+Dex = 7
+Int = 19
+Lightning % = 11
+Str = 7
+
+[own-ring-2]
+Ring, Rare, Level 17, iLvl 23
+Cold res = 8
+Fire res = 11
+Life on kill = 10
+Lightning % = 13
+Lightning res = 21
+
+[own-ring-3]
+Ring, Rare, Level 35, iLvl 40
+Cold res = 9
+Fire res = 9
+Life = 32
+Lightning res = 27
+Mana on kill = 12
+Mana regen % = 38
+
+[sidekick-sceptre-magic]
+Sceptre, Magic, Level 66, iLvl 70
+needs Int 117
+needs Str 46
+Ally Added Fire Damage = 11
+Spirit = 100
+
+[sidekick-staff-magic]
+Staff, Magic, Level 58, iLvl 60
+needs Int 133
+Int = 20
+Mana = 148

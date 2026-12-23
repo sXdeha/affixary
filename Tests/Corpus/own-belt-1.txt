@@ -1,0 +1,22 @@
+Item Class: Belts
+Rarity: Rare
+Sample Belt 1
+Linen Belt
+--------
+Requires: Level 12
+--------
+Item Level: 20
+--------
+{ Implicit Modifier — Mana }
+40(30-40)% increased Mana Recovery from Flasks
+{ Implicit Modifier — Charm }
+Has 1 Charm Slot
+--------
+{ Prefix Modifier "Azure" (Tier: 7) — Mana }
++32(25-34) to maximum Mana
+{ Prefix Modifier "Studded" (Tier: 9) — Armour }
++32(23-51) to Armour
+{ Suffix Modifier "of the Wrestler" (Tier: 8) — Attribute }
++9(9-12) to Strength
+{ Suffix Modifier "of the Newt" (Tier: 9) — Life }
+1.5(1-2) Life Regeneration per second

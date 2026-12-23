@@ -1,0 +1,20 @@
+Item Class: Boots
+Rarity: Rare
+Sample Boot 1
+Threaded Shoes
+--------
+Evasion Rating: 35
+Energy Shield: 15
+--------
+Requires: Level 16, 14 Dex, 14 Int
+--------
+Item Level: 17
+--------
+{ Prefix Modifier "Runner's" (Tier: 6) — Speed }
+10% increased Movement Speed
+{ Prefix Modifier "Sanguine" (Tier: 7) — Life }
++32(30-39) to maximum Life
+{ Suffix Modifier "of Stone Skin" (Tier: 9) }
++30(30-49) to Stun Threshold
+{ Suffix Modifier "of the Squall" (Tier: 7) — Elemental, Lightning, Resistance }
++11(11-15)% to Lightning Resistance

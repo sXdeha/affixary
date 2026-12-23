@@ -1,0 +1,20 @@
+Item Class: Rings
+Rarity: Rare
+Sample Ring 3
+Prismatic Ring
+--------
+Requires: Level 35
+--------
+Item Level: 40
+--------
+{ Implicit Modifier — Elemental, Fire, Cold, Lightning, Resistance }
++9(7-10)% to all Elemental Resistances
+--------
+{ Prefix Modifier "Sanguine" (Tier: 6) — Life }
++32(30-39) to maximum Life
+{ Suffix Modifier "of the Storm" (Tier: 6) — Elemental, Lightning, Resistance }
++18(16-20)% to Lightning Resistance
+{ Suffix Modifier "of Enveloping" (Tier: 3) — Mana }
+Gain 12(10-14) Mana per enemy killed
+{ Suffix Modifier "of Elation" (Tier: 4) — Mana }
+38(30-39)% increased Mana Regeneration Rate

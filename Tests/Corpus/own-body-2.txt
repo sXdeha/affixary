@@ -1,0 +1,26 @@
+Item Class: Body Armours
+Rarity: Rare
+Sample Body 2
+Anchorite Garb
+--------
+Evasion Rating: 238 (augmented)
+Energy Shield: 84 (augmented)
+--------
+Requires: Level 33, 31 Dex, 31 Int
+--------
+Item Level: 34
+--------
+{ Prefix Modifier "Unworldly" (Tier: 6) — Evasion, Energy Shield }
+48(43-55)% increased Evasion and Energy Shield
+{ Prefix Modifier "Tracker's" (Tier: 5) — Evasion, Energy Shield }
++12(4-14) to Evasion Rating
++5(5-6) to maximum Energy Shield
+17(14-20)% increased Evasion and Energy Shield
+{ Crafted Prefix Modifier "Sanguine" (Tier: 11) — Life }
++39(30-39) to maximum Life
+{ Suffix Modifier "of Stone Skin" (Tier: 8) }
++34(30-49) to Stun Threshold
+{ Suffix Modifier "of the Flatworm" (Tier: 9) — Life }
+3.4(3.1-4) Life Regeneration per second
+{ Suffix Modifier "of the Squall" (Tier: 7) — Elemental, Lightning, Resistance }
++15(11-15)% to Lightning Resistance
