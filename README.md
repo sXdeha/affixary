@@ -32,11 +32,27 @@ Press **Ctrl+C** on the item. Affixary compares it with what you are wearing, lo
 You need Windows 10 or 11 (64-bit) and the free [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (choose **Desktop Runtime**, **x64**).
 
 1. Download **AffixarySetup** from the [latest release](https://github.com/sXdeha/affixary/releases/latest) and run it.
-2. Choose who judges your items. There are two ways:
-   - **With an API key.** Open **Settings → Item analysis**, choose Gemini, ChatGPT or Claude and paste your own key. Every item you copy is then judged automatically. The provider's own limits and prices apply.
-   - **Without a key.** Affixary prepares the question, you paste it into a chat you already use and copy the answer back.
+2. Press **Set up free key** on the first screen. This connects Gemini Decision 2, the option we recommend: it answers fast and Google offers it with a free quota. See [Free verdicts with Gemini](#free-verdicts-with-gemini).
 3. In the game, hover each piece you are wearing and press **Ctrl+C**. Affixary now knows your gear.
 4. Copy anything you find. The verdict appears over the game.
+
+### Free verdicts with Gemini
+
+1. In the window that opens, press **Create API key**. Google AI Studio opens in your browser. Sign in with a Google account and create a key.
+2. Paste the key into Affixary and press **List models**. **gemini-decision-2** is already selected.
+3. Press **Use this model**. From now on every item you copy is judged automatically.
+
+What free means here:
+
+- Google sets the limits and can change them. When you reach one, Affixary tells you and you can continue later. See [Google's current limits](https://aistudio.google.com/docs/rate-limits).
+- Keep billing off in that Google project. Once billing is on, Google can charge for use.
+- On the free quota Google may use the item and build text you send to improve its products, and people may read it.
+- [Google's terms](https://aistudio.google.com/docs/terms) offer the API for professional use by people aged 18 or over. For apps used in the European Economic Area, the United Kingdom and Switzerland they require a paid plan.
+
+### Other ways
+
+- **ChatGPT or Claude with a key.** Choose one under **Settings → Item analysis**. These keys are billed by use.
+- **No key at all.** Affixary prepares the question, you paste it into a chat you already use and copy the answer back.
 
 Keep the game language on English, because Affixary reads the English item text.
 

@@ -28,9 +28,9 @@ internal sealed class FirstRun : Form
         int D(int x) => s.Px(x);
         var area = Screen.FromControl(this).WorkingArea;
         SuspendLayout();
-        ClientSize = new(Math.Min(D(648), area.Width - D(32)), Math.Min(D(details ? 532 : 476), area.Height - D(68)));
+        ClientSize = new(Math.Min(D(648), area.Width - D(32)), Math.Min(D(details ? 532 : 500), area.Height - D(68)));
         old?.Dispose();
-        s.Bounds = new(D(24), D(18), D(584), D(details ? 500 : 444)); Controls.Add(s);
+        s.Bounds = new(D(24), D(18), D(584), D(details ? 500 : 468)); Controls.Add(s);
         Backdrop.Behind(this, s, details ? 40 : 90);
 
         void Switch(string code) { state.UiLanguage = state.ReplyLanguage = code; Words.Apply(state); LayoutForm(); }
@@ -48,11 +48,15 @@ internal sealed class FirstRun : Form
                 s.Txt(steps[j], 122, 156 + j * 34, 376, 16, White, false, 28);
             }
             s.Center(FocusArt.Caption(Words.PickService), 0, 280, 584, 20, 13, Muted);
-            s.Choices("first-service", 72, 306, 440, Provider.All.Select(p => p.Label).ToArray(), Array.FindIndex(Provider.All, p => p.Id == state.ProviderId),
-                i => { state.ProviderId = Provider.All[i].Id; LayoutForm(); }, 38);
-            var start = s.Button(Words.Begin, 202, 362, 180, () => { StartBlank(state); DialogResult = DialogResult.OK; }, "primary", 40);
-            s.Button(Words.ApiSetup, 92, 410, 190, () => { StartBlank(state); ConnectRequested = true; DialogResult = DialogResult.OK; }, "quiet", 32);
-            s.Button(Words.EditLater, 302, 410, 190, () => { details = true; LayoutForm(); }, "quiet", 32);
+            var services = Provider.All.OrderBy(p => p.Id != "google").ToArray();
+            s.Choices("first-service", 72, 306, 440, services.Select(p => p.Label).ToArray(), Array.FindIndex(services, p => p.Id == state.ProviderId),
+                i => { state.ProviderId = services[i].Id; LayoutForm(); }, 38);
+            bool free = state.ProviderId == "google";
+            s.Center(FocusArt.Caption(Words.ServiceNote(state.ProviderId)), 0, 352, 584, 20, 13, free ? Mint : Muted);
+            void Begin(bool connect) { StartBlank(state); ConnectRequested = connect; DialogResult = DialogResult.OK; }
+            var start = s.Button(free ? Words.FreeKey : Words.Begin, 192, 386, 200, () => Begin(free), "primary", 40);
+            s.Button(free ? Words.NoKey : Words.ApiSetup, 92, 434, 190, () => Begin(!free), "quiet", 32);
+            s.Button(Words.EditLater, 302, 434, 190, () => { details = true; LayoutForm(); }, "quiet", 32);
             AcceptButton = start; ResumeLayout(true); if (Visible) s.ReleaseMarkers(); ActiveControl = start; return;
         }
         s.Txt(Words.Welcome, 0, 0, 400, 22, White, true, 32);

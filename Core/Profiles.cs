@@ -135,7 +135,7 @@ public sealed class State
     public string ReplyLanguage {get;set;}="tr";
     public string Accent {get;set;}="gold";
     // Everyone starts in English. Turkish is one press away on the first screen and in Settings.
-    public static State Fresh()=>new(){UiLanguage="en",ReplyLanguage="en"};
+    public static State Fresh()=>new(){UiLanguage="en",ReplyLanguage="en",ProviderId="google"};
     [System.Text.Json.Serialization.JsonIgnore] public bool RequiresSave {get;set;}
     // Set when loading moved a record aside. The untouched file is copied before the next write.
     [System.Text.Json.Serialization.JsonIgnore] internal bool Quarantined {get;set;}

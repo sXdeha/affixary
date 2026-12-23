@@ -872,7 +872,7 @@ Check(queued090.RemoveWorn(game090)==1 && Compare.All(game090,high080).Single().
 var lang100=new State();
 var tr100=CultureInfo.GetCultureInfo("tr-TR");
 var system100=CultureInfo.CurrentUICulture;CultureInfo.CurrentUICulture=tr100;
-Check(State.Fresh() is {UiLanguage:"en",ReplyLanguage:"en"} && new Store(Path.Combine(path,"fresh100")).Load().UiLanguage=="en","a new player starts in English, also on Turkish Windows");
+Check(State.Fresh() is {UiLanguage:"en",ReplyLanguage:"en",ProviderId:"google"} && new State().ProviderId=="openai" && new Store(Path.Combine(path,"fresh100")).Load().UiLanguage=="en","a new player starts in English, also on Turkish Windows");
 CultureInfo.CurrentUICulture=system100;
 var old100=new Store(Path.Combine(path,"language100"));
 Directory.CreateDirectory(Path.GetDirectoryName(old100.FilePath)!);

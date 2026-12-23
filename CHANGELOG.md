@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.13.1
+
+- New players are offered **Gemini Decision 2** first. It has a free quota, and the first screen now takes you straight to setting up the key.
+- The key window explains what free use means, including Google's age and region rules.
+
 ## 1.13.0
 
 The first public release.

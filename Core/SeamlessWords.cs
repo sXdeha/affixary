@@ -27,15 +27,16 @@ public static partial class Words {
     public static string CheckKey=>English?"Check the API key and access permissions.":"API anahtarını ve erişim yetkisini kontrol et.";
     public static string SendsAfterSaving=>English?" Auto-send starts when you save.":" Kaydedince Oto. gönder açılır.";
     public static string ApiCost(string id)=>id=="google"?
-        (English?"Gemini API is for eligible professional use, 18+ only. Free quotas vary by model and region. Paid use may be required.":
-        "Gemini API uygun profesyonel kullanımlar ve 18+ içindir. Ücretsiz kota modele ve bölgeye bağlıdır. Ücretli kullanım gerekebilir."):
+        (English?"Decision 2 is free within Google’s limits. Google’s terms: professional use, 18+. In the EEA, UK and Switzerland apps need a paid plan. Google may use text sent for free.":
+        "Decision 2, Google’ın kotası içinde ücretsizdir. Google’ın koşulları: profesyonel kullanım, 18+. AEA, Birleşik Krallık ve İsviçre’de ücretli plan gerekir. Google ücretsiz gönderilen metni kullanabilir."):
         (English?"API usage is billed separately. A chat subscription does not guarantee API credit. Manual transfer needs no API key.":
         "API kullanımı ayrıca ücretlendirilebilir. Sohbet aboneliği API kredisi garantisi vermez. Manuel aktarımda anahtar gerekmez.");
     public static string MoreActions=>English?"More":"Diğer";
     public static string CompareVendor(bool on)=>on?(English?"Stop comparing vendor items":"Satıcı karşılaştırmasını kapat"):(English?"Compare vendor items":"Satıcı eşyalarını karşılaştır");
     public static string VendorShort=>English?"Vendor":"Satıcı";
     public static string NeedKeyTitle=>English?"One step left":"Son bir adım kaldı";
-    public static string NeedKeyNote=>English?"Add your API key so copied items can be judged.":"Kopyaladığın eşyaların değerlendirilmesi için API anahtarını ekle.";
+    public static string NeedKeyNote(string id)=>id=="google"?(English?"Add your free Gemini key so copied items can be judged.":"Kopyaladığın eşyaların değerlendirilmesi için ücretsiz Gemini anahtarını ekle."):
+        English?"Add your API key so copied items can be judged.":"Kopyaladığın eşyaların değerlendirilmesi için API anahtarını ekle.";
     public static string AddKey=>English?"Add API key":"API anahtarı ekle";
     public static string NeedSendTitle=>English?"Ready to judge items":"Değerlendirmeye hazır";
     public static string NeedSendNote(string name)=>English?$"Turn it on and every item you copy goes to {name}.":$"Açınca kopyaladığın her eşya {name} ile değerlendirilir.";

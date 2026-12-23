@@ -23,11 +23,27 @@ Windows 10 veya 11 (64 bit) ve ücretsiz [.NET 10 Desktop Runtime](https://dotne
 
 1. [Son sürümden](https://github.com/sXdeha/affixary/releases/latest) **AffixarySetup** dosyasını indirip çalıştır.
 2. Uygulama İngilizce açılır. Sağ üstten **Türkçe**'yi seç. Sonradan **Ayarlar → Genel** bölümünden de değiştirebilirsin.
-3. Eşyaları kimin değerlendireceğini seç:
-   - **API anahtarıyla.** **Ayarlar → Eşya analizi** bölümünde Gemini, ChatGPT veya Claude'u seç ve kendi anahtarını gir. Kopyaladığın her eşya kendiliğinden değerlendirilir. Sağlayıcının kota ve ücretleri geçerlidir.
-   - **Anahtarsız.** Affixary soruyu hazırlar, sen kullandığın sohbete yapıştırır ve yanıtı geri kopyalarsın.
+3. İlk ekranda **Ücretsiz anahtarı kur**'a bas. Önerdiğimiz seçenek Gemini Decision 2'dir: hızlı cevap verir ve Google ona ücretsiz kota tanır. Ayrıntısı [Gemini ile ücretsiz karar](#gemini-ile-ücretsiz-karar) bölümünde.
 4. Oyunda üzerindeki her parçaya gelip **Ctrl+C**'ye bas. Affixary artık ekipmanını biliyor.
 5. Bulduğun eşyayı kopyala. Karar oyunun üzerinde görünür.
+
+### Gemini ile ücretsiz karar
+
+1. Açılan pencerede **API anahtarı oluştur**'a bas. Tarayıcıda Google AI Studio açılır. Google hesabınla giriş yapıp bir anahtar oluştur.
+2. Anahtarı Affixary'ye yapıştır ve **Modelleri getir**'e bas. **gemini-decision-2** seçili gelir.
+3. **Bu modeli kullan**'a bas. Artık kopyaladığın her eşya kendiliğinden değerlendirilir.
+
+Ücretsiz derken:
+
+- Kotayı Google belirler ve değiştirebilir. Dolduğunda Affixary haber verir, sonra devam edebilirsin. [Güncel kotalar](https://aistudio.google.com/docs/rate-limits).
+- O Google projesinde faturalandırmayı açma. Açarsan Google kullanım için ücret alabilir.
+- Ücretsiz kotada Google, gönderdiğin eşya ve build metnini ürünlerini geliştirmek için kullanabilir ve bu metinleri insanlar okuyabilir.
+- [Google'ın koşulları](https://aistudio.google.com/docs/terms) API'yi 18 yaş ve üzeri kişilere, profesyonel kullanım için sunar. Avrupa Ekonomik Alanı, Birleşik Krallık ve İsviçre'de kullanılan uygulamalar için ücretli plan ister.
+
+### Diğer yollar
+
+- **Anahtarla ChatGPT veya Claude.** **Ayarlar → Eşya analizi** bölümünden seçilir. Bu anahtarlar kullandıkça ücretlidir.
+- **Anahtarsız.** Affixary soruyu hazırlar, sen kullandığın sohbete yapıştırır ve yanıtı geri kopyalarsın.
 
 Oyunun dili İngilizce kalsın, Affixary İngilizce eşya metnini okur.
 

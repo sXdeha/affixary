@@ -62,7 +62,7 @@ internal sealed partial class Home
             queue ? (Words.QueueEmpty, Words.CopiedItemsWillAppearHere, "", null) :
             judging ? (Words.Evaluating2, app.DraftName, "", null) :
             !app.Capture.Listening ? (Words.WaitingForAnItem, Words.CopyAnItemAndInspect, Words.InspectClipboard, () => app.Inspect(false)) :
-            S.ChatMode && app.Api && !app.Configured ? (Words.NeedKeyTitle, Words.NeedKeyNote, Words.AddKey, () => { Go(4); StartSetup(); }) :
+            S.ChatMode && app.Api && !app.Configured ? (Words.NeedKeyTitle, Words.NeedKeyNote(S.ProviderId), Words.AddKey, () => { Go(4); StartSetup(); }) :
             S.ChatMode && app.Api && !app.AutoAsk ? (Words.NeedSendTitle, Words.NeedSendNote(app.Service.Label), Words.TurnOnSending, app.ToggleAsk) :
             app.VendorMode ? (Words.CopyVendorItems, Words.QuickIntro, Words.InspectClipboard, () => app.Inspect(false)) :
             S.AutoTrack && P.Gear.Count == 0 ? (Words.FirstGearTitle, Words.FirstGearNote, Words.InspectClipboard, () => app.Inspect(false)) :

@@ -6,6 +6,12 @@ public static partial class Words {
     public static string ManualGuide=>English?"Paste in any chat. Copy its full reply, then choose Import reply.":"Sohbete yapıştırıp gönder. Yanıtı kopyala ve “Yanıtı al”a bas.";
     public static string PickService => English ? "Which AI should judge your items?" : "Eşyalarını hangi yapay zekâ değerlendirsin?";
     public static string Begin=>English?"Start":"Başla";
+    // Gemini Decision 2 has a free quota, so it is what a new player is offered first.
+    public static string ServiceNote(string id)=>id=="google"?
+        (English?"Recommended. Free with your own Google key, judges every item by itself.":"Önerilen. Kendi Google anahtarınla ücretsiz, her eşyayı kendiliğinden değerlendirir."):
+        (English?"A key is billed by use. Without one, you paste each item into the chat yourself.":"Anahtar kullandıkça ücretlidir. Anahtarsız, her eşyayı sohbete kendin yapıştırırsın.");
+    public static string FreeKey=>English?"Set up free key":"Ücretsiz anahtarı kur";
+    public static string NoKey=>English?"Start without a key":"Anahtarsız başla";
     public static string ImportAnswer=>English?"Import reply":"Yanıtı al";
     public static string OpenWeb=>English?"Open chat":"Sohbeti aç";
     public static string OpenFailed=>English?"Open your browser manually.":"Tarayıcını elle aç.";
@@ -31,7 +37,7 @@ public static partial class Words {
     static string ApiConsent(string name,string model)=>English?
         $"Allow sending copied items and build context to {name} ({model}) for this session? Your API account may be charged.":
         $"Bu oturumda kopyaladığın eşyalar ve build bilgileri {name} ({model}) API hizmetine gönderilsin mi? API hesabına ücret yansıyabilir.";
-    public static string DecisionAdvice=>English?"Suggested: gemini-decision-2. Fast verdicts, Affixary calculates the numbers.":"Öneri: gemini-decision-2. Hızlı karar verir, sayıları Affixary hesaplar.";
+    public static string DecisionAdvice=>English?"Suggested: gemini-decision-2. Free quota, fast verdicts.":"Öneri: gemini-decision-2. Ücretsiz kotası var, hızlı karar verir.";
     public static string BothWays=>English?" Each item is compared in both directions, which takes two requests.":" Her eşya iki yönde karşılaştırılır, bu iki istek demektir.";
     public static string ExplainNotice=>English?$" “See why” also sends the item to {DecisionModel.Explainer}.":$" “Nedenini gör” dersen eşya {DecisionModel.Explainer} modeline de gider.";
     public static string Certainty(double value)=>English?$"{Math.Round(value*100)}% sure":$"%{Math.Round(value*100)} emin";

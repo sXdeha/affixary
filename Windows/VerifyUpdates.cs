@@ -95,6 +95,17 @@ internal static class VerifyUpdates {
             }
         }
         using(var first=new FirstRun(State.Fresh())){_=first.Handle;first.LayoutForm();Look("first run",All(first).Concat(first.Controls.OfType<Sheet>().SelectMany(s=>s.Painted)));}
+        foreach(string lang in new[]{"en","tr"})foreach(var provider in Provider.All){
+            var state=State.Fresh();state.UiLanguage=state.ReplyLanguage=lang;state.ProviderId=provider.Id;Words.Apply(state);
+            using var start=new FirstRun(state);_=start.Handle;start.LayoutForm();
+            using var sheet=start.Controls.OfType<Sheet>().Single();start.Controls.Remove(sheet);sheet.CreateControl();bool free=provider.Id=="google";
+            var buttons=sheet.Controls.OfType<ActionButton>().ToArray();
+            using(var picture=new Bitmap(sheet.Width,sheet.Height)){sheet.DrawToBitmap(picture,sheet.ClientRectangle);picture.Save(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(dir))!,$"first-{provider.Id}-{lang}.png"));}
+            check(sheet.Painted.Contains(Words.ServiceNote(provider.Id)) && buttons.All(b=>b.Bottom<=sheet.Height),$"the first screen explains the cost of {provider.Id} in {lang}");
+            buttons.Single(b=>b.AccessibleName==(free?Words.FreeKey:Words.Begin)).PerformClick();
+            check(start.DialogResult==DialogResult.OK && start.ConnectRequested==free && state.ProviderId==provider.Id && !state.UseApi && state.AutoSend=="",$"the main button of {provider.Id} {(free?"opens the free key setup":"starts without a key")} in {lang}");
+        }
+        Words.Apply(new State{UiLanguage="en",ReplyLanguage="en"});
         check(found.Count==0 && seen>300,$"no Turkish text in the English app, {seen} texts read{(found.Count==0?"":". "+string.Join(" | ",found.Take(20)))}");
     }
 }
