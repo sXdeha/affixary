@@ -109,13 +109,15 @@ internal static class CasterMods
         ["#% increased effect of Arcane Surge on you"]="Arcane Surge effect %",
         ["#% increased amount of Life Leeched"]="Life Leeched amount %"
     };
+    // A displayed defence of 1.0 gear. No local plan values it yet.
+    const string Ward="Runic Ward";
     static readonly string[] Damage=["Physical","Fire","Cold","Lightning","Chaos"];
     static readonly Regex Number=new(@"\d{1,4}(?:\.\d{1,2})?",RegexOptions.CultureInvariant),
         Range=new(@"^(?:Adds (\d{1,5}) to (\d{1,5}) (\w+) Damage to Spells|Allies in your Presence deal (\d{1,5}) to (\d{1,5}) (?:added|additional) Attack (\w+) Damage)$",
             RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
-    internal static readonly string[] Keys=[..Lines.Values,..Damage.Select(t=>"Spell Added "+t+" Damage"),..Damage.Select(t=>"Ally Added "+t+" Damage"),..Other.Values];
+    internal static readonly string[] Keys=[..Lines.Values,..Damage.Select(t=>"Spell Added "+t+" Damage"),..Damage.Select(t=>"Ally Added "+t+" Damage"),..Other.Values,Ward];
     static readonly HashSet<string> Known=[..Keys];
-    static readonly HashSet<string> Rest=[..Other.Values];
+    static readonly HashSet<string> Rest=[..Other.Values,Ward];
     internal static bool Has(string key)=>Known.Contains(key);
     internal static bool Casting(string key)=>Known.Contains(key) && !Rest.Contains(key);
 

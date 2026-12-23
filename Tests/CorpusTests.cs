@@ -29,6 +29,22 @@ static class CorpusTests {
             var i=Make(kind,line);
             check(i.Unknown.Count==0 && i.Stats.Where(x=>x.Key!="ES").Select(x=>(x.Key,x.Value)).SequenceEqual([(key,value)]),"reads "+line);
         }
+        // 1.13.3. Item classes, the defence and the paired attributes of 1.0. Class names and labels come from the game data, values are made up.
+        Item Gear(string kind,string shown,string mods="+20 to maximum Life")=>Reader.Parse($"Item Class: {kind}\nRarity: Rare\nTest Piece\nTest Base\n--------\n{shown}\n--------\nItem Level: 80\n--------\n{mods}");
+        var trap=Gear("Traps","Physical Damage: 8-14\nCritical Hit Chance: 10.00%\nAttacks per Second: 1.75","20% increased Physical Damage");
+        check(trap.Kind=="Trap" && trap.Weapon && trap.Unknown.Count==0 && trap["Physical"]==11 && trap["APS"]==1.75 && Slots.For("Trap").SequenceEqual(["Main I","Main II"]) && Slots.BothHands("Trap"),"a trap is a two-handed weapon");
+        foreach(string kind in new[]{"Tower Shields","Crest Shields"}){
+            var shield=Gear(kind,"Block chance: 26%\nArmour: 120");
+            check(shield.Kind=="Shield" && shield.Armour && shield.Unknown.Count==0 && shield["Block %"]==26 && Slots.For(shield.Kind)[0]=="Off I","reads "+kind);
+        }
+        var ward=Gear("Body Armours","Armour: 232\nRunic Ward: 107 (augmented)");
+        check(ward["Runic Ward"]==107 && ward["Armour"]==232 && ward.Unknown.Count==0 && ward.Unscored=="Runic Ward","Runic Ward is read and named as unscored");
+        check(Gear("Body Armours","Runic Ward: 107").Unknown.Count==0,"a piece with only Runic Ward is complete");
+        foreach(var (line,a,b) in new[]{("Strength and Dexterity","Str","Dex"),("Strength and Intelligence","Str","Int"),("Dexterity and Intelligence","Dex","Int")}){
+            var ring=Make("Rings","+14 to "+line);
+            check(ring.Unknown.Count==0 && ring.Stats.Count==2 && ring[a]==14 && ring[b]==14,"reads both parts of "+line);
+        }
+        check(!Slots.BothHands("Bow") && !Slots.BothHands("Spear") && !Slots.BothHands("Sword"),"one-handed weapons and bows keep their other hand");
         Stat("Wands","85(75-89)% increased Spell Damage","Spell Damage %",85);
         Stat("Staves","30% more Spell Damage","More Spell Damage %",30);
         Stat("Wands","Adds 10(8-12) to 20(18-22) Cold Damage to Spells","Spell Added Cold Damage",15);

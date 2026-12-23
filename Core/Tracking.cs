@@ -62,7 +62,7 @@ public sealed class DropAttempt(Profile profile,Item item,InventoryPoint origin,
         if(profile.Partner(slot) is string partner && profile.At(partner) is Item other){
             var main=slot.StartsWith("Main")?item:other;
             var off=main==item?other:item;
-            if((main.Kind=="Bow")!=(off.Kind=="Quiver")||main.Kind is "Staff" or "Crossbow" or "Quarterstaff" or "Great sword" or "Great axe" or "Great mace" or "Talisman")return false;
+            if((main.Kind=="Bow")!=(off.Kind=="Quiver")||Slots.BothHands(main.Kind))return false;
         }
         return true;
     }

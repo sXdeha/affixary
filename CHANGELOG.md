@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.13.3
+
+Checked against Path of Exile 2 1.0.1.
+
+- **Traps**, **Tower Shields** and **Crest Shields** are now recognised. Before, Affixary refused to read them.
+- **Runic Ward** is read and shown when you compare armour.
+- Modifiers that give two attributes at once, such as "+14 to Strength and Dexterity", now count towards item requirements.
+
 ## 1.13.2
 
 - Affixary also looks for a new version when you come back to its window, at most every half hour. Before, a copy left running could take six hours to notice one.

@@ -13,10 +13,13 @@ public static class Slots
         ["One Hand Maces"]="Mace", ["Two Hand Maces"]="Great mace", ["Sceptres"]="Sceptre",
         ["One Hand Swords"]="Sword", ["Two Hand Swords"]="Great sword", ["Claws"]="Claw",
         ["One Hand Axes"]="Axe", ["Two Hand Axes"]="Great axe", ["Talismans"]="Talisman",
-        ["Shields"]="Shield", ["Targes"]="Shield", ["Foci"]="Focus", ["Bucklers"]="Buckler",
+        ["Traps"]="Trap",
+        ["Shields"]="Shield", ["Targes"]="Shield", ["Tower Shields"]="Shield", ["Crest Shields"]="Shield", ["Foci"]="Focus", ["Bucklers"]="Buckler",
         ["Rings"]="Ring", ["Amulets"]="Amulet", ["Belts"]="Belt", ["Boots"]="Boots", ["Gloves"]="Gloves",
         ["Body Armours"]="Body", ["Helmets"]="Helmet"
     };
+    // Nothing goes in the other hand. A bow is the exception, it takes a quiver.
+    public static bool BothHands(string kind)=>kind is "Staff" or "Crossbow" or "Quarterstaff" or "Great sword" or "Great axe" or "Great mace" or "Talisman" or "Trap";
     public static bool Shared(string s) => !s.Contains(" I");
     public static string Set(string s) => s.EndsWith(" II") ? "II" : "I";
     public static string[] For(string k) => k switch {
@@ -134,7 +137,7 @@ public static class Reader
             if(l.StartsWith("Item Class:") || l.StartsWith("Rarity:"))throw Bad();
             Match m=Rx(l,@"^Item Level: (\d{1,3})$");
             if(m.Success){if(i.Ilvl!=0)throw Bad();i.Ilvl=N(m.Groups[1].Value);continue;}
-            m=Rx(l,@"^(Armour|Evasion Rating|Evasion|Energy Shield|Quality|Critical Hit Chance|Critical Strike Chance|Attacks per Second|Block Chance|Spirit): \+?(\d{1,6}(?:\.\d{1,3})?)%?$");
+            m=Rx(l,@"^(Armour|Evasion Rating|Evasion|Energy Shield|Runic Ward|Quality|Critical Hit Chance|Critical Strike Chance|Attacks per Second|Block Chance|Spirit): \+?(\d{1,6}(?:\.\d{1,3})?)%?$");
             if(m.Success){
                 string key=m.Groups[1].Value switch {"Evasion Rating"=>"Evasion","Energy Shield"=>"ES","Critical Hit Chance" or "Critical Strike Chance"=>"Base crit","Attacks per Second"=>"APS","Block Chance" or "Block chance"=>"Block %",var k=>k};
                 if(key=="Quality") i.Quality=(int)D(m.Groups[2].Value);
@@ -153,7 +156,7 @@ public static class Reader
             if(!Mod(i,l)) i.Unknown.Add(line);
         }
         if(i.Ilvl is <1 or >100 || i.Level>100 || i["APS"]>20 || i.Sockets>12 || i.Quality>100)throw Bad();
-        if(i.Armour && i["Armour"]+i["Evasion"]+i["ES"]+i["Block %"]==0)i.Unknown.Add("Missing base defences");
+        if(i.Armour && i["Armour"]+i["Evasion"]+i["ES"]+i["Runic Ward"]+i["Block %"]==0)i.Unknown.Add("Missing base defences");
         if(i.Weapon && i.Kind is not ("Wand" or "Staff" or "Sceptre") && (i["APS"]<=0 || i.Hit<=0)) i.Unknown.Add("Incomplete attack values");
         if(i.Rarity is "Magic" or "Rare" && !i.Unidentified && raw.Split("Item Level:").Last().Split('\n').Skip(1).All(l=>l.Trim().Length==0||l.StartsWith("----"))) i.Unknown.Add("Missing modifiers");
         return i;
@@ -182,6 +185,8 @@ public static class Reader
         if(m.Success){
             int n=N(m.Groups[1].Value); string t=m.Groups[2].Value;
             if(t=="all Attributes"){ foreach(string k in Item.Attr)i.Add(k,n);return true; }
+            var pair=Rx(t,@"^(Strength|Dexterity) and (Dexterity|Intelligence)$");
+            if(pair.Success && pair.Groups[1].Value!=pair.Groups[2].Value){ foreach(int part in new[]{1,2})i.Add(pair.Groups[part].Value[..3],n);return true; }
             if(Flat.TryGetValue(t,out var key)){
                 if(!i.Armour || key is not ("ES" or "Evasion" or "Armour")) i.Add(key,n);
                 return true;

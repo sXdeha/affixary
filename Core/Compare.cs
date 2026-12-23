@@ -51,7 +51,7 @@ public static class Compare
         if(p.Partner(slot) is string partner && gear.TryGetValue(partner,out Item? other)){
             var main=slot.StartsWith("Main")?n:other;
             var off=main==n?other:n;
-            if((main.Kind=="Bow")!=(off.Kind=="Quiver") || main.Kind is "Staff" or "Crossbow" or "Quarterstaff" or "Great sword" or "Great axe" or "Great mace" or "Talisman")
+            if((main.Kind=="Bow")!=(off.Kind=="Quiver") || Slots.BothHands(main.Kind))
                 Stop("Check pairing with "+partner+" ("+other.Kind+").");
             else if(off.Weapon && (main.Kind!="Dagger" || off.Kind!="Dagger"))warn.Add("Dual wield rules need review.");
         }

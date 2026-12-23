@@ -18,7 +18,7 @@ public static class ItemHighlight
         // Generic item classes
         "Dagger", "Daggers", "Wand", "Wands", "Bow", "Bows", "Staff", "Staves",
         "Sceptre", "Sceptres", "Quarterstaff", "Crossbow", "Mace", "Sword", "Axe",
-        "Shield", "Quiver", "Focus", "Buckler", "Spear", "Flail",
+        "Shield", "Quiver", "Focus", "Buckler", "Spear", "Flail", "Trap", "Traps",
         // Common stats & currencies
         "Life", "Mana", "Spirit", "Energy Shield", "Armour", "Evasion", "Evasion Rating",
         "Strength", "Dexterity", "Intelligence", "Fire", "Cold", "Lightning", "Chaos",
