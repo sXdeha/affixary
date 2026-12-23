@@ -37,6 +37,7 @@ internal static class VerifyUpdates {
             app.SaveCredential("google",DecisionModel.Id,"synthetic-test-token",false);app.LoadRoute();
             using var home=new Home(app,0);app.Window=home;
             home.TestOpen(0);
+            app.LookForUpdate(Environment.TickCount64+9999999);
             check(home.TestUpdate==null && web.Calls==0,"nothing about updates is shown before there is one "+lang);
             web.Offline=true;Wait(app.CheckUpdates(false));
             check(app.UpdateState==UpdateStage.Idle && home.TestUpdate==null,"an automatic check without connection stays silent "+lang);
@@ -44,7 +45,16 @@ internal static class VerifyUpdates {
             check(app.UpdateState==UpdateStage.Failed && app.UpdateLine==Words.UpdateFailed(UpdateError.Offline) && app.UpdateButton==Words.UpdateCheckNow,"a check by hand says what went wrong and can be repeated "+lang);
             web.Offline=false;web.Tag="v1.0.0";app.PressUpdate();Wait(app.UpdateWork);
             check(app.UpdateState==UpdateStage.Newest && app.UpdateLine.Contains(Updates.Current.ToString()),"the newest version is named "+lang);
-            web.Tag="v99.1.0";Wait(app.CheckUpdates(false));
+            web.Tag="v99.1.0";
+            long half=30*60*1000,then=Environment.TickCount64;int calls=web.Calls;
+            app.LookForUpdate(then+half-60000);
+            check(web.Calls==calls && app.Offer==null,"coming back within half an hour asks nothing "+lang);
+            state.CheckUpdates=false;app.LookForUpdate(then+half+1000);
+            check(web.Calls==calls && app.Offer==null,"coming back asks nothing when the check is off "+lang);
+            state.CheckUpdates=true;app.LookForUpdate(then+half+1000);Wait(app.UpdateWork);
+            check(web.Calls==calls+1 && app.Offer?.Version.Major==99,"coming back after half an hour finds the release "+lang);
+            app.LookForUpdate(then+3*half);
+            check(web.Calls==calls+1,"a known release is not asked for again "+lang);
             home.TestSize(1010,624);home.TestOpen(0);
             check(app.Offer?.Version.Major==99 && run==null && home.TestUpdate is {IsDisposed:false,Text.Length:>0} shown && shown.AccessibleName==Words.UpdateTo(app.Offer.Version),"a new version is offered and nothing starts by itself "+lang);
             foreach(int width in new[]{1400,928,860,700})foreach(bool compact in new[]{false,true}){

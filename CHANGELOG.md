@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.2
+
+- Affixary also looks for a new version when you come back to its window, at most every half hour. Before, a copy left running could take six hours to notice one.
+
 ## 1.13.1
 
 - New players are offered **Gemini Decision 2** first. It has a free quota, and the first screen now takes you straight to setting up the key.

@@ -59,6 +59,18 @@ internal sealed partial class Session
         updateTimer.Start();
     }
 
+    // Someone who leaves the app running sees a release when they come back to the window.
+    // The first check after the start belongs to the timer, and an answer counts for half an hour.
+    long? lastLook;
+    internal void LookForUpdate(long now)
+    {
+        if (lastLook is not long last || now - last < 30 * 60 * 1000 || !S.CheckUpdates || Offer != null || UpdateBusy || closing) return;
+        var work = CheckUpdates(false);
+        #if VERIFY_UI
+        UpdateWork = work;
+        #endif
+    }
+
     void StopUpdates() { updateTimer.Dispose(); updateStop.Cancel(); }
 
     static void ClearPackages()
@@ -77,6 +89,7 @@ internal sealed partial class Session
     internal async Task CheckUpdates(bool byHand)
     {
         if (UpdateBusy || closing) return;
+        lastLook = Environment.TickCount64;
         if (byHand) SetUpdate(UpdateStage.Checking);
         var result = await Updates.Check(UpdateHttp, Updates.Current, updateStop.Token);
         if (closing || !byHand && UpdateBusy) return;
@@ -150,6 +163,8 @@ internal sealed partial class Home
         if (updateRow is { IsDisposed: false }) { updateRow.Text = app.UpdateButton; updateRow.Invalidate(); }
     }
     ActionButton? updateRow;
+
+    protected override void OnActivated(EventArgs e) { base.OnActivated(e); app.LookForUpdate(Environment.TickCount64); }
 
     void LabelUpdate(ActionButton? b)
     {
