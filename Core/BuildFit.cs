@@ -130,7 +130,9 @@ public static class BuildFit
             Stat(stat,(p.Bow&&stat is "Added Lightning" or "Added Physical"||p.Blade&&stat=="Added Chaos"?3:2.4)*speed/(1.5*scale));
         }
         foreach(var k in Item.Attr){
-            Stat(k,k=="Dex"||k=="Int"&&p.Blade?.55:.3);
+            // The attributes of the class carry its gear and gems. Beyond that a point is worth little.
+            double own=intent.Suits(k=="Str"?"Armour":k=="Dex"?"Evasion":"ES");
+            Stat(k,own>1 || own==1 && k=="Dex" && (p.Bow||p.Blade)?.4:.25);
             if(active && intent.ConfirmedSheet && intent.Required(k)>0 && p.Totals.TryGetValue(k,out int sum)){
                 double needed=Math.Max(0,intent.Required(k)-sum+(old?[k]??0));
                 double covered=Math.Min(needed,i[k]);

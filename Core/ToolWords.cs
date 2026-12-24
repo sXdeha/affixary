@@ -25,6 +25,21 @@ public static partial class Words
     public static string FitsBuild(IEnumerable<ModTier> tiers) => (English ? "Good for your build: " : "Build'ine uyan modlar: ") + string.Join("   ·   ", tiers.Select(t => t.Name));
     public static string ComparedInstead(string slot) => English ? $"Compared with {slot} instead." : $"Bu yüzden {slot} ile karşılaştırıldı.";
     public static string SecondSlotToo(string slot) => English ? $"{slot} does not work either." : $"{slot} için de uygun değil.";
+    // 1.15.1
+    // The reason a slot was passed over. The advice to repair it first belongs to a refusal, not to an item that is worn elsewhere.
+    public static string WhyNot(string slot, string guard) {
+        string plain = System.Text.RegularExpressions.Regex.Replace(guard, @" (?:Takmadan önce|Recover) [^.]*\.$", "");
+        return plain == guard ? guard : slot + ": " + plain;
+    }
+    public static string HandFalls(string name) => English ? $"It needs both hands, so {name} comes off too." : $"İki elle tutuluyor, Off Hand'deki {name} çıkar.";
+    public static string HandNeeds(string name, int need, string stat, double left) => string.Format(Culture, English
+        ? "{0} needs {1} {2}, {3:0} would be left." : "{0} için {1} {2} gerekiyor, {3:0} kalır.", name, need, stat, left);
+    public static string HandIsTaken(string main, string next) => English ? $"{main} leaves no free hand for {next}." : $"{main} iki elle tutuluyor, yanına {next} takılamaz.";
+    public static string NoBetterLine(bool same) => same
+        ? English ? "It has the same values as the one you wear." : "Değerleri üzerindekiyle aynı."
+        : English ? "Nothing on it is better than on the one you wear." : "Hiçbir değeri üzerindekinden iyi değil.";
+    public static string OnlyBetter => English ? "Nothing on it is worse than on the one you wear." : "Hiçbir değeri üzerindekinden kötü değil.";
+    public static string NoWorseLine => English ? "Nothing on it is worse than on the one you wear, so do not sell it yet." : "Hiçbir değeri üzerindekinden kötü değil. Şimdilik elinden çıkarma.";
     public static string WeaponAddsNoDamage(string name, bool minions) => English
         ? $"{name} adds nothing to your {(minions ? "minions" : "spells")}" : $"{name} {(minions ? "minion" : "Spell")} hasarına bir şey katmıyor";
     public static string NoAddedDamage => English ? "Gloves and rings add no damage to attacks" : "Gloves ve yüzükler saldırı hasarı eklemiyor";

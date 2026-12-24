@@ -21,6 +21,7 @@ internal static class VerifyTools {
                 app.TestSuggest([gloves,junk],[take,leave]);
                 Decision(folder,app,check,lang,take,leave);
                 Sense(folder,app,check,lang);
+                Guards(folder,app,check,lang);
                 Code(folder,app,check,lang);
             }
         }
@@ -69,6 +70,54 @@ internal static class VerifyTools {
             };
             all.Preview(Path.Combine(folder,$"tools-all-{i}-{lang}.png"),1010,680,0,0);
         }
+    }
+    // 1.15.1. Cards that count both hands, list every change on both sides and settle a line by line comparison.
+    static void Guards(string folder,Session app,Action<bool,string> check,string lang){
+        var p=app.P;string plan=p.Plan;var gear=new Dictionary<string,string>(p.Gear);var totals=new Dictionary<string,int>(p.Totals);
+        Item Hold(string cls,string name,string shown,string mods)=>Reader.Parse($"Item Class: {cls}\nRarity: Rare\n{name}\nTest Base\n--------\n{(shown==""?"":shown+"\n--------\n")}Item Level: 62\n--------\n{mods}");
+        p.Plan=Profile.Plans[3];
+        p.Record("Main "+p.Set,Hold("Wands","Ash Song","","60% increased Spell Damage\n+40 to maximum Mana\n24% increased Mana Regeneration Rate"));
+        p.Record("Off "+p.Set,Hold("Foci","Pale Knot","Energy Shield: 42","+31 to Intelligence\n+38 to maximum Energy Shield\n+12% to Chaos Resistance"));
+        p.Record("Ring L",Hold("Rings","Old Loop","","+60 to maximum Life\n+30% to Fire Resistance"));
+        p.Totals=new(totals){["Chaos res"]=20,["Int"]=160,["Fire res"]=60};p.SheetAt=DateTimeOffset.UtcNow;p.SheetLevel=p.EffectiveLevel;p.SheetDerived=false;
+        var staff=Hold("Staves","Dusk Reach","","120% increased Spell Damage\n+4 to Level of all Spell Skills\n25% increased Cast Speed\n+18% to Cold Resistance\n16% increased Rarity of Items found\n30% increased Critical Hit Chance for Spells");
+        var ring=Hold("Rings","Small Loop","","+20 to maximum Life\n+30% to Fire Resistance");
+        LootReply Read(Item item,string slot,double yes=.9){
+            string decision="{\"decision\":{\"choice\":\""+(yes>.5?"EQUIP":"KEEP")+"\",\"probabilities\":{\"EQUIP\":"+(yes>.5?"0.9":"0.1")+",\"KEEP\":"+(yes>.5?"0.1":"0.9")+"}},\"slot\":{\"choice\":\""+slot.Replace(' ','_')+"\",\"probabilities\":{\""+slot.Replace(' ','_')+"\":0.95}}}";
+            var state=new State{UseApi=true,ProviderId="google",ReplyLanguage=lang,UiLanguage=lang};
+            return new UniversalRequest(p,state,DecisionModel.Id,[item]).Read(p,state,DecisionModel.Id,decision).Single() with{Route=app.Route};
+        }
+        var two=Read(staff,"Main "+p.Set);var less=Read(ring,"Ring L") with{Candidate=2};
+        check(two.Verdict=="TAK" && two.Reason==Words.HandFalls("Pale Knot"),"the staff card names the focus that comes off "+lang+" "+two.Verdict+" "+two.Reason);
+        check(less is {Verdict:"KORU",Counted:true} && less.Reason==Words.NoBetterLine(false),"a ring without a better line is left "+lang);
+        // The model said no to a ring that only has more of what the build uses.
+        var gain=Read(Hold("Rings","Bright Loop","","+85 to maximum Life\n+34% to Fire Resistance"),"Ring L",.1);
+        check(gain is {Verdict:"TAK",Counted:true} && gain.Reason==Words.OnlyBetter,"a ring that is only better is worn "+lang+" "+gain.Verdict+" "+gain.Reason);
+        app.TestSuggest([staff,ring],[two,less]);
+        foreach(var (card,name) in new[]{(two,"hands"),(less,"lines"),(gain,"gain")})foreach(bool open in new[]{false,true}){
+            using var pop=new Popup(app,null,"GPT  /  ",[card]){TestOffscreen=true};
+            pop.TestPicture(96).Dispose();
+            if(pop.Expanded!=open)pop.ToggleDetails();
+            using var shot=pop.TestPicture(120);
+            shot.Save(Path.Combine(folder,$"tools-guard-{name}-{(open?"open":"small")}-{lang}.png"),ImageFormat.Png);
+            check(pop.TestPainted.All(t=>card==two || !t.Contains(Words.Certainty(.9))),"no share is shown for a calculated answer "+lang+open);
+        }
+        for(int i=0;i<2;i++){
+            if(i==1)app.Replies.Reverse();
+            using var home=new Home(app,0);
+            home.PageCheck=(body,_)=>{
+                if(i==1){check(body.Painted.Any(t=>t.Contains(Words.NoBetterLine(false))),"the window says that nothing is better "+lang);return;}
+                check(body.Painted.Count(t=>t.StartsWith('+')&&t.Length<6)==2 && body.Painted.Count(t=>t.StartsWith('−')&&t.Length<6)==2,"the card shows two gains and two losses "+lang);
+                var rest=body.Controls.OfType<ActionButton>().First(b=>b.Text.StartsWith(lang=="en"?"All changes":"Tüm farklar",StringComparison.Ordinal));
+                check(rest.Text==Words.AllDifferences(11),"nothing is missing from the list of changes "+lang+" "+rest.Text);
+                rest.Exercise();
+                var shield=Home.CompareValues(Obsidian.FromReply(two,20).Single(d=>d.Label=="Energy Shield"),HandSwap.Both(p.At("Main "+p.Set),p.At("Off "+p.Set)),staff);
+                check(shield is {Current:"42",Candidate:"0"},"the table counts what the other hand holds now "+lang+" "+shield);
+            };
+            home.Preview(Path.Combine(folder,$"tools-guard-home-{i}-{lang}.png"),1010,680,0,0);
+        }
+        using(var home=new Home(app,0)){if(app.Replies[0]!=two)app.Replies.Reverse();home.Preview(Path.Combine(folder,$"tools-guard-plain-{lang}.png"),1010,680,0,0);}
+        p.Plan=plan;p.Gear=gear;p.Totals=totals;
     }
     // 1.15.0. An item worth improving, Spirit, a ring that cannot leave, and what the rating means.
     static void Sense(string folder,Session app,Action<bool,string> check,string lang){

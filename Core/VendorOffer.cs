@@ -11,6 +11,10 @@ public static class VendorOffer {
         "Karar ifadeleri: Fiyatına değen kalıcı yükseltme için “Satın al”, fiyat yoksa güçlü öneri için “Alınabilir”, kısa süreli fayda için “Geçici yükseltme”, değmezse “Satın alma”, eksik bilgi kararı etkiliyorsa “Önce kontrol et”. ";
     static readonly Regex Cost=new(@"^(?:Purchase (?:Price|Cost)|Buy Price|Price|Cost|Costs|Vendor Price)(?:\s*:\s*|\s+)(?<amount>(?:\d{1,3}(?:[., \u00a0\u202f]\d{3})+|\d{1,10}))\s*(?:x\s*)?Gold\s*$",
         RegexOptions.CultureInvariant|RegexOptions.IgnoreCase,TimeSpan.FromMilliseconds(100));
+    static readonly Regex Header=new(@"^(?:Purchase (?:Price|Cost)|Buy Price|Price|Cost|Costs|Vendor Price)\s*:$",RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
+    // How many lines from here state the price, 0 when they do not. The price may stand on the line below its title.
+    internal static int CostLines(string[] lines,int at)=>Cost.IsMatch(lines[at])?1:
+        Header.IsMatch(lines[at]) && at+1<lines.Length && Cost.IsMatch(lines[at]+" "+lines[at+1])?2:0;
     internal static bool OnlyCost(string suffix){
         string price=string.Join(" ",suffix.ReplaceLineEndings("\n").Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Where(l=>!l.StartsWith("-----")));
         return Cost.IsMatch(price);

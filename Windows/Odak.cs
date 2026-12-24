@@ -45,6 +45,8 @@ internal static class Odak
         !r.ProtectFromSale && gap != "" && r.Verdict is "TAK" or "GİY" or "KONTROL" && !r.Unreadable && !r.Local
             ? Words.WaitEquip + " · " + gap : Action(r, candidate);
 
+    // The share belongs to the model's own answer. It is not shown when something else settled the matter.
+    internal static bool Judged(LootReply r) => !r.NeedsGear && !r.Counted && r.LocalGuard == null;
     internal static bool Guarded(LootReply r) => !r.Local && !r.Unreadable && !r.Doctor &&
         r.Verdict is "TAK" or "GİY" or "BUY" or "TEMP" or "SAT" or "PARÇALA" &&
         (r.Evidence == Evidence.Missing ||

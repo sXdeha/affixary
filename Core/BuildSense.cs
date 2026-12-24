@@ -46,7 +46,7 @@ public static class SpiritSense {
     // Support gems can raise it, so this is the least that is reserved.
     public static int Reserved(Profile p)=>Held(p).Sum(g=>Cost(g.Name));
     static double Change(Profile p,Item item,string slot)=>item.Unidentified || p.ReadSlot(slot) is not {Unidentified:false} worn || p.Sources.GetValueOrDefault(slot)==AutoGear.Drop?0:item["Spirit"]-worn["Spirit"];
-    static string List(IEnumerable<string> names,bool en)=>string.Join(en?" and ":" ve ",names);
+    static string List(IReadOnlyList<string> names,bool en)=>names.Count<2?string.Concat(names):string.Join(", ",names.Take(names.Count-1))+(en?" and ":" ve ")+names[^1];
     // The line on the card. Empty when Spirit does not change enough to matter.
     public static string Note(Profile p,Item? item,string slot){
         if(item==null)return "";
@@ -59,10 +59,15 @@ public static class SpiritSense {
                 $"+{change} Spirit, {Buff}'luk {buffs} buff'a{(change>=60?$" ya da {large}{(large==60?"'lık":"'lük")} bir gem'e":"")} yeter.";
         }
         if(change>-Buff)return "";
-        var held=Held(p).Select(g=>g.Name).Take(2).ToArray();
-        if(held.Length==0)return en?$"You lose {-change} Spirit. An active buff may turn off.":$"{-change} Spirit gidiyor. Açık bir buff kapanabilir.";
-        return en?$"You lose {-change} Spirit. {List(held,true)} reserve{(held.Length==1?"s":"")} {Held(p).Take(2).Sum(g=>Cost(g.Name))}.":
-            $"{-change} Spirit gidiyor. {List(held,false)} {Held(p).Take(2).Sum(g=>Cost(g.Name))} Spirit tutuyor.";
+        var held=Held(p).Select(g=>g.Name).ToArray();int used=Reserved(p);
+        // With a confirmed sheet the card says what is left, and whether the tracked skills still fit into it.
+        bool sure=!p.Estimated && p.Totals.TryGetValue("Spirit",out _);int left=sure?p.Totals["Spirit"]+change:0;
+        if(sure && left<0)sure=false;
+        string lost=en?sure?$"You lose {-change} Spirit and keep {left}.":$"You lose {-change} Spirit.":sure?$"{-change} Spirit gidiyor, {left} kalıyor.":$"{-change} Spirit gidiyor.";
+        if(held.Length==0)return lost+(en?" An active buff may turn off.":" Açık bir buff kapanabilir.");
+        string names=held.Length<4?List(held,en):en?$"Your {held.Length} tracked skills":$"Kayıtlı {held.Length} skill";
+        return lost+" "+(en?$"{names} reserve{(held.Length==1?"s":"")} {used}.":$"{names} {used} Spirit tutuyor.")+
+            (sure && left<used?en?held.Length==1?" It turns off.":" One of them turns off.":held.Length==1?" Bu buff kapanır.":" Biri kapanır.":"");
     }
     // The same knowledge as one calculated line of the request.
     public static string Context(Profile p,Item item,string slot){
@@ -76,6 +81,82 @@ public static class SpiritSense {
         if(Reserved(p) is >0 and var used)b.Append(en?$" Tracked skills reserve at least {used}: ":$" Kayıtlı skill'ler en az {used} tutuyor: ").Append(string.Join(", ",Held(p).Select(g=>g.Name))).Append('.');
         return b.ToString();
     }
+}
+
+// 1.15.1. A weapon held with both hands also takes the other item off. Its Resistances and attributes leave with it.
+public static class HandSwap {
+    internal static bool Together(string main,string off)=>(main=="Bow")==(off=="Quiver") && !Slots.BothHands(main);
+    // What is in a hand is known by its class, also when its modifiers are not identified yet.
+    static bool Held(Profile p,string slot)=>p.Sources.GetValueOrDefault(slot)!=AutoGear.Drop && p.ReadSlot(slot)!=null;
+    // The character already holds such a weapon in one hand, which only a passive allows.
+    static bool OneHanded(Profile p,string kind)=>kind.StartsWith("Great ",StringComparison.Ordinal) &&
+        p.ReadSlot("Main "+p.Set) is Item main && main.Kind.StartsWith("Great ",StringComparison.Ordinal) && Held(p,"Off "+p.Set);
+    // The recorded item of the other hand that comes off, or null.
+    public static Item? Falls(Profile p,Item next,string slot)=>slot.StartsWith("Main",StringComparison.Ordinal) && p.Partner(slot) is string partner &&
+        Held(p,partner) && p.ReadSlot(partner) is Item other && !Together(next.Kind,other.Kind) && !OneHanded(p,next.Kind) &&
+        // A record that does not even fit the weapon worn now is left over from an older one.
+        (p.ReadSlot(slot) is not Item now || Together(now.Kind,other.Kind))?other:null;
+    // The values both hands give now, without the damage of a second weapon.
+    public static Item? Both(Item? worn,Item? other){
+        if(worn==null || other is not {Unidentified:false})return worn;
+        var both=worn.Copy();
+        foreach(var (key,value) in other.Stats)if(!other.Weapon || !ChatDraft.Folded(key) && key!="Base crit")both.Add(key,value);
+        return both;
+    }
+    internal static string Taken(Profile p,Item next,string slot)=>slot.StartsWith("Off",StringComparison.Ordinal) && p.Partner(slot) is string hand &&
+        Held(p,hand) && p.ReadSlot(hand) is Item main && !Together(main.Kind,next.Kind) && !OneHanded(p,main.Kind)?Words.HandIsTaken(main.Name,next.Name):"";
+    // What speaks against the swap once both hands are counted. Empty when nothing known does.
+    public static string Guard(Profile p,Item next,string slot){
+        if(Taken(p,next,slot) is {Length:>0} taken)return taken;
+        if(Falls(p,next,slot) is not Item other || p.ReadSlot(slot) is not Item worn || p.Estimated)return "";
+        string why="";
+        foreach(string key in Item.Attr){
+            if(!p.Totals.TryGetValue(key,out int total))continue;
+            double after=total+next[key]-worn[key]-other[key];
+            if(after>=total && next.Needs.GetValueOrDefault(key)<=after-next[key])continue;
+            string stat=ChatDraft.StatName(key);
+            if(next.Needs.GetValueOrDefault(key)>after-next[key])why=Words.HandNeeds(next.Name,next.Needs[key],stat,after-next[key]);
+            else if(p.Skills.FirstOrDefault(g=>g.Required(key)>after && g.Required(key)<=total) is Gem gem)why=Words.HandNeeds(gem.Name,gem.Required(key),stat,after);
+            else if(LiveBuild.SlotsFor(p).Where(s=>s!=slot && s!=p.Partner(slot)).Select(s=>p.ReadSlot(s)).OfType<Item>()
+                .FirstOrDefault(i=>i.Needs.GetValueOrDefault(key)>0 && i.Needs[key]>after-i[key]) is Item left)why=Words.HandNeeds(left.Name,left.Needs[key],stat,after-left[key]);
+            if(why!="")break;
+        }
+        if(why=="")foreach(string key in Item.Res)
+            if(p.Totals.TryGetValue(key,out int total) && (int)Math.Floor(total+next[key]-worn[key]-other[key]) is var after && ResistanceRisk.Loses(p,total,after) && !ResistanceRisk.Shifted(p,key,k=>next[k]-worn[k]-other[k])){
+                why=ResistanceRisk.Describe(p,key,total,after);break;
+            }
+        return why==""?"":Words.HandFalls(other.Name)+" "+why;
+    }
+    // One calculated line of the request.
+    internal static string Context(Profile p,Item next,string slot){
+        if(Falls(p,next,slot) is not Item other)return "";
+        string lost=string.Join(", ",other.Stats.Where(x=>x.Value>0).Select(x=>ChatDraft.StatName(x.Key)+" -"+x.Value.ToString("0.##",CultureInfo.InvariantCulture)));
+        return $"Both hands: wearing it in {slot} also takes off {other.Name}"+(lost==""?".":$" ({lost}).");
+    }
+}
+
+// 1.15.1. Two items of one kind, compared line by line. It holds only when every line of both was read, so nothing is guessed.
+public static class Dominance {
+    // 1 when no line is lower and one is higher, -1 when no line is higher, 0 when each has its own advantage or a line is unclear.
+    // The same values count as -1, because the swap would change nothing.
+    public static int Of(Item? next,Item? worn){
+        if(!Clear(next) || !Clear(worn) || next!.Kind!=worn!.Kind)return 0;
+        bool higher=false,lower=false;
+        foreach(string key in next.Stats.Keys.Union(worn.Stats.Keys)){
+            higher|=next[key]>worn[key];lower|=next[key]<worn[key];
+        }
+        // An open socket can still be filled.
+        if(!higher)return next.Sockets<=worn.Sockets?-1:0;
+        return !lower && next.Sockets>=worn.Sockets?1:0;
+    }
+    // Better in the lines alone is not enough. What it has more of must also count for this build.
+    public static bool Wins(Profile p,Item next,string slot)=>Of(next,p.ReadSlot(slot))>0 &&
+        Compare.All(p,next).FirstOrDefault(r=>r.Slot==slot) is {Gap:>.01};
+    public static bool Same(Item next,Item worn)=>Of(next,worn)==-1 && Of(worn,next)==-1;
+    static bool Clear(Item? i)=>i is {Unidentified:false} && i.Rarity!="Unique" && i.Unknown.Count+i.Grants.Count==0;
+    internal static string Context(Item next,Item? worn,string slot)=>Of(next,worn) switch{
+        1=>$"Line by line {slot}: no line of the candidate is lower, at least one is higher.",
+        -1=>Same(next,worn!)?$"Line by line {slot}: both have the same values.":$"Line by line {slot}: no line of the candidate is higher, at least one is lower.",_=>""};
 }
 
 // 1.15.0. Two rings or two weapons. The model names the weaker one, but it cannot see that an item is needed to carry the rest.
@@ -106,9 +187,10 @@ public static class SlotChoice {
         var free=known.Where(s=>Obstacle(p,item,s)=="").ToArray();
         if(free.Length==0)return (first,"");
         string best=free.OrderByDescending(s=>Gap(p,item,s)).ThenByDescending(s=>s==first).First();
-        if(!free.Contains(first))return (best,Obstacle(p,item,first));
+        if(!free.Contains(first))return (best,Words.WhyNot(first,Obstacle(p,item,first)));
         // The model hesitates between two free slots, so the recorded numbers decide.
-        return (sure<Unsure?best:first,"");
+        // An item with no better line than the one in that slot cannot replace it, so the other slot is tried.
+        return (sure<Unsure || Dominance.Of(item,p.ReadSlot(first))<0?best:first,"");
     }
     const double Unsure=.62;
 }

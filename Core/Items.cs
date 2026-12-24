@@ -99,8 +99,11 @@ public static class Reader
         if(!Slots.Kinds.TryGetValue(lines[0][12..].Trim(),out var kind)) throw new FormatException("Unsupported equipment class. Copy an English gear tooltip.");
         var i=new Item {Raw=raw, Name=lines[2], Base=lines[stop-1], Kind=kind,Rarity=lines[1][8..].Trim()};
         if(i.Rarity is not ("Normal" or "Magic" or "Rare" or "Unique") || i.Name.Length>110 || i.Base.Length>110) throw Bad();
-        foreach(string line in lines.Skip(stop+1))
+        for(int at=stop+1;at<lines.Length;at++)
         {
+            string line=lines[at];
+            // The price is read on its own. As an unread modifier it switched off the resistance check of every offer.
+            if(VendorOffer.CostLines(lines,at) is >0 and var cost){at+=cost-1;continue;}
             if(line.StartsWith("-----") || line==i.Kind) continue;
             if(line.StartsWith('{') && line.EndsWith('}')){
                 if(line.StartsWith("{ Prefix")) i.Prefixes++;

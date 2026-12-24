@@ -293,7 +293,8 @@ internal static class Obsidian
         var rows = new List<DeltaRow>(maxRows);
         if (balanceSides && gains.Count > 0 && losses.Count > 0 && maxRows >= 2)
         {
-            int take = Math.Min(gains.Count, maxRows - 1);
+            // Each side gets half of the rows. What one side does not need goes to the other.
+            int take = Math.Min(gains.Count, Math.Max(maxRows - maxRows / 2, maxRows - losses.Count));
             for (int i = 0; i < take; i++) rows.Add(gains[i]);
             for (int i = 0; i < losses.Count && rows.Count < maxRows; i++) rows.Add(losses[i]);
             return rows;

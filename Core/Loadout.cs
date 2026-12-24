@@ -31,7 +31,10 @@ internal static class Loadout {
                     blocker=Words.English?$"Keep {current.Name} equipped. Your guide requires it.":$"{current.Name} rehberinde gerekli. Çıkarma.";
                 else {
                     var projected=SwapProjection.For(p,row.Slot,next);
-                    if(projected.Guard!="" && !(projected.Unsure && row.Certainty!=null))blocker=projected.Guard;
+                    // A hand that is not free is the first thing to say.
+                    if(HandSwap.Taken(p,next,row.Slot) is {Length:>0} taken)blocker=taken;
+                    else if(projected.Guard!="" && !(projected.Unsure && row.Certainty!=null))blocker=projected.Guard;
+                    else blocker=HandSwap.Guard(p,next,row.Slot);
                 }
             }
             if(blocker!="")rows[n]=row with{Verdict="KONTROL",Evidence=Evidence.Missing,Reason=blocker,LocalGuard=blocker,ProtectFromSale=row.Verdict is "SAT" or "PARÇALA",TopPick=false};
@@ -51,10 +54,18 @@ internal static class Loadout {
     static string? Combined(Profile p,IReadOnlyList<Item> items,LootReply[] rows){
         bool firm=rows.All(r=>r.Certainty!=null);
         var next=rows.ToDictionary(r=>r.Slot,r=>items[r.Candidate-1]);
-        var planned=LiveBuild.SlotsFor(p).Select(s=>next.GetValueOrDefault(s)??p.ReadSlot(s)).OfType<Item>().ToArray();
+        // A new weapon for both hands empties the other one, also when that hand was to get something new.
+        string main="Main "+p.Set,off="Off "+p.Set;Item? falls=null;
+        if(next.TryGetValue(main,out var weapon)){
+            falls=HandSwap.Falls(p,weapon,main);
+            if(next.TryGetValue(off,out var second) && !HandSwap.Together(weapon.Kind,second.Kind))return Words.HandIsTaken(weapon.Name,second.Name);
+            if(next.ContainsKey(off))falls=null;
+        }
+        double Change(string key)=>next.Sum(pair=>pair.Value[key]-p.ReadSlot(pair.Key)![key])-(falls?[key]??0);
+        var planned=LiveBuild.SlotsFor(p).Where(s=>falls==null || s!=off).Select(s=>next.GetValueOrDefault(s)??p.ReadSlot(s)).OfType<Item>().ToArray();
         foreach(var key in Item.Attr){
-            double difference=next.Sum(pair=>pair.Value[key]-p.ReadSlot(pair.Key)![key]);
-            bool changed=next.Any(pair=>pair.Value[key]!=p.ReadSlot(pair.Key)![key] ||
+            double difference=Change(key);
+            bool changed=falls?[key]>0 || next.Any(pair=>pair.Value[key]!=p.ReadSlot(pair.Key)![key] ||
                 pair.Value.Needs.GetValueOrDefault(key)!=p.ReadSlot(pair.Key)!.Needs.GetValueOrDefault(key));
             if(!changed)continue;
             string stat=ChatDraft.StatName(key);
@@ -65,7 +76,7 @@ internal static class Loadout {
             }
             var after=total+difference;
             foreach(var gem in p.Skills)
-                if(gem.Required(key)>after)return Words.EquippingTogetherLeavesNeeds(after,stat,gem.Name,gem.Required(key));
+                if(gem.Required(key)>after && gem.Required(key)<=total)return Words.EquippingTogetherLeavesNeeds(after,stat,gem.Name,gem.Required(key));
             foreach(var item in planned)
                 if(item.Needs.TryGetValue(key,out int needed) && after-item[key]<needed)
                     return Words.TogetherHasExcludingItsOwn(item.Name,after-item[key],stat,needed);
@@ -74,8 +85,8 @@ internal static class Loadout {
         foreach(string key in Item.Res){
             if(!ResistanceRisk.Known(p,key))continue;
             int total=p.Totals[key];
-            int after=(int)Math.Floor(total+next.Sum(pair=>pair.Value[key]-p.ReadSlot(pair.Key)![key]));
-            if(ResistanceRisk.Loses(p,total,after,!firm))return ResistanceRisk.Describe(p,key,total,after,true,!firm);
+            int after=(int)Math.Floor(total+Change(key));
+            if(ResistanceRisk.Loses(p,total,after,!firm) && !ResistanceRisk.Shifted(p,key,Change))return ResistanceRisk.Describe(p,key,total,after,true,!firm);
         }
         return null;
     }

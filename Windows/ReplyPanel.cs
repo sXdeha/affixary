@@ -634,7 +634,7 @@ internal sealed partial class Popup
                 if (Expanded && !card.Local && !card.Unreadable && !card.NeedsGear && card.LocalGuard==null) Block((card.Certainty is double sure ? Words.Certainty(sure) : Words.ModelReason) + (card.Evidence == Evidence.Missing ? "  ·  " + card.Confidence : ""), 0, Odak.Meta, true, Muted);
                 if((card.LocalGuard??card.Reason)!="") Block(Odak.CleanReason(card.LocalGuard??card.Reason,slot,!Expanded), 0, Odak.Body, false, White, gap: 8, itemNames: itemNames);
             }
-            else if (Expanded && card.Certainty is double known && !card.NeedsGear) Block(Words.Certainty(known), 0, Odak.Meta, true, Muted);
+            else if (Expanded && card.Certainty is double known && Odak.Judged(card)) Block(Words.Certainty(known), 0, Odak.Meta, true, Muted);
             else if (Expanded && card.Evidence == Evidence.Missing) Block(card.Confidence, 0, Odak.Meta, true, Muted);
 
             if ((card.Local || card.Archive != null) && !string.IsNullOrWhiteSpace(card.Conditions) && !DecisionHeadline.CoversCondition(card) && !card.Reason.Contains(card.Conditions, StringComparison.Ordinal))
@@ -650,7 +650,7 @@ internal sealed partial class Popup
             else if (card.HasChanges && Expanded)
             {
                 // Structured Obsidian Stat Delta Table on F8 expand (zero nested rounded card)
-                var rows = Obsidian.FromReply(card, 6);
+                var rows = Obsidian.FromReply(card, 8, balanceSides: true);
                 foreach (var shown in summary) rows.Remove(shown);
                 if (rows.Count > 0)
                 {

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.15.1
+
+This version is about the decisions themselves. I ran tens of thousands of them with made-up characters and items, and these are the mistakes that turned up. A smaller set now runs before every release.
+
+- **No pointless swaps.** An item that is not better in a single value is never recommended.
+- **No missed upgrades.** An item you found that loses nothing and has more of something your build uses is now recommended, even when the model says no. Requirements are still checked, and items for sale stay with the model because they cost gold.
+- **Staves, bows and other two-handed weapons.** Affixary now counts what you lose when your off-hand item comes off, including the attributes and Resistances the rest of your gear needs.
+- **Every change is on the card.** Item rarity, regeneration, Block Chance and many other modifiers used to be left out. Gains and losses now get the same room.
+- **Vendor offers with a price** skipped the Resistance check. They no longer do.
+- **Resistances.** Giving up some of a high Resistance to fix your weakest one is no longer refused. A Resistance at the cap is still protected.
+- **Spirit.** The card says how much Spirit is left, counts every tracked skill that reserves it, and tells you when one of them would turn off.
+- A missing character level no longer turns a recommendation around, and an off-hand item is refused when your weapon needs both hands.
+
 ## 1.15.0
 
 **Better decisions**

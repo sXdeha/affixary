@@ -91,8 +91,8 @@ public static class DecisionModel {
     }
 
     // Note holds a sentence only when the application knows something the verdict does not say.
-    internal readonly record struct Pick(double Certainty,string Note,bool NeedsGear,Disposal? Out,bool Worn);
-    sealed record Choice(Item Item,string Slot,string Code,double Certainty){public double? Yes {get;init;}public bool Trade {get;init;}public bool Moved {get;init;}public string Better {get;init;}="";public string Left {get;init;}="";}
+    internal readonly record struct Pick(double Certainty,string Note,bool NeedsGear,Disposal? Out,bool Worn,bool Counted);
+    sealed record Choice(Item Item,string Slot,string Code,double Certainty){public double? Yes {get;init;}public bool Trade {get;init;}public bool Moved {get;init;}public bool Counted {get;init;}public string Better {get;init;}="";public string Left {get;init;}="";}
     static bool Takes(string code)=>code is "EQUIP" or "BUY" or "TEMP" or "VALUE";
     static Choice Read(Profile p,Item item,string tag,JsonElement answers,bool settle=true){
         var options=Options(item);
@@ -150,6 +150,19 @@ public static class DecisionModel {
             bool take=yes>.5 || yes==.5 && request.Pairs.Find(key)?.Winner==row.Item.Raw;
             rows[i]=row with{Certainty=Math.Max(yes,1-yes),Code=take?"EQUIP":"KEEP"};
         }
+        // Neither answer can make an item better that has no better line. This needs no opinion, only the two texts.
+        for(int i=0;i<rows.Length;i++)
+            if(Takes(rows[i].Code) && Dominance.Of(rows[i].Item,p.ReadSlot(rows[i].Slot))<0)
+                rows[i]=rows[i] with{Code=rows[i].Item.Vendor?"PASS":"KEEP",Counted=true};
+        // The other way round as well: what loses in nothing and brings something the build uses is worn. An offer costs gold, so it stays with the model.
+        for(int i=0;i<rows.Length;i++){
+            var row=rows[i];
+            if(Takes(row.Code) || row.Item.Vendor || row.Counted || p.Gear.ContainsValue(row.Item.Raw))continue;
+            var wins=UniversalRequest.SlotsFor(p,row.Item).Where(s=>!Lacking(p,s) && Dominance.Wins(p,row.Item,s)).OrderByDescending(s=>s==row.Slot).ToArray();
+            // A slot where nothing speaks against it comes first. Without one the card of the asked slot names the obstacle.
+            string? free=wins.FirstOrDefault(s=>SlotChoice.Obstacle(p,row.Item,s)=="")??wins.FirstOrDefault(s=>s==row.Slot);
+            if(free!=null)rows[i]=row with{Code="EQUIP",Slot=free,Counted=true,Left=""};
+        }
         // Questions cannot see each other. Two items for one slot are settled by the local score.
         foreach(var group in rows.Where(r=>Takes(r.Code)).GroupBy(r=>r.Slot).Where(g=>g.Count()>1).ToArray()){
             var best=group.MaxBy(r=>Compare.All(p,r.Item).FirstOrDefault(x=>x.Slot==r.Slot)?.Fit??0)!;
@@ -169,15 +182,19 @@ public static class DecisionModel {
             if(code=="EQUIP" && need!="")code="STASH";
             string note=lacking?english?$"No {row.Slot} item is confirmed. Hover the one you wear and press Ctrl+C.":$"{row.Slot} için doğrulanmış takılı eşya yok. Üzerindekinin üstüne gelip Ctrl+C yap.":
                 Takes(code) && ItemFacts.Unchecked(p,row.Item,row.Slot) is {Length:>0} ask?english?$"Requires {ask}.":$"{ask} gerektiriyor.":
+                Takes(code) && HandSwap.Falls(p,row.Item,row.Slot) is Item falls?Words.HandFalls(falls.Name):
                 held && row.Item.Vendor?english?"You already wear this item.":"Bu eşya zaten takılı.":
-                row.Left!=""?row.Left+" "+Words.ComparedInstead(row.Slot):
                 row.Better!=""?english?$"{row.Better} fits the same slot better.":$"Aynı slot için {row.Better} daha uygun.":
+                row.Counted?Takes(row.Code)?Words.OnlyBetter:Words.NoBetterLine(Dominance.Same(row.Item,p.ReadSlot(row.Slot)!)):
+                row.Left!=""?row.Left+" "+Words.ComparedInstead(row.Slot):
                 request.OneSided.Contains(i)?english?"The reverse comparison did not answer, so this was judged from one side.":"Ters yönde karşılaştırma yanıt vermedi, karar tek yönlü verildi.":"";
             // Only for an item that lost. One that is better but blocked, or comes second to another find, is not thrown away.
             var way=code=="KEEP" && !held && row.Better=="" && !row.Item.Vendor && !BuildProgress.Needed(p,row.Item)?
                 UpgradePath.For(p,row.Item,row.Slot)??Disposal.For(row.Item,row.Trade,request.PreferGold):null;
-            picks[i]=new(row.Certainty,note,lacking,way,held && !lacking && !row.Item.Vendor);
-            var (gains,losses)=lacking?("?","?"):ItemFacts.Sides(row.Item,p.ReadSlot(row.Slot));
+            // No line is lower, but what it has more of does not count for this build. The answer stands, and nothing is destroyed for it.
+            if(way is {Upgrade:false} && Dominance.Of(row.Item,p.ReadSlot(row.Slot))>0){way=null;if(note=="")note=Words.NoWorseLine;}
+            picks[i]=new(row.Certainty,note,lacking,way,held && !lacking && !row.Item.Vendor,row.Counted);
+            var (gains,losses)=lacking?("?","?"):ItemFacts.Sides(row.Item,p.ReadSlot(row.Slot),HandSwap.Falls(p,row.Item,row.Slot));
             list.Add((Takes(code)?0:1,row.Certainty,new{n=i+1,name=row.Item.Name,slot=row.Slot,decision=code,
                 reason="-",gains,losses,conditions=code=="STASH"?need:"-"}));
         }
@@ -310,15 +327,18 @@ public static class ItemFacts {
     }
     // Attribute needs above those of the worn item that the recorded totals cannot confirm.
     internal static string Unchecked(Profile p,Item item,string slot){
-        if(!p.Estimated && item.Needs.Keys.All(p.Totals.ContainsKey))return "";
         var worn=p.ReadSlot(slot);
-        return string.Join(", ",item.Needs.Where(x=>x.Value>(worn?.Needs.GetValueOrDefault(x.Key)??0) &&
-            !(p.Totals.TryGetValue(x.Key,out int total) && total-(worn?[x.Key]??0)>=x.Value)).Select(x=>ChatDraft.StatName(x.Key)+" "+x.Value));
+        IEnumerable<string> level=p.EffectiveLevel==0 && item.Level>(worn?.Level??0)?["Level "+item.Level]:[];
+        if(!p.Estimated && item.Needs.Keys.All(p.Totals.ContainsKey))return string.Join(", ",level);
+        return string.Join(", ",level.Concat(item.Needs.Where(x=>x.Value>(worn?.Needs.GetValueOrDefault(x.Key)??0) &&
+            !(p.Totals.TryGetValue(x.Key,out int total) && total-(worn?[x.Key]??0)>=x.Value)).Select(x=>ChatDraft.StatName(x.Key)+" "+x.Value)));
     }
     internal static void Append(StringBuilder b,Profile p,Item item,string slot){
         if(item.Unidentified)return;
         if(item.Weapon && p.ReadSlot(slot) is {Weapon:true,Unidentified:false} worn && worn.Rate+item.Rate>0)
             b.AppendLine(CultureInfo.InvariantCulture,$"Weapon DPS {slot}: {worn.Rate:0} -> {item.Rate:0}");
+        if(HandSwap.Context(p,item,slot) is {Length:>0} hands)b.AppendLine(hands);
+        if(Dominance.Context(item,p.ReadSlot(slot),slot) is {Length:>0} lines)b.AppendLine(lines);
         if(SpiritSense.Context(p,item,slot) is {Length:>0} spirit)b.AppendLine(spirit);
         // Totals are only estimated after a swap. Saying so made the model answer that information is missing.
         if(Unmet(p,item,slot) is {} unmet)b.AppendLine($"Requirements {slot}: "+(unmet.Count==0?"met":"NOT met, needs "+string.Join(", ",unmet)));
@@ -327,7 +347,9 @@ public static class ItemFacts {
     // +100 Spirit behind +14% Fire Resistance.
     static double Notable(string key)=>key switch{
         "Life" or "ES"=>40,"Mana"=>60,"Spirit"=>20,"Evasion" or "Armour"=>150,"Accuracy"=>200,"Move %"=>8,"Life %"=>5,"Attack %" or "Cast %"=>8,
-        "Charm slots"=>1,_ when key.EndsWith(" levels",StringComparison.Ordinal)=>1,_ when Item.Res.Contains(key)=>12,_ when Item.Attr.Contains(key)=>20,
+        "Charm slots" or "Base crit"=>1,"Life/s"=>8,"Item rarity %"=>15,"Block %"=>5,"Runic Ward"=>40,"Stun threshold"=>80,
+        _ when key.EndsWith(" on kill",StringComparison.Ordinal) || key.EndsWith(" on hit",StringComparison.Ordinal)=>8,
+        _ when key.EndsWith(" Thorns",StringComparison.Ordinal)=>60,_ when key.EndsWith(" levels",StringComparison.Ordinal)=>1,_ when Item.Res.Contains(key)=>12,_ when Item.Attr.Contains(key)=>20,
         _ when key.StartsWith("Added ",StringComparison.Ordinal)=>12,_=>25};
     // The largest gain and the largest loss by name, for a sentence about them.
     internal static (string Gain,string Loss) Subjects(Item item,Item? worn){
@@ -337,16 +359,22 @@ public static class ItemFacts {
         string First(bool up)=>rate!=0 && rate>0==up?"Weapon DPS":rows.Where(x=>x.Delta>0==up).Select(x=>ChatDraft.StatName(x.Key).TrimEnd('%',' ')).FirstOrDefault()??"";
         return (First(true),First(false));
     }
-    public static (string Gains,string Losses) Sides(Item item,Item? worn){
+    // other is an item that comes off as well, see HandSwap.
+    public static (string Gains,string Losses) Sides(Item item,Item? worn,Item? other=null){
         if(worn==null || worn.Unidentified || item.Unidentified)return ("?","?");
-        var rows=ChatDraft.Changes(item,worn).OrderByDescending(x=>Math.Abs(x.Delta)/Notable(x.Key)).Select(x=>{
+        var rows=ChatDraft.Changes(item,HandSwap.Both(worn,other)!).OrderByDescending(x=>Math.Abs(x.Delta)/Notable(x.Key)).Select(x=>{
             string name=ChatDraft.StatName(x.Key);
-            bool percent=x.Key.EndsWith('%') || Item.Res.Contains(x.Key);
+            bool percent=ChatDraft.Percent(x.Key);
             return (x.Delta,Text:Math.Abs(x.Delta).ToString("0.##",CultureInfo.InvariantCulture)+(percent?"% ":" ")+name.TrimEnd('%').TrimEnd());
         }).ToList();
         double rate=Math.Round(item.Rate)-Math.Round(worn.Rate);
         if(item.Weapon && worn.Weapon && rate!=0)rows.Insert(0,(rate,Math.Abs(rate).ToString("0",CultureInfo.InvariantCulture)+" Weapon DPS"));
-        string Side(bool gain){var part=rows.Where(x=>x.Delta>0==gain).Take(10).Select(x=>x.Text).ToArray();return part.Length==0?"-":string.Join(", ",part);}
+        // The reader refuses a field over 480 characters.
+        string Side(bool gain){
+            string text="";
+            foreach(var x in rows.Where(x=>x.Delta>0==gain).Take(10))if(text.Length+x.Text.Length<400)text+=(text==""?"":", ")+x.Text;
+            return text==""?"-":text;
+        }
         return (Side(true),Side(false));
     }
 }

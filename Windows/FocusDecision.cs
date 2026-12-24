@@ -64,12 +64,9 @@ internal sealed partial class Home
         string slot = Odak.SlotFor(r, candidate);
         // A choice model writes no reasons. Its text here comes from Affixary, and an explanation is fetched on request.
         bool choice = r.Certainty != null, shop = r.Vendor;
-        var rows = r.HasChanges ? Obsidian.FromReply(r, 6, balanceSides: true) : [];
-        if (rows.Count > 4 && rows.Take(4).All(d => d.Positive == true))
-        {
-            int loss = rows.FindIndex(d => d.Positive == false);
-            if (loss > 3) (rows[3], rows[loss]) = (rows[loss], rows[3]);
-        }
+        // The first four show both sides, the rest follows under "All changes".
+        var rows = r.HasChanges ? Obsidian.FromReply(r, 4, balanceSides: true) : [];
+        if (rows.Count == 4) rows.AddRange(Obsidian.FromReply(r, 20).Where(d => !rows.Contains(d)).ToArray());
         var names = ItemHighlight.CollectVerifiedNames(P, r, app.Replies, candidate);
         var cue = LensCue.For(r, candidate, Odak.GapFor(P, candidate, slot));
         Color signal = cue.Ink;
@@ -104,7 +101,10 @@ internal sealed partial class Home
         var current = LiveBuild.SlotsFor(P).Contains(slot) && P.Sources.GetValueOrDefault(slot) != AutoGear.Drop ? P.At(slot) : null;
         var comparable = candidate != null && Slots.For(candidate.Kind).Contains(slot) ? candidate : null;
         if (current != null || comparable != null)
-            for (int i = 0; i < rows.Count; i++) rows[i] = CompareValues(rows[i], current, comparable);
+            {
+            var before = comparable == null ? current : HandSwap.Both(current, HandSwap.Falls(P, comparable, slot));
+            for (int i = 0; i < rows.Count; i++) rows[i] = CompareValues(rows[i], before, comparable);
+        }
 
         // The texts under the verdict, in reading order.
         bool guarded = Odak.Guarded(r);
@@ -168,7 +168,7 @@ internal sealed partial class Home
             if (explained != "") y = body.CenterText(Words.ExplainedBy, cx, y, text, 12, Obsidian.InkGhost) + 4;
         }
         var row = new List<Quiet>();
-        if (r.Certainty is double sure && !r.NeedsGear) row.Add(new(Words.Certainty(sure)));
+        if (r.Certainty is double sure && Odak.Judged(r)) row.Add(new(Words.Certainty(sure)));
         if (rows.Count > 0 && (rows.Count > 4 || rows.Any(d => d.Current != "" || d.Candidate != "")))
             row.Add(new(all ? Words.FewerDifferences : Words.AllDifferences(rows.Count), () => { expandedStats = all ? null : r; RefreshPage(); }));
         if (ownReason) row.Add(new(Words.ModelReason + (openReason ? "   ▴" : "   ▾"), () => { expandedReason = openReason ? null : r; RefreshPage(); }));
@@ -183,7 +183,7 @@ internal sealed partial class Home
             bool baseline = rows.Any(d => d.Current != "" || d.Candidate != "");
             int table = Math.Min(wide, 760);
             body.Mark(y);
-            y = body.DeltaTable(rows, cx - table / 2, y + 6, table, baseline) + 8;
+            y = body.DeltaTable([.. rows.OrderByDescending(d => d.Positive == true)], cx - table / 2, y + 6, table, baseline) + 8;
             if (baseline && rows.Any(d => d.Current == "" || d.Candidate == "")) { body.Center(Words.UnknownCells, x, y, wide, 18, 12, Muted); y += 22; }
             if (candidate != null && ModTiers.Of(candidate) is { Length: > 0 } tiers) { body.Mark(y); y = body.Tiers(tiers, cx, y + 6, table); }
         }
@@ -202,9 +202,9 @@ internal sealed partial class Home
             foreach (var (key, n) in item.Stats)
             {
                 if (!ChatDraft.StatName(key).TrimEnd(' ', '%').Equals(name.TrimEnd(' ', '%'), StringComparison.OrdinalIgnoreCase)) continue;
-                if (!Item.Res.Contains(key) && key.EndsWith('%') != (row.Delta.Contains('%') || name.EndsWith('%'))) continue;
+                if (!Item.Res.Contains(key) && ChatDraft.Percent(key) != (row.Delta.Contains('%') || name.EndsWith('%'))) continue;
                 if (match != null) return "";
-                match = F(n) + (key.EndsWith('%') || Item.Res.Contains(key) ? "%" : "");
+                match = F(n) + (ChatDraft.Percent(key) ? "%" : "");
             }
             return match ?? (Obsidian.Lacks(item, name.TrimEnd(' ', '%')) ? null : "");
         }

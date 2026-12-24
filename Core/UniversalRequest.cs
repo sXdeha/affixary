@@ -11,7 +11,7 @@ public sealed class UniversalRequest {
     public readonly Guid Owner;
     public readonly string Build,Route,Language,ProviderId,Prompt;
     public readonly Item[] Items;
-    public static string RouteFor(State s,string model)=>(s.UseApi && DecisionModel.Is(s.ProviderId,model)?"u6/":"u1/")+s.ProviderId+(s.UseApi?"/api/"+model:"/manual");
+    public static string RouteFor(State s,string model)=>(s.UseApi && DecisionModel.Is(s.ProviderId,model)?"u7/":"u1/")+s.ProviderId+(s.UseApi?"/api/"+model:"/manual");
     // The model only picks options. Its answer is completed locally, see DecisionModel.
     public bool Choice {get;}
     internal readonly bool PreferGold;
@@ -228,7 +228,8 @@ public sealed class UniversalRequest {
                     (code=="SAT" && (gains=="?" || losses=="?")) ||
                     (code is "SAT" or "TAK" && p.Gear.ContainsValue(item.Raw))))conflict="reply_conflict_lacking";
                 if(lacking){gains=losses="?";}
-                else if(conflict==null && (Conflicts(gains,item,old!,1) || Conflicts(losses,item,old!,-1)))conflict="reply_conflict_delta";
+                // The application wrote the numbers of a decision model itself, and they may include the other hand.
+                else if(conflict==null && !Choice && (Conflicts(gains,item,old!,1) || Conflicts(losses,item,old!,-1)))conflict="reply_conflict_delta";
                 if(conflict!=null){
                     // Hold only this row. Identity, slot and format errors above still refuse the whole reply.
                     firstConflict??=conflict;conflicts++;
@@ -268,9 +269,9 @@ public sealed class UniversalRequest {
                     bool left=validated[j].Verdict=="KONTROL" && !pick.NeedsGear && !Items[row.Candidate-1].Unidentified;
                     string? guard=row.LocalGuard;
                     // Two rings or two weapons: say that the other one was tried as well.
-                    if(guard!=null && SlotsFor(p,Items[row.Candidate-1]).FirstOrDefault(s=>s!=row.Slot && SlotChoice.Obstacle(p,Items[row.Candidate-1],s)!="") is string second)
+                    if(guard!=null && SlotsFor(p,Items[row.Candidate-1]).FirstOrDefault(s=>s!=source.Slot && SlotChoice.Obstacle(p,Items[row.Candidate-1],s)!="") is string second)
                         guard+=" "+Words.SecondSlotToo(second);
-                    validated[j]=validated[j] with{LocalGuard=guard,Certainty=pick.Certainty,NeedsGear=pick.NeedsGear,Out=row.LocalGuard==null?pick.Out:null,Worn=pick.Worn,
+                    validated[j]=validated[j] with{LocalGuard=guard,Certainty=pick.Certainty,NeedsGear=pick.NeedsGear,Counted=pick.Counted,Out=row.LocalGuard==null?pick.Out:null,Worn=pick.Worn,
                         Verdict=left?Items[row.Candidate-1].Vendor?"PASS":"KORU":validated[j].Verdict,
                         Evidence=left?Evidence.Conditional:validated[j].Evidence,Reason=guard??pick.Note};
                 }

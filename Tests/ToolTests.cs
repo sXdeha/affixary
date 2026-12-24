@@ -13,6 +13,7 @@ static class ToolTests {
         Code(check);
         Tiers(check);
         SenseTests.Run(check);
+        GuardTests.Run(check);
     }
     static void Tiers(Action<bool,string> check){
         // The game printed its own tier on these real items of the current patch. Without the headers the lookup must agree or stay silent.
@@ -128,7 +129,7 @@ static class ToolTests {
         p.Record("Main I",Reader.Parse("Item Class: Wands\nRarity: Rare\nA\nB\n--------\nItem Level: 9\n--------\n+5 to maximum Mana"));
         p.Record("Off I",Make("Foci","+30% to Fire Resistance","Energy Shield: 9"));
         p.Totals=new(){["Fire res"]=31};
-        check(SwapTotal.For(p,Reader.Parse("Item Class: Staves\nRarity: Rare\nC\nD\n--------\nItem Level: 9\n--------\n+10% to Fire Resistance"),"Main I").Length==0,"a two-handed weapon next to an off hand gives no result");
+        check(SwapTotal.For(p,Reader.Parse("Item Class: Staves\nRarity: Rare\nC\nD\n--------\nItem Level: 9\n--------\n+10% to Fire Resistance"),"Main I") is [{Text:"31% → 11%"}],"a two-handed weapon also takes the off hand's Resistance away");
     }
     static void Search(Action<bool,string> check){
         Profile Hero(int fire,int cold,int bolt){

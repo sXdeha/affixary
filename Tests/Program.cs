@@ -4,6 +4,12 @@ using System.Globalization;
 CultureInfo.CurrentCulture=new CultureInfo("tr-TR");
 // Rewrites the expected readings after an intended parser change. Review the diff before committing.
 if(args.Length==2 && args[0]=="--corpus"){File.WriteAllText(Path.Combine(args[1],"expected.txt"),CorpusTests.Dump(args[1]));return;}
+if(args.Length>=1 && args[0]=="--fuzz"){
+    int cases=args.Length>1?int.Parse(args[1]):4000,seed=args.Length>2?int.Parse(args[2]):1;string only=args.Length>3?args[3]:"";
+    var shown=new Dictionary<string,int>();
+    var broken=DecisionFuzz.Run(cases,seed,(rule,detail)=>{if(rule.Contains(only) && (shown[rule]=shown.GetValueOrDefault(rule)+1)<=(only==""?3:6))Console.WriteLine($"## {rule}\n{detail}\n");});
+    Console.WriteLine($"{cases} cases, seed {seed}");foreach(var x in broken.OrderByDescending(x=>x.Value))Console.WriteLine($"{x.Value,6}  {x.Key}");Console.WriteLine("met: "+string.Join(", ",DecisionFuzz.Met.OrderBy(x=>x.Value).Select(x=>x.Key+" "+x.Value)));return;
+}
 int count=0;
 void Check(bool ok,string name){
     if(!ok)throw new Exception("FAILED "+name);

@@ -1,0 +1,332 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Lens;
+
+// 1.15.1. Thousands of invented characters and items, rolled from the game's own modifier table, against invented model answers.
+// The rules below are written without the application's own guards, so a mistake there cannot hide itself. The seed is fixed.
+// dotnet run --project Tests -c Release -- --fuzz 20000 7    runs more of them and counts every broken rule.
+static class DecisionFuzz {
+    sealed record Line(char Side,string[] Classes,(int Level,string Text)[] Tiers);
+    static readonly List<Line> pool=[];
+    static readonly string[] Armour=["Helmets","Body Armours","Gloves","Boots","Shields","Foci","Bucklers"],Weapons=["Daggers","Bows","Wands","Staves","Quarterstaves","Spears","One Hand Maces","Two Hand Maces","Sceptres","Crossbows"];
+    static void Load(){
+        if(pool.Count>0)return;
+        using var reader=new StreamReader(typeof(ModTiers).Assembly.GetManifestResourceStream("Affixary.ModTiers.txt")!);
+        var lines=reader.ReadToEnd().Split('\n',StringSplitOptions.RemoveEmptyEntries).Where(l=>l[0]!='#').ToArray();
+        var names=lines[0].Split('|');
+        foreach(string l in lines.Skip(1)){
+            var part=l.Split('|',3);
+            pool.Add(new(part[0][0],part[1].Split(',').Select(n=>names[int.Parse(n)]).ToArray(),
+                part[2].Split("||").Select(t=>(int.Parse(t[..t.IndexOf(':')]),t[(t.IndexOf(':')+1)..])).ToArray()));
+        }
+    }
+    static string Roll(Random r,string text)=>Regex.Replace(text,@"\(([\d.]+)-([\d.]+)\)",m=>{
+        double a=double.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture),b=double.Parse(m.Groups[2].Value,CultureInfo.InvariantCulture);
+        return m.Value.Contains('.')?(a+(b-a)*r.NextDouble()).ToString("0.0",CultureInfo.InvariantCulture):r.Next((int)Math.Min(a,b),(int)Math.Max(a,b)+1).ToString(CultureInfo.InvariantCulture);
+    });
+    static readonly string[] First=["Storm","Grey","Red","Hollow","Dusk","Raven","Ash","Frost","Vile","Bright"],Last=["Trail","Grip","Loop","Brow","Ward","Song","Knot","Cord","Fang","Reach"];
+    // How often each situation came up. A rule that never had a chance to break proves nothing.
+    internal static readonly Dictionary<string,int> Met=new();
+    static void Meet(string what,bool now=true){if(now)Met[what]=Met.GetValueOrDefault(what)+1;}
+    static int serial;
+    // Text as the game copies it.
+    static string Make(Random r,string cls,int level,string? rarity=null){
+        rarity??=r.Next(10) switch{<1=>"Normal",<4=>"Magic",<9=>"Rare",_=>"Unique"};
+        var b=new StringBuilder($"Item Class: {cls}\nRarity: {rarity}\n{First[r.Next(First.Length)]} {Last[r.Next(Last.Length)]} {(char)('A'+serial++%26)}\n");
+        if(rarity is "Rare" or "Unique")b.Append("Test Base\n");
+        b.Append("--------\n");
+        if(r.Next(6)==0 && cls is not ("Rings" or "Amulets" or "Belts"))b.Append($"Quality: +{r.Next(1,21)}% (augmented)\n");
+        string attr=r.Next(3) switch{0=>"Str",1=>"Dex",_=>"Int"};
+        if(Armour.Contains(cls))b.Append(attr=="Str"?$"Armour: {r.Next(10,level*8+20)}\n":attr=="Dex"?$"Evasion Rating: {r.Next(10,level*8+20)}\n":$"Energy Shield: {r.Next(5,level*3+10)}\n");
+        if(cls is "Shields" or "Bucklers")b.Append($"Block chance: {r.Next(20,31)}%\n");
+        if(cls is "Sceptres")b.Append("Spirit: 100\n");
+        else if(Weapons.Contains(cls) && cls is not ("Wands" or "Staves")){
+            int low=r.Next(4,level*2+8);
+            b.Append($"Physical Damage: {low}-{low*2}\n");
+            if(r.Next(3)==0)b.Append($"{(r.Next(2)==0?"Lightning":"Cold")} Damage: 1-{r.Next(4,level*3+8)}\n");
+            b.Append($"Critical Hit Chance: {r.Next(5,16)}.00%\nAttacks per Second: 1.{r.Next(10,80)}\n");
+        }
+        int need=r.Next(3)==0?0:Math.Max(1,level-r.Next(0,12)+(r.Next(8)==0?14:0));
+        if(b[^2]!='-')b.Append("--------\n");
+        if(need>0){
+            b.Append($"Requires: Level {Math.Min(100,need)}");
+            if(cls is not ("Rings" or "Amulets" or "Belts") && r.Next(4)>0)b.Append($", {r.Next(10,level*2+20)} {attr}");
+            b.Append("\n--------\n");
+        }
+        if(r.Next(9)==0 && (Armour.Contains(cls)||Weapons.Contains(cls)))b.Append("Sockets: S"+(r.Next(2)==0?" S":"")+"\n--------\n");
+        int ilvl=Math.Clamp(level+r.Next(-6,7),1,84);
+        b.Append($"Item Level: {ilvl}\n--------\n");
+        if(cls=="Rings" && r.Next(2)==0)b.Append(new[]{"+24% to Lightning Resistance (implicit)","+28% to Cold Resistance (implicit)","+9% to all Elemental Resistances (implicit)","Adds 1 to 4 Physical Damage to Attacks (implicit)"}[r.Next(4)]+"\n--------\n");
+        if(rarity!="Normal" && r.Next(60)==0)return (b+"Unidentified").Trim();
+        int most=rarity=="Magic"?1:rarity=="Unique"?2:3;
+        int count=0;
+        foreach(char side in "ps"){
+            var fit=pool.Where(l=>l.Side==side && l.Classes.Contains(cls) && l.Tiers.Any(t=>t.Level<=ilvl)).OrderBy(_=>r.Next()).Take(rarity=="Normal"?0:r.Next(rarity=="Magic"?0:1,most+1));
+            foreach(var l in fit){
+                var open=l.Tiers.Where(t=>t.Level<=ilvl).ToArray();
+                foreach(string s in open[r.Next(open.Length)].Text.Split(" / "))b.Append(Roll(r,s)).Append('\n');
+                count++;
+            }
+        }
+        if(rarity=="Magic" && count==0)b.Append("+7 to Strength\n");
+        if(rarity=="Unique")b.Append(r.Next(2)==0?"+100 to Spirit\n":"").Append("Gain no inherent bonus from Intelligence\n");
+        if(r.Next(25)==0)b.Append("--------\nCorrupted\n");
+        return b.ToString().Trim();
+    }
+    static readonly string[] Slot=["Helmet","Body","Gloves","Boots","Belt","Amulet","Ring L","Ring R"];
+    static string Class(string slot,Random r)=>slot switch{"Helmet"=>"Helmets","Body"=>"Body Armours","Gloves"=>"Gloves","Boots"=>"Boots","Belt"=>"Belts","Amulet"=>"Amulets",_=>"Rings"};
+    static Profile Hero(Random r){
+        string[] classes=["Warrior","Ranger","Huntress","Witch","Sorceress","Mercenary","Duelist","Monk","Shadow","Druid","Unknown"];
+        int plan=r.Next(Profile.Plans.Length);
+        var p=new Profile{Name="SECRETHERO",Class=classes[r.Next(classes.Length)],Ascendancy="",Plan=Profile.Plans[plan],Level=r.Next(20)==0?0:r.Next(3,97)};
+        int level=Math.Max(p.Level,20);
+        foreach(string slot in Slot)if(r.Next(25)>0)p.Record(slot,Reader.Parse(Make(r,Class(slot,r),level,r.Next(12)==0?"Unique":r.Next(4)==0?"Magic":"Rare")));
+        string main=plan switch{0=>"Daggers",1=>"Bows",2=>new[]{"Quarterstaves","Spears","One Hand Maces","Two Hand Maces"}[r.Next(4)],3=>r.Next(2)==0?"Wands":"Staves",_=>r.Next(2)==0?"Sceptres":"Wands"};
+        p.Record("Main I",Reader.Parse(Make(r,main,level,"Rare")));
+        if(plan==0)p.Record("Off I",Reader.Parse(Make(r,r.Next(2)==0?"Daggers":"Shields",level,"Rare")));
+        else if(main is "Wands" or "Sceptres" or "One Hand Maces" or "Spears" && r.Next(2)==0)p.Record("Off I",Reader.Parse(Make(r,main=="Wands"?"Foci":"Shields",level,"Rare")));
+        // A record left over from before the two handed weapon.
+        else if(r.Next(4)==0)p.Record("Off I",Reader.Parse(Make(r,plan==3?"Foci":"Shields",level,"Rare")));
+        // Totals of a character who can wear what it wears.
+        var worn=LiveBuild.SlotsFor(p).Select(p.At).OfType<Item>().ToArray();
+        p.Totals.Clear();
+        foreach(string k in Item.Attr){
+            int need=worn.Select(i=>i.Needs.TryGetValue(k,out int n)?n+(int)i[k]:0).DefaultIfEmpty(0).Max();
+            if(r.Next(15)>0)p.Totals[k]=Math.Max(need,(int)worn.Sum(i=>i[k])+7)+(r.Next(3)==0?r.Next(0,8):r.Next(0,90));
+        }
+        foreach(string k in Item.Res)if(r.Next(15)>0)p.Totals[k]=(int)worn.Sum(i=>i[k])+r.Next(-40,30);
+        p.Totals["Life"]=Math.Max(60,level*r.Next(14,34));if(r.Next(2)==0)p.Totals["Spirit"]=r.Next(0,160)+(int)worn.Sum(i=>i["Spirit"]);
+        p.SheetLevel=p.EffectiveLevel;p.SheetAt=DateTimeOffset.UtcNow;p.SheetDerived=r.Next(6)==0;
+        if(r.Next(12)==0){p.Totals.Clear();p.SheetAt=null;}
+        if(r.Next(3)==0)p.Skills.Add(new Gem(new[]{"Herald of Ice","Wind Dancer","Archmage"}[r.Next(3)],r.Next(1,20)));
+        if(r.Next(4)==0 && p.Totals.TryGetValue("Dex",out int dex))p.Skills.Add(new Gem("Test Strike",5,false,$"{Math.Max(1,dex-r.Next(0,30))} Dex"));
+        return p;
+    }
+    static double Chance(Random r)=>Math.Round(r.Next(3) switch{0=>r.NextDouble(),1=>.5+.5*r.NextDouble(),_=>.45+.1*r.NextDouble()},3);
+    static readonly string[] Loot=["EQUIP","STASH","KEEP","SELL","CHECK"],Shop=["BUY","TEMP","VALUE","PASS","CHECK"];
+    static object Odds(Random r,string[] options){
+        var w=options.Select(_=>Math.Pow(r.NextDouble(),3)).ToArray();double sum=w.Sum();
+        var odds=options.Select((o,i)=>(o,v:Math.Round(w[i]/sum,4))).ToDictionary(x=>x.o,x=>x.v);
+        return new{choice=odds.MaxBy(x=>x.Value).Key,probabilities=odds};
+    }
+    static string Answer(Random r,Profile p,Item[] items,out string[] slots){
+        var body=new Dictionary<string,object>();slots=new string[items.Length];
+        for(int i=0;i<items.Length;i++){
+            string tag=items.Length==1?"":"_"+(i+1);
+            body["decision"+tag]=Odds(r,items[i].Vendor?Shop:Loot);
+            var open=Slots.For(items[i].Kind).Where(s=>Slots.Shared(s)||Slots.Set(s)==p.Set).ToArray();
+            slots[i]=open[r.Next(open.Length)];
+            if(open.Length>1){double sure=.5+.5*r.NextDouble();string s=slots[i];body["slot"+tag]=new{choice=s.Replace(' ','_'),probabilities=open.ToDictionary(x=>x.Replace(' ','_'),x=>x==s?sure:1-sure)};}
+            if(r.Next(3)>0)body["worth"+tag]=Odds(r,["TRADE","SCRAP"]);
+        }
+        return JsonSerializer.Serialize(body);
+    }
+    // The independent judge: what the player would really have after the swaps.
+    static string? Breaks(Profile p,Dictionary<string,Item> swaps,bool heavy=false){
+        // Staves, crossbows and quarterstaves need both hands. A bow leaves only room for a quiver.
+        var hand=swaps.GetValueOrDefault("Main "+p.Set)??p.At("Main "+p.Set);string offhand="Off "+p.Set;
+        var second=swaps.GetValueOrDefault(offhand)??p.At(offhand);
+        bool falls=hand!=null && second!=null && (hand.Kind is "Staff" or "Quarterstaff" or "Crossbow" || hand.Kind=="Bow"!=(second.Kind=="Quiver") || hand.Kind=="Great mace" && p.At("Main "+p.Set)!.Kind!="Great mace");
+        if(falls && swaps.ContainsKey("Main "+p.Set) && p.At("Main "+p.Set) is {} held && (held.Kind is "Staff" or "Quarterstaff" or "Crossbow" || held.Kind=="Bow"!=(second!.Kind=="Quiver")) && !swaps.ContainsKey(offhand))falls=false;
+        if(falls && swaps.ContainsKey(offhand))return "no free hand";
+        if(p.Estimated)return null;
+        double Lost(string k)=>falls && swaps.ContainsKey("Main "+p.Set)?p.At(offhand)?[k]??0:0;
+        var after=LiveBuild.SlotsFor(p).Where(s=>!falls || s!=offhand || !swaps.ContainsKey("Main "+p.Set)).Select(s=>swaps.GetValueOrDefault(s)??p.At(s)).OfType<Item>().ToArray();
+        foreach(string k in Item.Attr){
+            if(!p.Totals.TryGetValue(k,out int total))continue;
+            double now=total-Lost(k)+swaps.Sum(x=>x.Value[k]-(p.At(x.Key)?[k]??0));
+            var before=LiveBuild.SlotsFor(p).Select(p.At).OfType<Item>();
+            foreach(var i in after)if(i.Needs.TryGetValue(k,out int n) && now-i[k]<n && !(before.Any(b=>b.Raw==i.Raw) && total-i[k]<n))return $"{i.Name} needs {n} {k}, {now-i[k]} left";
+            foreach(var g in p.Skills)if(g.Required(k)>now && g.Required(k)<=total)return $"{g.Name} needs {g.Required(k)} {k}, {now} left";
+        }
+        foreach(string k in Item.Res){
+            if(!p.Totals.TryGetValue(k,out int total))continue;
+            double now=total-Lost(k)+swaps.Sum(x=>x.Value[k]-(p.At(x.Key)?[k]??0));
+            if(heavy && total<p.Cap && 100-now>=1.25*(100-total))return $"{k} drops far, {total} to {now}";
+            if(total>=p.Cap && now<p.Cap)return $"{k} falls below the cap, {total} to {now}";
+        }
+        return null;
+    }
+    static readonly Regex Turkish=new("[çğıöşüİĞŞÇÖÜ]"),English=new(@"\b(needs|you|the|with|without|left|would|and|does not|instead|reserves?|fits)\b");
+    static string? Ugly(string text,bool en){
+        if(text=="")return null;
+        string bare=Regex.Replace(text,@"\b("+string.Join("|",First)+") ("+string.Join("|",Last)+@") [A-Z]\b","X");
+        if(text.Contains("  ") && !text.Contains(" · "))return "double space";
+        if(text.Contains("..") || text.Contains(" .") || text.Contains(",,") || text.Contains("NaN") || text.Contains('{') || text.Contains("--") || text.Contains("  ."))return "broken punctuation";
+        if(Regex.IsMatch(text,@"\d[.,]\d{3,}"))return "too many digits";
+        if(en && Turkish.IsMatch(bare))return "Turkish in English";
+        if(!en && English.IsMatch(bare))return "English in Turkish";
+        if(char.IsLower(text[0]))return "starts small";
+        if(!text.EndsWith('.') && !text.EndsWith('%') && text.Contains(' ') && text.Length>40)return "no full stop";
+        return null;
+    }
+    static readonly string[] Provider=["EQUIP","KEEP","STASH","SELL","CHECK"],Market=["BUY","TEMP","PASS","VALUE","CHECK"];
+    // Everything around the verdict: written answers of other models, the local score, the vendor search and the explanation.
+    static void More(Random r,Profile p,State s,Item[] items,LootReply[] rows,Action<string,string> bad){
+        bool en=s.ReplyLanguage=="en";
+        var other=new State{UseApi=true,ProviderId="openai",ReplyLanguage=s.ReplyLanguage,UiLanguage=s.UiLanguage};
+        var request=new UniversalRequest(p,other,"any",items);
+        var said=items.Select((i,n)=>{
+            var open=Slots.For(i.Kind).Where(x=>Slots.Shared(x)||Slots.Set(x)==p.Set).ToArray();
+            return new{n=n+1,name=i.Name,slot=open[r.Next(open.Length)],decision=(i.Vendor?Market:Provider)[r.Next(5)],reason=en?"Better for the build.":"Build için daha iyi.",gains="-",losses="-",conditions="-"};}).ToArray();
+        foreach(var row in request.Read(p,other,"any",JsonSerializer.Serialize(new{id=request.Id,items=said}))){
+            var item=items[row.Candidate-1];string slot=said[row.Candidate-1].slot;
+            Meet("written "+row.Verdict);
+            if(row.Verdict is not ("TAK" or "BUY" or "TEMP" or "VALUE"))continue;
+            if(Breaks(p,new(){[slot]=item}) is string harm)bad("a written answer breaks the character",$"{row.Verdict} {slot} {harm}\n  NEW {item.Raw.Replace("\n"," | ")}\n  OLD {p.At(slot)?.Raw.Replace("\n"," | ")}");
+            if(p.EffectiveLevel>0 && item.Level>p.EffectiveLevel)bad("a written answer ignores the level",item.Raw);
+        }
+        foreach(var item in items){
+            foreach(var x in Compare.All(p,item)){
+                if(double.IsNaN(x.Fit) || x.Build.Low>x.Build.High+1e-6)bad("the local score is no number",item.Raw);
+                if(x.Current is not Item old || Slots.Set(x.Slot)!=p.Set && !Slots.Shared(x.Slot))continue;
+                int line=Dominance.Of(item,old);
+                string pair=$"{x.Slot} {x.Verdict} gap {x.Gap}\n  NEW {item.Raw.Replace("\n"," | ")}\n  OLD {old.Raw.Replace("\n"," | ")}";
+                if(line<0 && x.Gap>.01)bad("no better line, but a higher score",pair);
+                if(line>0 && x.Gap<-.01)bad("no worse line, but a lower score",pair);
+                if(Dominance.Of(old,item)*line>0 && !Dominance.Same(item,old))bad("both are better than the other",pair);
+                // One more useful line never lowers the score.
+                if(item.Rarity!="Unique" && !item.Unidentified && !item.Weapon){
+                    foreach(string add in new[]{"+30 to maximum Life","+20% to Fire Resistance","+25 to Spirit"}){
+                        var more=Reader.Parse(item.Raw+"\n"+add);more.Vendor=item.Vendor;
+                        if(Compare.All(p,more).First(y=>y.Slot==x.Slot).Fit<x.Fit-.01)bad("a useful line lowers the score",add+" "+pair);
+                    }
+                }
+                foreach(var t in SwapTotal.For(p,item,x.Slot))if(t.Before==t.After)bad("an empty Resistance change",pair);
+            }
+        }
+        if(VendorSearch.For(p,BuildHealth.Analyze(p)) is {} search && search.Text.Length>50)bad("the vendor search is too long",search.Text);
+        foreach(var row in rows.Where(x=>x.Verdict!="KONTROL")){
+            string ask=DecisionModel.ExplainPrompt(p,items[row.Candidate-1],row,s.ReplyLanguage);
+            if(ask.Length>20000 || ask.Contains("  ,") || ask.Contains(", ,"))bad("a broken explanation request",ask);
+        }
+    }
+    internal static Dictionary<string,int> Run(int count,int seed,Action<string,string>? broken=null){
+        Load();
+        var seen=new Dictionary<string,int>();
+        for(int n=0;n<count;n++){
+            var r=new Random(seed*1000003+n);serial=n;
+            bool en=n%2==0;
+            var s=new State{UseApi=true,ProviderId="google",ReplyLanguage=en?"en":"tr",UiLanguage=en?"en":"tr"};Words.Apply(s);
+            Profile p;Item[] items;string trace="";
+            void Bad(string rule,string detail){
+                seen[rule]=seen.GetValueOrDefault(rule)+1;
+                broken?.Invoke(rule,$"case {n} {detail}{trace}");
+            }
+            try{p=Hero(r);
+                int size=r.Next(4)==0?r.Next(2,5):1;bool shop=r.Next(5)==0;int level=Math.Max(20,p.Level);
+                var kinds=LiveBuild.SlotsFor(p).Select(p.At).OfType<Item>().Select(i=>i.Raw[12..].Split('\n')[0]).Append("Rings").ToArray();
+                items=Enumerable.Range(0,size).Select(_=>{
+                    string text=Make(r,r.Next(5)==0?Weapons[r.Next(Weapons.Length)]:r.Next(12)==0?new[]{"Foci","Shields"}[r.Next(2)]:kinds[r.Next(kinds.Length)],level);
+                    if(shop && r.Next(4)>0)text+=$"\n--------\nCost: {r.Next(50,4000)} Gold";
+                    var i=Reader.Parse(text);i.Vendor=shop;
+                    return i;}).DistinctBy(i=>i.Name).ToArray();
+            }catch(Exception e){Bad("setup "+e.GetType().Name,e.Message);continue;}
+            try{
+                string text=Answer(r,p,items,out var slots);
+                var request=new UniversalRequest(p,s,DecisionModel.Id,items);
+                trace=$"\n  {p.Class} {p.Plan} level {p.Level} estimated {p.Estimated} totals {string.Join(" ",p.Totals.Select(x=>x.Key+"="+x.Value))}\n  answer {text}";
+                if(request.Prompt.Contains("SECRETHERO"))Bad("prompt names the character","");
+                if(request.Prompt.Length>60000)Bad("prompt is too long",request.Prompt.Length.ToString());
+                bool both=items.Length==1 && r.Next(2)==0;
+                double back=Chance(r);
+                if(both){request.Pairs=new();request.Reverse[0]=back;}
+                string before=JsonSerializer.Serialize(p);
+                var rows=request.Read(p,s,DecisionModel.Id,text,out _,out string why);
+                if(before!=JsonSerializer.Serialize(p))Bad("reading changed the character","");
+                if(rows.Length!=items.Length){
+                    // Every item is unidentified or has nothing to compare with.
+                    if(!(rows.Length==0 && why.StartsWith("reply_conflict_lacking")))Bad("a reply was refused",why);
+                    continue;
+                }
+                var worn=new Dictionary<string,Item>();
+                foreach(var row in rows){
+                    var item=items[row.Candidate-1];
+                    var old=p.At(row.Slot);bool known=old is {Unidentified:false};
+                    string info=$"{row.Verdict} {row.Slot} sure {row.Certainty} guard {row.LocalGuard} reason {row.Reason} out {row.Out}\n  NEW {item.Raw.Replace("\n"," | ")}\n  OLD {old?.Raw.Replace("\n"," | ")}";
+                    string[] allowed=item.Vendor?["BUY","TEMP","PASS","VALUE","KONTROL"]:["TAK","KORU","SAKLA","KONTROL"];
+                    if(!allowed.Contains(row.Verdict))Bad("unknown verdict",info);
+                    if(row.Verdict=="KONTROL" && known && !item.Unidentified)Bad("a third answer although both items are known",info);
+                    if(row.Verdict!="KONTROL" && (!known || item.Unidentified))Bad("a verdict without both items",info);
+                    if(row.Certainty is not (>=0 and <=1))Bad("certainty is no share",info);
+                    bool take=row.Verdict is "TAK" or "BUY" or "TEMP" or "VALUE";
+                    // The other direction: a refusal needs a cause that is really there.
+                    if(row.LocalGuard!=null && known && row.Verdict!="KONTROL" && items.Length==1 && !p.Estimated && BuildFit.Matches(p,item) && row.LocalGuard!=Words.MainSkillConflictsWithBuild &&
+                        !(p.EffectiveLevel>0 && item.Level>p.EffectiveLevel) && Breaks(p,new(){[row.Slot]=item},true)==null)Bad("refused without a cause",info);
+                    if(take && row.LocalGuard!=null)Bad("taken against a guard",info);
+                    Meet(row.Verdict);Meet("guard",row.LocalGuard!=null);Meet("counted",row.Counted);Meet("upgradable",row.Out?.Upgrade==true);Meet("trade",row.Out?.Trade==true);
+                    Meet("both hands note",row.Reason==Words.HandFalls(p.At("Off "+p.Set)?.Name??""));Meet("both hands guard",row.LocalGuard?.StartsWith(Words.HandFalls(p.At("Off "+p.Set)?.Name??""))==true);
+                    Meet("no free hand",row.LocalGuard!=null && row.LocalGuard==Words.HandIsTaken(p.At("Main "+p.Set)?.Name??"",item.Name));
+                    Meet("other slot",row.Reason.EndsWith(Words.ComparedInstead(row.Slot)));Meet("second slot too",row.LocalGuard?.Contains(en?"does not work either":"için de uygun değil")==true);Meet("kept instead of thrown away",row.Reason==Words.NoWorseLine);
+                    Meet("no better line",known && Dominance.Of(item,old)<0);Meet("no worse line",known && Dominance.Of(item,old)>0);Meet("unread line",item.Unknown.Count>0);
+                    if(row.LocalGuard?.EndsWith(row.Slot+(en?" does not work either.":" için de uygun değil."))==true)Bad("the same slot is refused twice",info);
+                    if(take && known){
+                        if(!worn.TryAdd(row.Slot,item))Bad("two items for one slot",info);
+                        if(Breaks(p,new(){[row.Slot]=item}) is string harm)Bad("a swap breaks the character",harm+" "+info);
+                        if(p.EffectiveLevel>0 && item.Level>p.EffectiveLevel)Bad("the level is too low",info);
+                        if(!BuildFit.Matches(p,item))Bad("an item of another build is taken",info);
+                    }
+                    if(row.Verdict=="VALUE" && item.Price!="" || row.Verdict=="BUY" && item.Price=="")Bad("price check does not follow the price",info);
+                    if(row.Out!=null && (row.Verdict!="KORU" || row.LocalGuard!=null || item.Vendor || row.Worn))Bad("a disposal for an item that is not simply left",info);
+                    if(row.Verdict=="KORU" && row.Out==null && row.LocalGuard==null && !row.Worn && !item.Vendor && row.Reason=="")Bad("left without a next step or a reason",info);
+                    if(row.Out is {Upgrade:true} up && (item.Corrupt || item.Rarity is not ("Magic" or "Rare") || UpgradePath.Wanted(p,item,row.Slot).Length<2 || up.Detail==""))Bad("a wrong upgrade",info);
+                    // Strictly better or worse, with every line read on both sides.
+                    if(known && !item.Unidentified && item.Unknown.Count+old!.Unknown.Count+item.Grants.Count+old.Grants.Count==0 && item.Rarity!="Unique" && old.Rarity!="Unique" && item.Kind==old.Kind){
+                        var keys=item.Stats.Keys.Union(old.Stats.Keys).ToArray();
+                        bool less=keys.All(k=>item[k]<=old[k]),more=keys.All(k=>item[k]>=old[k]),same=less&&more;
+                        if(less && item.Sockets<=old.Sockets && take)Bad("worse in every line, still taken",info);
+                        if(more && !same && !take && row.Verdict is "KORU" or "PASS" && row.LocalGuard==null && item.Sockets>=old.Sockets && row.Out is {Upgrade:false})Bad("better in every line, thrown away",info);
+                        // Life helps every build. An item that has more of it and loses nothing is worn unless something named speaks against it.
+                        if(more && item["Life"]>old["Life"] && !item.Vendor && !take && row.Verdict=="KORU" && row.LocalGuard==null && !row.Worn && item.Sockets>=old.Sockets &&
+                            !row.Reason.Contains(en?"fits the same slot better":"daha uygun"))Bad("better in every line, still left",info);
+                        if(same && item.Sockets<=old.Sockets && take)Bad("the same stats, still taken",info);
+                        // The card must name what changes.
+                        if(!same && row.Gains=="-" && row.Losses=="-")Bad("the card shows no change",string.Join(", ",keys.Where(k=>item[k]!=old[k]))+" "+info);
+                        if(keys.FirstOrDefault(k=>k is "Block %" or "Charm slots" or "Life %" or "Item rarity %" or "Mana regen %" or "Life/s" && item[k]!=old[k] && !(row.Gains+row.Losses).Contains(ChatDraft.StatName(k).TrimEnd('%',' ')) && (row.Gains+row.Losses).Count(c=>c==',')<8) is string hidden)Bad("the card hides "+hidden,info);
+                    }
+                    if(known)foreach(string part in (row.Gains+", "+row.Losses).Split(", ").Where(x=>x!="-" && x!="?"))if(!Regex.IsMatch(part,@"^\d+(\.\d+)?%? \S"))Bad("a change is written oddly",part+" "+info);
+                    foreach(string t in new[]{row.Reason,row.LocalGuard??"",SpiritSense.Note(p,item,row.Slot)})if(Ugly(t,en) is string ugly)Bad("text: "+ugly,t+" "+info);
+                    if(JsonSerializer.Deserialize<LootReply>(JsonSerializer.Serialize(row))!=row)Bad("a saved card differs",info);
+                    if(known && !item.Unidentified && item.Level<=Math.Max(p.EffectiveLevel,1)){
+                        var fit=FitScale.Grade(p,item,row.Slot);
+                        if(fit.Rank is not (>=0 and <=100) || double.IsNaN(fit.Score))Bad("rating out of range",fit.Rank+" "+info);
+                        if(DecisionModel.ExplainPrompt(p,item,row,s.ReplyLanguage).Contains("SECRETHERO"))Bad("explanation names the character",info);
+                    }
+                }
+                if(worn.Count>1 && Breaks(p,worn) is string sum)Bad("swaps that break the character together",sum);
+                if(broken!=null || n%4==0)More(r,p,s,items,rows,Bad);
+                if(items.Length>1)continue;
+                var one=rows[0];
+                // The items change places: with the same memory only one of them can win.
+                if(both && !items[0].Vendor && one.Verdict is "TAK" or "KORU" && one.LocalGuard==null && one.Slot is {Length:>0} && !one.Worn && p.At(one.Slot) is Item loser && loser.Raw!=items[0].Raw && !loser.Unidentified){
+                    var memory=new PairMemory();
+                    var ask=new UniversalRequest(p,s,DecisionModel.Id,items){Pairs=memory};ask.Reverse[0]=back;
+                    var here=ask.Read(p,s,DecisionModel.Id,text)[0];
+                    var q=JsonSerializer.Deserialize<Profile>(before)!;q.Gear[here.Slot]=items[0].Raw;
+                    foreach(string k in LiveBuild.Keys)if(q.Totals.ContainsKey(k))q.Totals[k]+=(int)items[0][k]-(int)p.At(here.Slot)![k];
+                    var turned=new UniversalRequest(q,s,DecisionModel.Id,[p.At(here.Slot)!]){Pairs=memory};turned.Reverse[0]=Chance(r);
+                    string reply=Answer(r,q,turned.Items,out var picked);
+                    var there=turned.Read(q,s,DecisionModel.Id,reply)[0];
+                    Meet("changed places",there.Slot==here.Slot);
+                    if(there.Slot==here.Slot && here.Verdict=="TAK" && there.Verdict=="TAK")Bad("both win against each other",$"{here}\n  {there}\n  A {items[0].Raw.Replace("\n"," | ")}\n  B {p.At(here.Slot)!.Raw.Replace("\n"," | ")}");
+                }
+                // Reading twice gives the same answer.
+                var again=new UniversalRequest(p,s,DecisionModel.Id,items);
+                if(both){again.Pairs=new();again.Reverse[0]=back;}
+                var twin=again.Read(p,s,DecisionModel.Id,text)[0] with{RequestId=one.RequestId};
+                if(twin!=one)Bad("the same answer is read differently",one+" / "+twin);
+                // Rings on the other fingers.
+                if(items[0].Kind=="Ring" && p.Gear.ContainsKey("Ring L") && p.Gear.ContainsKey("Ring R") && one.Verdict!="KONTROL"){
+                    var q=JsonSerializer.Deserialize<Profile>(before)!;(q.Gear["Ring L"],q.Gear["Ring R"])=(q.Gear["Ring R"],q.Gear["Ring L"]);
+                    var turn=new UniversalRequest(q,s,DecisionModel.Id,items);if(both){turn.Pairs=new();turn.Reverse[0]=back;}
+                    var other=turn.Read(q,s,DecisionModel.Id,text.Replace("Ring_L","Ring_X").Replace("Ring_R","Ring_L").Replace("Ring_X","Ring_R"))[0];
+                    if(other.Verdict!=one.Verdict || other.Slot==one.Slot && q.Gear["Ring L"]!=q.Gear["Ring R"])Bad("the finger changes the answer",$"{one.Verdict} {one.Slot} {one.Reason} / {other.Verdict} {other.Slot} {other.Reason}");
+                }
+            }catch(Exception e){Bad("crash "+e.GetType().Name,e.ToString()[..Math.Min(900,e.ToString().Length)]);}
+        }
+        Words.Apply(new State());
+        return seen;
+    }
+}

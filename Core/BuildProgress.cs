@@ -97,6 +97,13 @@ internal static class ResistanceRisk
         if(after>=total || after-(p.Estimated && reserve?Reserve:0)>=p.Cap)return false;
         return total>=p.Cap || 100-after>=MoreDamage*(100-total);
     }
+    // Below the cap a loss is no harm by itself when the same swap lifts the weakest element and the total stays.
+    internal static bool Shifted(Profile p,string key,Func<string,double> change){
+        if(key=="Chaos res" || p.Totals.GetValueOrDefault(key)>=p.Cap || !Item.Res[..3].All(k=>Known(p,k)))return false;
+        double Now(string k)=>Math.Min(p.Cap,p.Totals[k]);
+        double Then(string k)=>Math.Min(p.Cap,p.Totals[k]+change(k));
+        return Item.Res[..3].Min(Then)>=Item.Res[..3].Min(Now) && Item.Res[..3].Sum(Then)>=Item.Res[..3].Sum(Now);
+    }
     internal static string Describe(Profile p,string key,int total,int after,bool together=false,bool reserve=true){
         string stat=ChatDraft.StatName(key);
         if(p.Estimated && reserve)return Words.ConfirmResistanceLoss(stat,total,after);
@@ -118,7 +125,13 @@ public sealed record SwapProjection(SheetChange[] Changes,string[] Unknown,strin
         var unknown=new List<string>();
         string guard="";
         bool partial=old.Unknown.Count!=0 || next.Unknown.Count!=0;
+        // An unread line hides a resistance only when it speaks of resistances.
+        bool hidden=old.Unknown.Concat(next.Unknown).Any(l=>l.Contains("Resist",StringComparison.OrdinalIgnoreCase));
         bool stale=p.Estimated;
+        if(partial && !hidden && !stale)
+            foreach(string key in Item.Res)
+                if(p.Totals.TryGetValue(key,out int now) && next[key]<old[key] && (int)Math.Floor(now+next[key]-old[key]) is var left && ResistanceRisk.Loses(p,now,left) && !ResistanceRisk.Shifted(p,key,k=>next[k]-old[k]))
+                    return new([],[key],ResistanceRisk.Describe(p,key,now,left));
         foreach(string key in Item.Attr.Concat(Item.Res)){
             double delta=next[key]-old[key];
             if(delta==0)continue;
@@ -128,7 +141,7 @@ public sealed record SwapProjection(SheetChange[] Changes,string[] Unknown,strin
             }
             int after=total+(int)delta;
             changes.Add(new(key,total,after));
-            if(guard=="" && Item.Res.Contains(key) && ResistanceRisk.Loses(p,total,after))
+            if(guard=="" && Item.Res.Contains(key) && ResistanceRisk.Loses(p,total,after) && !ResistanceRisk.Shifted(p,key,k=>next[k]-old[k]))
                 guard=ResistanceRisk.Describe(p,key,total,after);
         }
         return new(changes.ToArray(),unknown.ToArray(),guard){Unsure=partial};

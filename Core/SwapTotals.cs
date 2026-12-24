@@ -14,10 +14,11 @@ public sealed record SwapTotal(string Key,int Before,int After,int Cap,bool Esti
         // An empty record is not an empty slot, so the swap needs the item that comes off.
         if(p.Sources.GetValueOrDefault(slot)==AutoGear.Drop || p.ReadSlot(slot) is not Item worn || worn.Unidentified || worn.Raw==next.Raw)return [];
         // A weapon that needs both hands also takes the other item off.
-        if(p.Partner(slot) is string partner && p.ReadSlot(partner)!=null && (Slots.BothHands(next.Kind) || (next.Kind=="Bow")!=(worn.Kind=="Bow")))return [];
+        var other=HandSwap.Falls(p,next,slot);
         var unclear=SheetEffect.Unclear(next);unclear.UnionWith(SheetEffect.Unclear(worn));
+        if(other!=null)unclear.UnionWith(SheetEffect.Unclear(other));
         return Item.Res.Where(k=>!unclear.Contains(k) && p.Totals.ContainsKey(k))
-            .Select(k=>new SwapTotal(k,p.Totals[k],p.Totals[k]+(int)(next[k]-worn[k]),p.Cap,p.Estimated))
+            .Select(k=>new SwapTotal(k,p.Totals[k],p.Totals[k]+(int)(next[k]-worn[k]-(other?[k]??0)),p.Cap,p.Estimated))
             .Where(t=>t.Before!=t.After && (t.Before<t.Cap || t.After<t.Cap)).ToArray();
     }
 }

@@ -392,6 +392,8 @@ internal static class Verify
                     var elapsed=Stopwatch.StartNew();
                     while(elapsed.ElapsedMilliseconds<ms){Application.DoEvents();Thread.Sleep(10);}
                 }
+                // A busy computer draws fewer frames. The state is awaited, the checks below stay as strict as they were.
+                void Await(Func<bool> done){var limit=Stopwatch.StartNew();while(!done() && limit.ElapsedMilliseconds<3000)TickFor(5);}
                 bool? prevMotion=ActionButton.MotionOverride;
                 try{
                     ActionButton.MotionOverride=true;
@@ -399,7 +401,7 @@ internal static class Verify
                     var controls=motion.Dismiss!;
                     int startTop=motion.Top;
                     Check(OpacityOf(motion)<255 && OpacityOf(controls)<255,"panel and controls start the transition together");
-                    TickFor(260);
+                    Await(()=>OpacityOf(motion)==255 && OpacityOf(controls)==255);
                     Check(OpacityOf(motion)==255 && OpacityOf(controls)==255 && motion.Top<=startTop,"panel and controls reach full opacity with upward micro-lift");
 
                     // Interruptible F8 expand + mid-flight collapse morph
@@ -409,22 +411,24 @@ internal static class Verify
                     TickFor(55);
                     motion.ToggleDetails();
                     Check(!motion.Expanded,"F8 mid-flight collapse interrupts morph cleanly");
-                    TickFor(340);
+                    Await(()=>!motion.IsMorphing);
                     Check(!motion.IsMorphing && motion.Height==compactH,"F8 morph settles at exact compact height");
 
                     // Interruptible mid-close reversal
                     controls.TestClick(true);
                     Check(motion.Leaving && !motion.IsDisposed,"close fades before disposal");
-                    TickFor(45);
-                    motion.Append(demo040);
-                    Check(!motion.Leaving && !motion.IsDisposed,"new card interrupts closing fade without disposing");
-                    TickFor(240);
+                    // The card arrives between two frames of the closing motion, however slow the frames are.
+                    bool handed=false;
+                    void Hand(double now){if(handed || motion.IsDisposed || OpacityOf(motion)==255)return;handed=true;motion.Append(demo040);}
+                    MotionClock.Subscribe(Hand);Await(()=>handed || motion.IsDisposed);MotionClock.Unsubscribe(Hand);
+                    Check(handed && !motion.Leaving && !motion.IsDisposed,"new card interrupts closing fade without disposing");
+                    Await(()=>OpacityOf(motion)==255);
                     Check(OpacityOf(motion)==255 && !motion.IsDisposed,"interrupted overlay smoothly returns to full opacity");
 
                     // Clean asymmetric exit
                     controls.TestClick(true);
                     Check(motion.Leaving && !motion.IsDisposed,"second close starts exit transition");
-                    TickFor(240);
+                    Await(()=>motion.IsDisposed && controls.IsDisposed);
                     Check(motion.IsDisposed && controls.IsDisposed,"transition disposes both windows");
                 }finally{ActionButton.MotionOverride=prevMotion;}
             }
@@ -440,7 +444,7 @@ internal static class Verify
                     reduced.Display();
                     int startTop=reduced.Top;
                     Check(reduced.ReducedFadeOnly && OpacityOf(reduced)<255,"reduced motion keeps gentle opacity fade instead of zero feedback");
-                    TickFor(200);
+                    for(int n=0;n<60 && OpacityOf(reduced)<255;n++)TickFor(50);
                     Check(OpacityOf(reduced)==255 && reduced.Top==startTop,"reduced motion drops vertical movement (0px lift)");
                     reduced.ToggleDetails();
                     Check(reduced.Expanded && !reduced.IsMorphing,"reduced motion snaps F8 resize without morph delay");

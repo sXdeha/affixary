@@ -65,7 +65,7 @@ static class DecisionTests {
         check(split.Verdict=="KORU" && split.Certainty is >.94 and <.96,"not wearing is certain but selling is not, so the item is kept");
         var saved=JsonSerializer.Deserialize<LootReply>("{\"Leaning\":\"TAK\","+JsonSerializer.Serialize(close)[1..])!;
         check(saved.Certainty==close.Certainty && saved.Verdict=="TAK","records of 1.10.0 with a leaning still open");
-        check(request.Route.StartsWith("u6/",StringComparison.Ordinal) && plain.Route.StartsWith("u1/",StringComparison.Ordinal),"undecided answers of 1.10.0 are not reused, other models keep their history");
+        check(request.Route.StartsWith("u7/",StringComparison.Ordinal) && plain.Route.StartsWith("u1/",StringComparison.Ordinal),"undecided answers of 1.10.0 are not reused, other models keep their history");
 
         string Bare(string body){var root=System.Text.Json.Nodes.JsonNode.Parse(body)!;root["questions"]!.AsObject().Remove("worth");return root.ToJsonString();}
         // An item that is not worn names what to do with it.

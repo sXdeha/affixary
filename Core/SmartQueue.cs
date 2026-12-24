@@ -73,6 +73,8 @@ public sealed record LootReply(string Name,string Verdict,string Reason,string G
     public bool NeedsGear {get;init;}
     // The copied item is the one already equipped.
     public bool Worn {get;init;}
+    // Settled by comparing the two items line by line. The model's share says nothing about it.
+    public bool Counted {get;init;}
     // What to do with an item that is not worn.
     public Disposal? Out {get;init;}
     internal static readonly Dictionary<string,string> Labels=new(){
@@ -174,7 +176,8 @@ public static class BatchPrompt {
         var slot=slots[0];
         if(p.At(slot) is not Item current || current.Unidentified || p.Sources.GetValueOrDefault(slot)==AutoGear.Drop)
             return Check(Words.CopyEquippedGearToVerify(slot));
-        if(item.Level>(p.EffectiveLevel>0?p.EffectiveLevel:current.Level))
+        // Without a recorded level the requirement is written on the card, it does not turn a two sided verdict around.
+        if(item.Level>(p.EffectiveLevel>0?p.EffectiveLevel:current.Level) && !(p.EffectiveLevel==0 && row.Certainty!=null))
             return Check(Words.RequiresLevelVerifyCharacterLevel(item.Name,item.Level));
         bool attrUnverified=p.SheetDerived || p.SheetAt==null || p.SheetLevel>p.EffectiveLevel || LiveBuild.SlotsFor(p).Any(s=>p.Sources.GetValueOrDefault(s)==AutoGear.Drop);
         // A decision model gives a two sided verdict. Only a known obstacle may turn it around, a missing total may not.
@@ -191,10 +194,12 @@ public static class BatchPrompt {
             }
             if(need>total-current[key])return Check(Words.NeedsRemovingLeaves(item.Name,need,name,current.Name,total-current[key]));
             if(delta>=0)continue;
-            var gem=p.Skills.FirstOrDefault(g=>g.Required(key)>total+delta);
+            // A gem that does not work today is not broken by the swap.
+            var gem=p.Skills.FirstOrDefault(g=>g.Required(key)>total+delta && g.Required(key)<=total);
             if(gem!=null)return Check(Words.NeedsEquippingLeaves(gem.Name,gem.Required(key),name,item.Name,total+delta));
             // The item whose requirement breaks, and what the player would have without its own bonus.
-            var short_=LiveBuild.SlotsFor(p).Where(s=>s!=slot).Select(s=>p.ReadSlot(s)).OfType<Item>()
+            string? emptied=HandSwap.Falls(p,item,slot)!=null?p.Partner(slot):null;
+            var short_=LiveBuild.SlotsFor(p).Where(s=>s!=slot && s!=emptied).Select(s=>p.ReadSlot(s)).OfType<Item>()
                 .Where(other=>other.Needs.TryGetValue(key,out int req) && req>total+delta-other[key]).MaxBy(other=>other.Needs[key]+other[key]);
             if(short_!=null)return Check(Words.LeavesOtherGearRequirementsFail(current.Name,total+delta-short_[key],name,short_.Name,short_.Needs[key]));
         }
@@ -206,7 +211,7 @@ public static class BatchPrompt {
                 }
                 // A confirmed sheet is judged in SwapProjection, after requirements.
                 int total=p.Totals[key],after=(int)Math.Floor(total+item[key]-current[key]);
-                if(p.Estimated && ResistanceRisk.Loses(p,total,after,!firm))return Check(ResistanceRisk.Describe(p,key,total,after,reserve:!firm));
+                if(p.Estimated && ResistanceRisk.Loses(p,total,after,!firm) && !ResistanceRisk.Shifted(p,key,k=>item[k]-current[k]))return Check(ResistanceRisk.Describe(p,key,total,after,reserve:!firm));
             }
         if(row.Gains=="?" || row.Losses=="?")return Check(Words.UnverifiedGainsOrLossesFor(slot));
         target=slot;
