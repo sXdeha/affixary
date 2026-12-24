@@ -540,7 +540,8 @@ internal sealed partial class Home : Form
     void PlaceLight() => Light.Set(Light.Ink == Color.Empty ? Backdrop.Shade(Gold, .17f) : Light.Ink, UiDpi, LightCenter, window: Extent, view: Scenery);
     // Bubbles rise beside a verdict. A pane that reaches to the sides needs that room for itself.
     Aero.View Scenery => !DockPage ? Aero.View.Quiet : body is { IsDisposed: false } page && page.CardWide > Extent.Width * 96 / Math.Max(1, UiDpi) - 200 ? Aero.View.Shore : Aero.View.Meadow;
-    Point LightCenter => new(Extent.Width / 2, D(NavHeight) + (Extent.Height - D(NavHeight)) * 34 / 100);
+    Point LightCenter => Orb.On && DockPage && body is { IsDisposed: false, Globe: { } globe } page ?
+        new(host.Left + page.Left + globe.Left + globe.Width / 2, host.Top + page.Top - host.AutoScrollPosition.Y + globe.Top + globe.Height / 2) : new(Extent.Width / 2, D(NavHeight) + (Extent.Height - D(NavHeight)) * 34 / 100);
 
     internal List<(string Title, Action Run)> WhoActions()
     {
@@ -601,6 +602,12 @@ internal sealed partial class Home : Form
         int w = Logical(Extent.Width), h = NavHeight;
         int left = (w - LayoutWidth) / 2;
         nav = new Sheet(UiDpi, Black, app.Fonts) { W = w, Bounds = new(0, 0, Extent.Width, D(h)) };
+        if (Orb.On)
+        {
+            // A thin line of gold closes the bar.
+            float mid = Extent.Width / 2f, reach = Math.Min(Extent.Width * .46f, D(560)), at = D(h) - 1;
+            nav.Draws(g => Orb.Rule(g, mid - reach, mid + reach, at, UiDpi / 96f, .55f));
+        }
         int logoH = Compact ? 32 : 38;
         var logo = nav.Button("", left - 7, (h - logoH) / 2, logoH, () =>
         {
@@ -714,6 +721,8 @@ internal sealed partial class Home : Form
                 nav.Invalidate(true);
                 if (Aero.On && DockPage) Invalidate(new Rectangle(0, host.Bottom, Extent.Width, Math.Max(1, Extent.Height - host.Bottom)), false);
             }
+            // The orb on the page takes the movement over where the stage has left it.
+            if (t >= 1 && stage is { IsAnimating: false, Orbit: { } turn } && !turn.Show.Leaves && body is { IsDisposed: false, Globe: { } globe }) globe.Play(turn.Show, turn.Ms);
             // The page that has arrived also stands behind tiles that are still grown.
             if (t >= 1 && dock.Raised is Rectangle over) KeepStrip(over);
             dock.Touch();
@@ -731,6 +740,32 @@ internal sealed partial class Home : Form
         arrivingGround?.Dispose(); arrivingGround = null;
     }
     // A press lasts some fifty milliseconds. The picture of the page that is about to leave is taken in that time.
+    // A page without its orb. The stage lays the living one over it.
+    Canvas? Photo(Rectangle region, bool live)
+    {
+        OrbView.Hidden = Orb.On && ActionButton.Motion;
+        try { return Stage().Shoot(host, region, Light, live); }
+        finally { OrbView.Hidden = false; }
+    }
+    // Where the orb is and what it shows right now, on the stage or on the page.
+    (OrbShow Show, float Ms, OrbShow.State State)? OrbNow()
+    {
+        if (!Orb.On || !ActionButton.Motion) return null;
+        if (stage is { IsDisposed: false, IsAnimating: true, Orbit: { } turn }) return turn.Show.Leaves ? null : (turn.Show, turn.Ms, turn.Show.At(turn.Ms));
+        return body is { IsDisposed: false, Globe: { IsDisposed: false, Visible: true, IsHandleCreated: true } globe } ? (globe.Show, globe.Ms, globe.Now(this)) : null;
+    }
+    // How the orb gets from the old page to the new one.
+    (OrbShow Show, float Ms)? OrbTurn((OrbShow Show, float Ms, OrbShow.State State)? old, bool news, bool play)
+    {
+        if (!Orb.On || !ActionButton.Motion) return null;
+        if (body.Globe is not { } globe) return old is { } gone && play ? (new(OrbShow.Act.Leave, default, default, gone.State), 0) : null;
+        var at = globe.Now(this).Place;
+        if (old is not { } was) return play ? (new(news ? OrbShow.Act.Tell : OrbShow.Act.Appear, globe.Scene, at), news ? 0 : -80) : null;
+        if (news) return (new(OrbShow.Act.Tell, globe.Scene, at, was.State), 0);
+        bool still = Math.Abs(was.State.Place.X - at.X) < 1 && Math.Abs(was.State.Place.Y - at.Y) < 1 && Math.Abs(was.State.Place.R - at.R) < 1;
+        if (still && was.State.Scene == globe.Scene) return (was.Show, was.Ms);
+        return (new(play ? OrbShow.Act.Move : OrbShow.Act.Stir, globe.Scene, at, was.State, force: .7f), 0);
+    }
     Canvas? prepared;
     (Sheet Of, Rectangle Region, Point Scroll, double At) preparedAs;
     void Prepare()
@@ -738,7 +773,7 @@ internal sealed partial class Home : Form
         prepared?.Dispose(); prepared = null;
         if (!ready || !Visible || !ActionButton.Motion || body is not { IsDisposed: false } || Stage().IsAnimating) return;
         var region = Moving();
-        prepared = stage!.Shoot(host, region, Light, live: false);
+        prepared = Photo(region, live: false);
         preparedAs = (body, region, host.AutoScrollPosition, MotionClock.NowMs);
     }
     Canvas? Prepared(Rectangle region)
@@ -791,7 +826,8 @@ internal sealed partial class Home : Form
         var region = Moving(keep);
         MotionClock.Mark("begin");
         StopArrival();
-        Canvas? before = stageKind != null ? Prepared(region) ?? stage.Shoot(host!, region, Light, live: true) : null;
+        Canvas? before = stageKind != null ? Prepared(region) ?? Photo(region, live: true) : null;
+        var orbWas = OrbNow();
         prepared?.Dispose(); prepared = null;
         MotionClock.Mark("old picture");
         stage.Cancel();
@@ -900,42 +936,45 @@ internal sealed partial class Home : Form
             if (Visible && ActionButton.Motion)
             {
                 // The new picture and the start of the change get a frame each, so the dock never waits for them.
-                stage.Hold(region, before);
+                stage.Hold(region, before, orbWas is { } was ? (was.Show, was.Ms) : null);
                 dock.BringToFront();
                 stageStarted = true;
-                bool rested = false;
+                bool rested = false, cast = false;
                 (List<Beat> Parts, Telling? Told)? cut = null;
                 arrive = _ =>
                 {
                     if (!rested) { rested = true; return; }
                     if (arriving == null)
                     {
-                        arriving = stage.Shoot(host, region, Light, live: false);
+                        arriving = Photo(region, live: false);
                         MotionClock.Mark("new picture");
                         if (arriving == null) { StopArrival(); stage.Cancel(); }
                         return;
                     }
                     // Cutting the news into its letters gets a frame of its own too.
                     if (cut == null) { cut = Cut(arriving); if (news) return; }
+                    // The letters of a verdict are cast before they are needed.
+                    if (!cast) { cast = !Orb.On || body.Globe is not { } next || Orb.Warm(next.Scene, next.R, 4); if (Orb.On) return; }
                     var (parts, told) = cut.Value;
                     var picture = arriving; arriving = null;
                     var empty = arrivingGround!; arrivingGround = null;
                     StopArrival();
-                    stage.Start(region, null, picture, empty, parts, soft, told);
+                    stage.Start(region, null, picture, empty, parts, soft, told, OrbTurn(orbWas, news, true));
                     dock.BringToFront();
                 };
                 MotionClock.Subscribe(arrive);
             }
-            else if (stage.Shoot(host, region, Light, live: false) is { } after)
+            else if (Photo(region, live: false) is { } after)
             {
                 var (parts, told) = Cut(after);
                 var empty = arrivingGround!; arrivingGround = null;
-                stage.Start(region, before, after, empty, parts, soft, told);
+                stage.Start(region, before, after, empty, parts, soft, told, OrbTurn(orbWas, news, true));
                 stageStarted = true;
                 dock.BringToFront();
             }
             else before.Dispose();
         }
+        if (!stageStarted && body.Globe is { } calm && OrbTurn(orbWas, false, false) is { } on) calm.Play(on.Show, on.Ms);
         if (!stageStarted) { Light.Blend(1); nav!.Invalidate(true); dock.Invalidate(); }
 
         if (Visible && !navFromKeyboard) body.ReleaseMarkers();
@@ -989,12 +1028,14 @@ internal sealed partial class Home : Form
             left = Math.Max(0, X(still));
             list.Add(new(new(0, 0, left, region.Height), 0, 0, 0, 1, true));
         }
+        int orbRow = -1;
         var starts = new List<(int Top, float Scale, int[] Cuts)> { (0, 1, []) };
         foreach (var (y, beat) in body.Beats)
         {
             int top = Y(y);
             if (top <= starts[^1].Top) { if (top == starts[^1].Top || starts.Count == 1) starts[^1] = (starts[^1].Top, beat.Scale, beat.Cuts); continue; }
             if (top >= region.Height) break;
+            if (body.GlobeBand is { } band && y == band.Top) orbRow = starts.Count;
             starts.Add((top, beat.Scale, beat.Cuts));
         }
         // A new subject waits until the old one is nearly gone, their lines stand in the same places.
@@ -1003,13 +1044,26 @@ internal sealed partial class Home : Form
         {
             int top = starts[i].Top, bottom = i + 1 < starts.Count ? starts[i + 1].Top : region.Height, x = left;
             float at = delay;
+            if (i == orbRow)
+            {
+                // Beside the orb the numbers come out of it, one after another. The orb itself is not part of the picture.
+                bool tells = kind == StageTransitionKind.ItemSwap && Page == 0;
+                float first = tells ? OrbShow.Contact + 150 : delay + 20;
+                for (int n = 0; n < body.Flanks.Count; n++)
+                {
+                    var (area, side) = body.Flanks[n];
+                    list.Add(new(new(X(area.X), Y(area.Y), D(area.Width), D(area.Height)), first + n * 42, kind is StageTransitionKind.ItemSwap ? D(-22) * side : dx, 0));
+                }
+                delay = tells ? OrbShow.Contact + 210 : delay + 26;
+                continue;
+            }
             foreach (int edge in starts[i].Cuts.Select(X).Append(region.Width))
             {
                 if (edge <= x) continue;
                 list.Add(new(new(x, top, edge - x, bottom - top), at, dx, dy, starts[i].Scale));
                 x = edge; at += 30;
             }
-            delay = Math.Min(150, delay + (delay < 66 || kind is not (StageTransitionKind.ItemSwap or StageTransitionKind.ItemTurn) ? 26 : 20));
+            delay = Math.Min(Math.Max(150, delay), delay + (delay < 66 || kind is not (StageTransitionKind.ItemSwap or StageTransitionKind.ItemTurn) ? 26 : 20));
         }
         return list;
     }
@@ -1117,7 +1171,13 @@ internal sealed partial class Home : Form
         int height = art + 24 + 42 + (item != null ? (P.PlanPending ? 26 : 48) + (stats.Count > 0 ? 74 : 8) : 30) + (goal == "" ? 0 : body.TextHeight(goal, text, 14) + 8) + 56 + 36;
         int y = open ? 0 : Math.Max(0, (Room - height) / 2), cx = W / 2;
 
-        body.SlotArt(slot, cx - art / 2, y, art); y += art + 4;
+        if (Orb.On)
+        {
+            int r = Math.Clamp((int)((Room - (height - art)) / 2 / Orb.Reach), 34, open ? 46 : 78);
+            y = open ? 0 : Math.Max(0, (Room - (height - art) - Sheet.OrbHigh(r)) / 2);
+            y = body.OrbAt(new("", 0, item == null ? Obsidian.InkGhost : item.Rarity is "Normal" or "" ? Gold : Obsidian.ItemInk(item), slot), cx, y, r) + 4;
+        }
+        else { body.SlotArt(slot, cx - art / 2, y, art); y += art + 4; }
         body.Mark(y);
         body.Center(slot, 0, y, W, 22, 15, Muted); y += 22;
         if (item != null)

@@ -11,6 +11,7 @@ namespace Lens;
 internal sealed class GlassBar : Control
 {
     static readonly ConditionalWeakTable<Control, Watch> known = [];
+    static bool Shown => Aero.On || Orb.On;
     readonly Control page;
     Info now;
     bool hot;
@@ -47,7 +48,7 @@ internal sealed class GlassBar : Control
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
-            if (Aero.On && m.Msg is 0x0003 or 0x0005 or 0x000C or 0x000F or 0x0085 or 0x0100 or 0x0115 or 0x020A) Sync();
+            if (Shown && m.Msg is 0x0003 or 0x0005 or 0x000C or 0x000F or 0x0085 or 0x0100 or 0x0115 or 0x020A) Sync();
         }
         internal void Sync()
         {
@@ -57,7 +58,7 @@ internal sealed class GlassBar : Control
             {
                 var info = new Info { Size = Marshal.SizeOf<Info>(), Mask = 0x17 };
                 var place = new BarInfo { Size = Marshal.SizeOf<BarInfo>(), States = new int[6] };
-                bool shown = Aero.On && page.Visible && GetScrollBarInfo(page.Handle, -5, ref place) && (place.States[0] & 0x8000) == 0 && place.Right > place.Left;
+                bool shown = Shown && page.Visible && GetScrollBarInfo(page.Handle, -5, ref place) && (place.States[0] & 0x8000) == 0 && place.Right > place.Left;
                 if (!shown) { if (Bar is { Visible: true }) Bar.Visible = false; return; }
                 bool moves = GetScrollInfo(page.Handle, 1, ref info) && (place.States[0] & 1) == 0 && info.Max - info.Min >= info.Page;
                 if (!moves) info = default;
@@ -95,6 +96,7 @@ internal sealed class GlassBar : Control
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using var shape = Theme.Round(thumb, thumb.Width / 2);
         bool lit = hot || grab >= 0;
+        if (Orb.On) { Orb.Rod(g, thumb, lit ? 1 : 0); g.Restore(saved); return; }
         using (var glass = new LinearGradientBrush(RectangleF.Inflate(thumb, 1, 1), Color.FromArgb(lit ? 230 : 160, 226, 247, 255), Color.FromArgb(lit ? 190 : 110, 128, 206, 246), 0f)) g.FillPath(glass, shape);
         using (var rim = new Pen(Color.FromArgb(lit ? 220 : 130, 236, 251, 255))) g.DrawPath(rim, shape);
         g.Restore(saved);

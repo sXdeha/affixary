@@ -6,8 +6,9 @@ public static partial class Words {
     public static string FocusCompact => English?"Compact view":"Kompakt görünüm";
     public static string FocusExpand => English?"Expanded view":"Geniş görünüm";
     public static string ThemeTitle => English?"Theme":"Tema";
-    public static string DescTheme => English?"Black for OLED screens, or Aero with sky, water and glass.":"OLED ekranlar için Siyah ya da gökyüzü, su ve camla Aero.";
+    public static string DescTheme => English?"Obsidian with old gold and a glass orb, plain Black, or Aero with sky and water.":"Eski altın ve cam küreyle Obsidyen, sade Siyah ya da gökyüzü ve suyla Aero.";
     public static string ThemeBlack => English?"Black":"Siyah";
+    public static string ThemeOrb => English?"Obsidian":"Obsidyen";
     public static string AccentColor => English?"Accent color":"Vurgu rengi";
     public static string DescAccentColor => English?"Highlight and selection color across the app.":"Uygulama genelindeki vurgu ve seçim rengi.";
     public static string AccentName(string id) => id switch

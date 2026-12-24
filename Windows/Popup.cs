@@ -185,18 +185,23 @@ internal sealed partial class Popup : Form
         var image = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
         using var g = Graphics.FromImage(image);
         g.Clear(Black);
+        if (orb != null) { using var halo = Backdrop.Light(Backdrop.Shade(IsLoading ? Gold : cue.Ink, .22f), w, 300 * dpi / 96); g.DrawImageUnscaled(halo.Image, (w - halo.W) / 2, (int)orb.At.Y - halo.H / 2); return image; }
         var tone = Backdrop.Shade(IsLoading || Bridge ? Gold : cue.Id != 0 ? cue.Ink : EdgeAccent, .19f);
         if (Aero.On) { using var scene = Aero.Ground(new(w, h), dpi, tone, new(w / 2f, 100 * dpi / 96f), new(w * 5 / 4, 330 * dpi / 96), airy ? Aero.View.Card : Aero.View.Plain); g.DrawImageUnscaled(scene.Image, 0, 0); return image; }
         using var light = Backdrop.Light(tone, w * 5 / 4, 330 * dpi / 96);
         g.DrawImageUnscaled(light.Image, (w - light.W) / 2, 100 * dpi / 96 - light.H / 2);
         return image;
     }
-    internal void PaintGround(Graphics g, Point at)
+    internal void PaintGround(Graphics g, Point at, bool whole = true)
     {
         g.Clear(Black);
         // While the light changes the toolbar shows the same moment as the panel behind it.
         if (show != null && shownMs >= 0) g.DrawImageUnscaled(show.Ground.Image, -at.X, -at.Y);
         else if (glow != null) g.DrawImageUnscaled(glow, (Width - glow.Width) / 2 - at.X, -at.Y);
+        // The window of the buttons leaves the place of the orb free. In a picture made of both it is drawn here.
+        if (orb == null || !whole || glow == null) return;
+        float mid = (Width - glow.Width) / 2 - at.X;
+        orb.Lines(g, mid, -at.Y, 1); orb.Show.Paint(g, OrbNow, mid, -at.Y, orb.At);
     }
     void Outline(Graphics g, int w, int h)
     {
@@ -213,6 +218,7 @@ internal sealed partial class Popup : Form
     {
         // Without a line above it the name moves up, with one everything keeps clear of the toolbar.
         int w = s.W, cx = w / 2, top = context == "" ? 45 : 61, word = top + 30;
+        if (Orb.On) return OrbHero(s, context, name, action, ink, item, doctor);
         s.Center(Theme.Short(context, 64), 0, 41, w, 20, 13, Obsidian.InkMuted);
         if (doctor) s.Center(name, 0, top, w, 28, Odak.Compact, White, true); else s.CenterItem(name, cx, top, w, 19, 28, item);
         int icon = cue.Id == 0 ? 0 : 36, gap = icon == 0 ? 0 : 12;
@@ -225,6 +231,56 @@ internal sealed partial class Popup : Form
         cueAt = new(s.Pad + (left + icon / 2f) * u, (word + 29) * u);
         verdictPart = new(0, s.Px(word), s.Px(PanelWidth), s.Px(58));
         return word + 63;
+    }
+    // The orb on the card: what it shows, how long it has been moving, and what was there before.
+    OrbCard? orb, orbOld;
+    OrbShow.State? orbWas;
+    float orbMs;
+    double orbLast;
+    string orbSlot = "";
+    const int OrbR = 36, OrbY = 58;
+    internal bool HasOrb => orb != null;
+    internal bool Settling => settling;
+    internal Rectangle? WordPlace => orb is { Word: not "" } ? verdictPart : null;
+    internal (PointF At, float R)? OrbPlace => orb == null ? null : (orb.At, orb.R);
+    OrbShow.State? OrbState() => orb?.Show.At(OrbNow);
+    OrbCard Card(Sheet s, OrbScene scene, string word = "", int px = 0, float ground = 0, Color ink = default)
+    {
+        var at = new PointF(s.Px(PanelWidth) / 2, s.Px(OrbY)); float r = s.Px(OrbR);
+        var place = new global::Lens.OrbPlace(at.X, at.Y, r);
+        return new(new OrbShow(scene.Waiting ? OrbShow.Act.Appear : OrbShow.Act.Rest, scene, place, skull: false), 0, at, r, word, px, new(at.X, ground), ink);
+    }
+    // The movement that belongs to what the panel does. A turned or a new card strikes, an unfolded one only goes on.
+    void AimOrb(PanelShow.Act act)
+    {
+        if (orb == null) return;
+        var place = new global::Lens.OrbPlace(orb.At.X, orb.At.Y, orb.R); var scene = orb.Show.Scene;
+        OrbShow next; float from = 0;
+        if (scene.Waiting) next = new(orbWas == null ? OrbShow.Act.Appear : OrbShow.Act.Move, scene, place, orbWas is { } w ? w with { Place = place } : null, skull: false);
+        else if (act is PanelShow.Act.Arrive or PanelShow.Act.Turn) next = new(OrbShow.Act.Tell, scene, place, orbWas is { } was ? was with { Place = place } : null, OrbCard.Hit, false);
+        else next = new(OrbShow.Act.Stir, scene, place, orbWas is { } held ? held with { Place = place } : null, skull: false, force: .5f);
+        orb = orb with { Show = next, From = from, Old = orbOld };
+        orbWas = null; orbOld = null; orbMs = 0;
+        if (layer == null || plain == null || scene.Waiting) return;
+        // The finished picture gets the smoke as it will stand when it has come to rest.
+        using var g = Graphics.FromImage(layer);
+        g.DrawImageUnscaled(plain, 0, 0); orb.Rest(g, 0);
+    }
+    int OrbHero(Sheet s, string context, string name, string action, Color ink, Item? item, bool doctor)
+    {
+        int w = s.W, cx = w / 2, y = OrbY + (int)MathF.Ceiling(OrbR * Orb.Reach);
+        if (context != "") { s.Center(Theme.Short(context, 64), 0, y - 1, w, 18, 13, Obsidian.InkMuted); y += 18; } else y += 3;
+        if (doctor) s.Center(name, 0, y, w, 26, Odak.Compact, White, true); else s.CenterItem(name, cx, y, w, 20, 26, item);
+        y += 27;
+        var (size, high) = s.FitWord(action, w - 10, 50, 21);
+        int room = Math.Max(34, Math.Min(high, size + 1));
+        #if VERIFY_UI
+        s.Painted.Add(action);
+        #endif
+        orb = Card(s, new("", cue.Id, cue.Ink, orbSlot), action, s.Px(size), s.Px(y) + s.Px(room) / 2f + s.Px(size) * .33f, ink);
+        airy = false; cueUnit = s.ScaleDpi / 96f; cueAt = orb.At;
+        verdictPart = new(0, s.Px(y), s.Px(PanelWidth), s.Px(room + 2));
+        return y + room + 6;
     }
     int Deltas(Sheet s, IReadOnlyList<Obsidian.DeltaRow> rows, int y)
     {
@@ -257,7 +313,7 @@ internal sealed partial class Popup : Form
     {
         int dpi = Scaled(previewDpi ?? DeviceDpi, app.S.PanelScale, PanelWidth, area.Width);
         verdictPart = Rectangle.Empty; airy = false; columnParts = []; columnCells = []; columns = [];
-        plain?.Dispose(); glow?.Dispose(); plain = glow = null;
+        plain?.Dispose(); glow?.Dispose(); plain = glow = null; orb = null; orbSlot = "";
         if (HasCards || Notice != null || Bridge || IsLoading)
         {
             // Render without creating a native window for every line of text.
@@ -281,7 +337,7 @@ internal sealed partial class Popup : Form
                 using (var g = Graphics.FromImage(plain)) sheet.Render(g);
                 if (previewDpi == null && !NoMotion && !ReducedFadeOnly) CutColumns();
                 var image = (Bitmap)plain.Clone();
-                using (var g = Graphics.FromImage(image)) if (HasCards || Notice != null) cue.Draw(g, cueAt.X, cueAt.Y, cueUnit, 1);
+                using (var g = Graphics.FromImage(image)) if (orb != null) orb.Rest(g, 0); else if (HasCards || Notice != null) cue.Draw(g, cueAt.X, cueAt.Y, cueUnit, 1);
                 return image;
             }
         }
@@ -305,7 +361,7 @@ internal sealed partial class Popup : Form
 
     int NoticePanel(Sheet s, GearNotice n)
     {
-        cue = LensCue.Gear(n);
+        cue = LensCue.Gear(n); orbSlot = n.Slot;
         var known = n.IsError || n.IsWarning ? null : app.P.At(n.Slot);
         int y = Hero(s, n.Slot, n.ItemName, n.StatusLabel, EdgeAccent, known?.Name == n.ItemName ? known : null);
         var names = new[] { n.ItemName, n.PreviousName ?? "" }.Where(ItemHighlight.IsValidItemName).ToArray();
@@ -326,6 +382,14 @@ internal sealed partial class Popup : Form
     int LoadingPanel(Sheet s)
     {
         var item = app.Queue.Active.FirstOrDefault() ?? app.Queue.Waiting.FirstOrDefault();
+        if (Orb.On)
+        {
+            string slot = item != null && Slots.For(item.Kind) is [var first, ..] ? first : "";
+            orb = Card(s, new("", 0, Gold, slot, true));
+            int y = OrbY + (int)MathF.Ceiling(OrbR * Orb.Reach) + 4;
+            if (item == null) s.Center(app.P.Plan, 0, y, s.W, 28, 17, White, true); else s.CenterItem(item.Name, s.W / 2, y, s.W, 20, 28, item);
+            return y + 58;
+        }
         if (item == null) s.Center(app.P.Plan, 0, 42, s.W, 28, 17, White, true); else s.CenterItem(item.Name, s.W / 2, 42, s.W, 19, 28, item);
         return 84;
     }

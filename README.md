@@ -8,7 +8,7 @@
   <a href="README.tr.md">Türkçe</a>
 </p>
 
-![Affixary showing the verdict Equip for a pair of boots, with the stats gained and lost](docs/images/home.png)
+![Affixary showing the verdict Equip inside a green glass orb, with the stats gained and lost on both sides](docs/images/home.png)
 
 You pick up a rare, and now you are doing math. Is 34 life worth losing the cold resistance? Are you still capped? Does your build even want this?
 
@@ -36,11 +36,11 @@ Here the ring costs 30% Fire Resistance, and boots copied a little earlier bring
 
 ![The Build page suggesting the amulet as the next upgrade](docs/images/build.png)
 
-## Two looks
+## Three looks
 
-Affixary is black by default, made for OLED screens. If you miss the glossy late 2000s, switch **Settings → General → Theme** to **Aero**. The pages and buttons stay in the same place, and the card in the game changes with it.
+The pictures above show **Obsidian**, the look a new installation starts with. Its sounds of iron, coins and glass are made by the app itself. **Settings → General → Theme** has two more: a plain **Black** for OLED screens, and **Aero** for anyone who misses the glossy late 2000s. The pages and buttons stay in the same place, and the card in the game changes with the look.
 
-![The same verdict in the Aero look, with blue sky, grass, bubbles and a glass dock](docs/images/aero.png)
+![The same verdict in the Black look and in the Aero look with blue sky, grass and bubbles](docs/images/looks.png)
 
 ## Getting started
 

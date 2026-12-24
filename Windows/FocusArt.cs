@@ -97,6 +97,7 @@ internal static class FocusArt
     internal static void Slot(Graphics g, Rectangle box, string slot, float opacity = 1f, Color? ink = null)
     {
         if (!Slots.All.Contains(slot)) { Mark(g, Rectangle.Inflate(box, -box.Width / 5, -box.Height / 5), Soft); return; }
+        if (Orb.On && Orb.Picture(slot) is { } picture) { Orb.Lay(g, Orb.Gear(picture, box.Width, ink), box.X, box.Y, opacity); return; }
         string? key = SlotIconKey(slot);
         var bmp = key == null ? null : LoadSlotIcon(key, box.Width <= 40);
         if (bmp == null) { Mark(g, Rectangle.Inflate(box, -box.Width / 5, -box.Height / 5), Soft); return; }
@@ -244,7 +245,7 @@ internal sealed partial class Sheet
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TranslateTransform(Pad + Px(x), Px(y));
             g.ScaleTransform(Px(16) / 16f, Px(16) / 16f);
-            using var p = new Pen(Soft, 1.1f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+            using var p = new Pen(Orb.On ? Gold : Soft, 1.1f) { LineJoin = Orb.On ? LineJoin.Miter : LineJoin.Round, StartCap = Orb.On ? LineCap.Flat : LineCap.Round, EndCap = Orb.On ? LineCap.Flat : LineCap.Round };
             FocusArt.DrawStatGlyph(g, stat, p);
             g.Restore(save);
         });

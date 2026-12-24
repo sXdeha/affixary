@@ -136,6 +136,7 @@ internal sealed class Backdrop : IDisposable
     internal Point Center { get; private set; }
     internal Color Ink => key.Ink;
     float mix = 1;
+    bool moved;
 
     internal static Color Shade(Color ink, float strength) => Color.FromArgb(
         (int)(ink.R * strength), (int)(ink.G * strength), (int)(ink.B * strength));
@@ -145,7 +146,10 @@ internal sealed class Backdrop : IDisposable
     {
         if (!Aero.On) view = Aero.View.Quiet;
         var scene = !Aero.On ? Size.Empty : window.IsEmpty ? new(dpi * width / 96, dpi * height / 96) : window;
-        Center = Aero.On ? new(scene.Width / 2, scene.Height / 2) : center;
+        var middle = Aero.On ? new(scene.Width / 2, scene.Height / 2) : center;
+        // In the orb look the light stands behind the orb, wherever the page has put it.
+        if (Orb.On && now != null && middle != Center) moved = true;
+        Center = middle;
         if (key == (ink, dpi, scene, view) && now != null) return false;
         bool blend = now != null && key.Dpi == dpi && key.Scene == scene;
         old?.Dispose(); old = blend ? now : null;
@@ -161,9 +165,9 @@ internal sealed class Backdrop : IDisposable
     // Returns true while the color is changing, so nothing is painted again for a light that stays the same.
     internal bool Blend(float t)
     {
-        bool changing = old != null;
+        bool changing = old != null || moved;
         mix = Math.Clamp(t, 0, 1);
-        if (mix >= 1) { old?.Dispose(); mid?.Dispose(); old = mid = null; }
+        if (mix >= 1) { old?.Dispose(); mid?.Dispose(); old = mid = null; moved = false; }
         return changing;
     }
     Canvas Mixed()

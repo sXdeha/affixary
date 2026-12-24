@@ -50,7 +50,11 @@ internal static class Theme
     public static string Level(Profile p) => p.EffectiveLevel == 0 ? Words.LevelUnknown : "Level " + p.EffectiveLevel + (p.Progress != null ? " (log)" : p.LastLogLevel > p.Level ? Words.Saved : "");
     public static string Short(string s, int n) => s.Length > n ? s[..(n - 1)] + "…" : s;
     // Windows 11 cuts the corners of a frameless window. Older versions ignore the request.
-    internal static void RoundCorners(Control form) { int round = 2; _ = DwmSetWindowAttribute(form.Handle, 33, ref round, 4); }
+    internal static void RoundCorners(Control form)
+    {
+        int round = Orb.On ? 1 : 2, rim = 90 | 72 << 8 | 46 << 16; _ = DwmSetWindowAttribute(form.Handle, 33, ref round, 4);
+        if (Orb.On) _ = DwmSetWindowAttribute(form.Handle, 34, ref rim, 4);
+    }
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window, int attr, ref int value, int size);
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
     static extern int SetWindowTheme(IntPtr hwnd, string name, string? id);
@@ -71,16 +75,21 @@ internal static class Theme
         // The title bar continues the upper edge of the page.
         int yes = 1, edge = Aero.On ? 6 | 44 << 8 | 104 << 16 : 0;
         DwmSetWindowAttribute(f.Handle, 20, ref yes, 4); DwmSetWindowAttribute(f.Handle, 35, ref edge, 4);
+        // A thin bronze line around the whole window. The other looks keep the one Windows draws.
+        int rim = Orb.On ? 74 | 58 << 8 | 36 << 16 : -1;
+        DwmSetWindowAttribute(f.Handle, 34, ref rim, 4);
     }
     internal static Font Face(int size, bool strong = false, string? family = null) =>
         family != null ? new Font(family, size, FontStyle.Regular, GraphicsUnit.Pixel) : Obsidian.CreateFont(size, strong);
     internal static void Draw(Graphics g, string text, Font font, Rectangle rect, Color color, bool right = false, bool center = false)
     {
+        if (Orb.On && text.Length == 1 && text[0] >= '\uE700' && Orb.Sign(g, text, rect, color)) return;
         TextRenderer.DrawText(g, text, font, rect, color, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis |
             TextFormatFlags.VerticalCenter | (right ? TextFormatFlags.Right : center ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left));
     }
     internal static GraphicsPath Round(RectangleF r, float radius)
     {
+        if (Orb.Shape(r, radius) is { } cut) return cut;
         GraphicsPath path = new();
         float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
         if (d <= 1) { path.AddRectangle(r); return path; }
@@ -97,6 +106,7 @@ internal static class Theme
         var saved = g.Save();
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        if (Orb.On) { Orb.Switch(g, r, on, held, hover, enabled, focus); g.Restore(saved); return; }
         float u = r.Height / 26f;
         Color off = Obsidian.Mix(Obsidian.SwitchOff, Obsidian.LineBright, hover * .35f), lit = Obsidian.Mix(Obsidian.ItemGold, Obsidian.AccentLight, hover * .3f);
         Color fill = Obsidian.Mix(off, lit, on);
@@ -127,6 +137,7 @@ internal static class Theme
     }
     internal static GraphicsPath Box(Rectangle rect, int radius)
     {
+        if (Orb.Shape(rect, radius) is { } cut) return cut;
         GraphicsPath path = new();
         if (radius <= 0) { path.AddRectangle(rect); return path; }
         int d = Math.Min(radius * 2, Math.Min(rect.Width, rect.Height));
@@ -324,7 +335,7 @@ internal class ActionButton : Button
         g.FillRectangle(sheen, ClientRectangle);
         g.Restore(state);
     }
-    protected override void OnMouseDown(MouseEventArgs e) { pressed = e.Button == MouseButtons.Left; Animate(); base.OnMouseDown(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { pressed = e.Button == MouseButtons.Left; if (pressed) Chime.Touch(Kind == "toggle" ? Forge.On : Kind == "toggleOn" ? Forge.Off : Kind.StartsWith("nav") || Kind.StartsWith("seg") || Kind.StartsWith("cat") ? Forge.Page : Forge.Slot); Animate(); base.OnMouseDown(e); }
     protected override void OnMouseUp(MouseEventArgs e) { pressed = false; Animate(); base.OnMouseUp(e); }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -349,6 +360,7 @@ internal class ActionButton : Button
                 using var path = Box(new Rectangle(0, 0, Width - 1, Height - 1), D(Obsidian.RadiusSharp));
                 using var bg = new SolidBrush(activeCat ? Obsidian.Well : Mix(ground, Obsidian.Surface, light));
                 if (Aero.On) Aero.Glass(g, new(0, 0, Width - 1, Height - 1), D(Obsidian.RadiusSharp), dpi / 96f, light, 0, activeCat ? 1 : light, activeCat ? Gold : null);
+                else if (Orb.On) Orb.Plate(g, new(0, 0, Width - 1, Height - 1), D(Obsidian.RadiusSharp), dpi / 96f, light, 0, activeCat ? 1 : light, activeCat ? Gold : null);
                 else g.FillPath(bg, path);
                 Color fgCat = !Enabled ? Obsidian.InkGhost : activeCat ? Gold : Mix(Obsidian.InkMuted, White, light);
                 int tx = D(12);
@@ -366,8 +378,9 @@ internal class ActionButton : Button
                 using var path = Box(new Rectangle(0, 0, Width - 1, Height - 1), D(14));
                 using var bg = new SolidBrush(activeOffer ? Obsidian.Pill : Color.FromArgb((int)(150 * light), Obsidian.Pill));
                 if (Aero.On) Aero.Glass(g, new(0, 0, Width - 1, Height - 1), D(14), dpi / 96f, light, pressAmt, activeOffer ? 1 : light);
+                else if (Orb.On) Orb.Plate(g, new(0, 0, Width - 1, Height - 1), D(14), dpi / 96f, light, pressAmt, activeOffer ? 1 : light, activeOffer ? OfferColor : null);
                 else { g.FillPath(bg, path); PaintSpotlight(g, path, Gold, 22); }
-                if (activeOffer)
+                if (activeOffer && !Orb.On)
                 {
                     using var border = new Pen(OfferColor, Math.Max(1f, 1.5f * dpi / 96f));
                     g.DrawPath(border, path);
@@ -382,7 +395,7 @@ internal class ActionButton : Button
                 int sz = string.IsNullOrEmpty(Text) ? D(24) : D(26);
                 int my = (Height - sz) / 2;
                 int mx = string.IsNullOrEmpty(Text) ? (Width - sz) / 2 : D(4);
-                FocusArt.Mark(g, new Rectangle(mx, my, sz, sz), Mix(Obsidian.Ink, White, light));
+                FocusArt.Mark(g, new Rectangle(mx, my, sz, sz), Orb.On ? Color.White : Mix(Obsidian.Ink, White, light));
                 if (!string.IsNullOrEmpty(Text))
                     Draw(g, Text, Font, new Rectangle(mx + sz + D(10), 0, Width - (mx + sz + D(10)), Height), White);
             }
@@ -417,12 +430,22 @@ internal class ActionButton : Button
                     }
                     int text = TextRenderer.MeasureText(Rank.Set, small, Size.Empty, TextFormatFlags.NoPadding).Width, high = D(16);
                     var chip = new Rectangle(x, y + (half - high) / 2, text + D(RankChip), high);
-                    using (var shape = Box(chip, high / 2))
-                    using (var fill = new SolidBrush(Color.FromArgb(16 + (int)(14 * light), 255, 255, 255)))
-                    using (var rim = new Pen(Color.FromArgb(34, 255, 255, 255))) { g.FillPath(fill, shape); g.DrawPath(rim, shape); }
-                    Draw(g, Rank.Set, small, chip, Mix(Obsidian.InkSoft, White, light), false, true);
+                    if (Orb.On)
+                    {
+                        // A stone parts the two, as on a clasp.
+                        if (Rank.Level > 0) Orb.Lozenge(g, x + D(1), y + half / 2f + (dpi / 96f), 3.2f * (dpi / 96f), 3.2f * (dpi / 96f), Obsidian.Brass);
+                        Draw(g, Rank.Set, small, new Rectangle(x + (Rank.Level > 0 ? D(10) : 0), y, text + D(2), half), Mix(Obsidian.InkMuted, Obsidian.InkSoft, light));
+                    }
+                    else
+                    {
+                        using (var shape = Box(chip, high / 2))
+                        using (var fill = new SolidBrush(Color.FromArgb(16 + (int)(14 * light), 255, 255, 255)))
+                        using (var rim = new Pen(Color.FromArgb(34, 255, 255, 255))) { g.FillPath(fill, shape); g.DrawPath(rim, shape); }
+                        Draw(g, Rank.Set, small, chip, Mix(Obsidian.InkSoft, White, light), false, true);
+                    }
                 }
             }
+            else if (Orb.On) Orb.Tab(g, Text, Font, ClientRectangle, selected ? Obsidian.AccentLight : Mix(Obsidian.InkMuted, Obsidian.Ink, light), selected);
             else Draw(g, Text, Font, ClientRectangle, ink, false, true);
             if (focus)
             {
@@ -477,20 +500,22 @@ internal class ActionButton : Button
             var segRect = new Rectangle(D(1), D(1), Width - D(2) - 1, Height - D(2) - 1);
             using var path = Box(segRect, segRect.Height / 2);
             using var bg = new SolidBrush(fill);
-            if (!Aero.On) { g.FillPath(bg, path); PaintSpotlight(g, path, Gold, 18); }
+            if (Orb.On) { if (Enabled) Orb.Plate(g, segRect, segRect.Height / 2f, dpi / 96f, light, pressAmt, activeSeg ? Bare ? 0 : 1 : light * .8f, activeSeg ? Gold : null); }
+            else if (!Aero.On) { g.FillPath(bg, path); PaintSpotlight(g, path, Gold, 18); }
             else if (Enabled) Aero.Glass(g, segRect, segRect.Height / 2f, dpi / 96f, light, pressAmt, activeSeg ? Bare ? 0 : 1 : light * .8f, activeSeg ? Gold : null);
             if (focus)
             {
                 using var pen = new Pen(Gold, Math.Max(1f, 1.5f * dpi / 96f));
                 g.DrawPath(pen, path);
             }
+            if (Orb.On && activeSeg && Enabled) fgSeg = Obsidian.AccentLight;
             Draw(g, Text, Font, ClientRectangle, fgSeg, false, true);
             return;
         }
 
         // 4. Pills. One filled with the accent, the others quiet. A press sinks the whole shape a little.
         Color face = primary ? Gold : on ? Mix(Obsidian.Pill, Gold, .18f) : quiet ? ground : Obsidian.Pill;
-        Color fg = primary ? Obsidian.Void : on ? Gold : TextInk ?? (quiet ? Obsidian.InkSoft : Obsidian.Ink);
+        Color fg = primary ? Orb.On ? Obsidian.AccentLight : Obsidian.Void : on ? Gold : TextInk ?? (quiet ? Obsidian.InkSoft : Obsidian.Ink);
         if (!Enabled)
         {
             face = quiet ? ground : primary ? Mix(Obsidian.Void, Gold, 0.16f) : Obsidian.Surface;
@@ -547,9 +572,15 @@ internal class ActionButton : Button
                 if (primary && Enabled) Aero.Jelly(g, bounds, rad, u, Gold, light, pressAmt);
                 else Aero.Glass(g, bounds, rad, u, light, pressAmt, seen, on ? Gold : null);
             }
+            else if (Orb.On)
+            {
+                float u = dpi / 96f;
+                if (primary) Orb.Seal(g, bounds, u, Gold, light, pressAmt, Enabled ? 1 : .5f);
+                else Orb.Plate(g, bounds, rad, u, light, pressAmt, quiet ? Math.Max(light, pressAmt) : Enabled ? 1 : .5f, on ? Gold : null);
+            }
             else g.FillPath(bg, path);
             if (Enabled && primary) PaintSheen(g, path);
-            else if (Enabled && !quiet && !Aero.On) PaintSpotlight(g, path, on ? Gold : White, on ? 22 : 16);
+            else if (Enabled && !quiet && !Aero.On && !Orb.On) PaintSpotlight(g, path, on ? Gold : White, on ? 22 : 16);
             if (focus && primary && Enabled)
             {
                 using var outer = new Pen(Obsidian.Ink);
@@ -563,7 +594,7 @@ internal class ActionButton : Button
                 using var pen = new Pen(Gold, Math.Max(1f, 1.5f * dpi / 96f));
                 g.DrawPath(pen, path);
             }
-            else if (Enabled && !primary && !quiet && !Aero.On)
+            else if (Enabled && !primary && !quiet && !Aero.On && !Orb.On)
             {
                 // A light caught by the upper edge, so a dark pill still reads as something to press.
                 using var rim = new LinearGradientBrush(RectangleF.Inflate(bounds, 1, 1), Color.FromArgb(26 + (int)(20 * light), 255, 255, 255), Color.FromArgb(4, 255, 255, 255), 90f);
@@ -588,10 +619,10 @@ internal class ActionButton : Button
 // beyond the cap stay local to the sheet, so monitor changes cannot grow the pool forever.
 internal sealed class UiFonts : IDisposable
 {
-    readonly Dictionary<(int, bool, bool, bool), Font> pool = new();
+    readonly Dictionary<(int, bool, bool, int), Font> pool = new();
     internal Font? Get(int px, bool bold, bool display, bool item = false)
     {
-        var key = (item ? -px : px, bold, display, Aero.On);
+        var key = (item ? -px : px, bold, display, Orb.On ? 2 : Aero.On ? 1 : 0);
         if (pool.TryGetValue(key, out var face)) return face;
         if (pool.Count >= 72) return null;
         return pool[key] = item ? Obsidian.ItemFace(px) : Obsidian.CreateFont(px, bold, false, display);
@@ -937,6 +968,7 @@ internal sealed partial class Sheet : Panel
         var prev = g.SmoothingMode;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         if (Aero.On) { Aero.Well(g, rect, Px(Obsidian.RadiusSharp), ScaleDpi / 96f, focused); g.SmoothingMode = prev; return; }
+        if (Orb.On) { Orb.Field(g, rect, ScaleDpi / 96f, focused); g.SmoothingMode = prev; return; }
         using var path = Box(rect, Px(Obsidian.RadiusSharp));
         using var fill = new SolidBrush(Obsidian.Surface);
         using var pen = new Pen(focused ? Gold : Obsidian.Hairline, focused ? Math.Max(1f, 1.5f * ScaleDpi / 96f) : 1);
@@ -1024,6 +1056,7 @@ internal sealed class LensMenuRenderer : ToolStripProfessionalRenderer
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
     {
         var rect = new Rectangle(Point.Empty, e.Item.Size);
+        if (Orb.On) { Orb.Line(e.Graphics, rect, e.Item.Owner!.DeviceDpi / 96f, e.Item.Selected && e.Item.Enabled); return; }
         if (e.Item.Selected && e.Item.Enabled)
         {
             if (!Aero.On) e.Graphics.Clear(Obsidian.Surface);
@@ -1068,7 +1101,7 @@ internal sealed class LensMenuRenderer : ToolStripProfessionalRenderer
         public override Color ImageMarginGradientBegin => Obsidian.Surface;
         public override Color ImageMarginGradientMiddle => Obsidian.Surface;
         public override Color ImageMarginGradientEnd => Obsidian.Surface;
-        public override Color MenuBorder => Obsidian.LineBright;
+        public override Color MenuBorder => Orb.On ? Obsidian.Line : Obsidian.LineBright;
         public override Color MenuItemBorder => Obsidian.Elevated;
         public override Color MenuItemSelected => Obsidian.Elevated;
         public override Color SeparatorDark => Obsidian.Hairline;

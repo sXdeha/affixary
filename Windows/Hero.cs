@@ -50,6 +50,12 @@ internal sealed partial class Sheet
     static double LineRoom => Aero.On ? 1.34 : 1.16;
     internal (int Size, int Height) FitWord(string text, int maxW, int size, int floor)
     {
+        if (Orb.On)
+        {
+            // Letters of metal, in small capitals.
+            int px = Math.Clamp((int)(maxW / (double)Math.Max(1, Orb.CapsWide(text, Orb.Book(100, true)) * 1.03) * 100), Math.Min(floor, size), size);
+            return (px, (int)(px * 1.10));
+        }
         if (Aero.On) { size = size * 7 / 8; floor = floor * 7 / 8; }
         using var probe = new Font(Obsidian.Serif, 100, GraphicsUnit.Pixel);
         double wide = Math.Max(1, Wide(text, probe));
@@ -58,11 +64,19 @@ internal sealed partial class Sheet
     }
     internal void Word(string text, int cx, int y, int size, Color ink, int maxW)
     {
-        var font = Own(Px(size), FontStyle.Regular);
-        int w = Math.Min(Wide(text, font) + Px(4), Px(maxW)), h = Px((int)(size * LineRoom));
         #if VERIFY_UI
         Painted.Add(text);
         #endif
+        if (Orb.On)
+        {
+            int px = Px(size), high = Px((int)(size * 1.10)), long_ = (int)(Orb.CapsWide(text, Orb.Book(px, true)) * 1.04f) + Px(8);
+            var room = new Rectangle(Pad + Px(cx) - long_ / 2, Px(y), long_, high);
+            Told = (room, ink);
+            Later(g => { var word = Orb.Cast(text, px, ink); Orb.Smooth(g); Orb.Print(g, word, room.X + (room.Width - word.Width) / 2, room.Y + high / 2f + px * .33f); });
+            return;
+        }
+        var font = Own(Px(size), FontStyle.Regular);
+        int w = Math.Min(Wide(text, font) + Px(4), Px(maxW)), h = Px((int)(size * LineRoom));
         var box = new Rectangle(Pad + Px(cx) - w / 2, Px(y), w + Px(4), h);
         Told = (box, ink);
         if (Aero.On) { float u = ScaleDpi / 96f; Later(g => Aero.Lettering(g, text, font, box, ink, u)); return; }
@@ -70,14 +84,80 @@ internal sealed partial class Sheet
     }
     internal void CenterItem(string name, int cx, int y, int maxW, int size, int h, Item? item)
     {
-        while (size > 16 && Wide(name, ItemFont(size)) > Px(maxW)) size--;
+        while (size > 16 && (Orb.On ? Orb.CapsWide(name, ItemFont(size), true) : Wide(name, ItemFont(size))) > Px(maxW)) size--;
         var face = ItemFont(size);
         var ink = Obsidian.ItemInk(item);
         var box = new Rectangle(Pad + Px(cx - maxW / 2), Px(y), Px(maxW), Px(h));
         #if VERIFY_UI
         Painted.Add(name);
         #endif
-        Later(g => Draw(g, name, face, box, ink, false, true));
+        Later(g => { if (Orb.On) Orb.Caps(g, name, face, box, ink, center: true, name: true); else Draw(g, name, face, box, ink, false, true); });
+    }
+
+    // ---- The orb of a page -----------------------------------------------------------------------------------------
+
+    /// <summary>The orb of this page. There is never more than one.</summary>
+    internal OrbView? Globe;
+    internal (int Top, int Bottom)? GlobeBand;
+    // The numbers beside it, with the side they stand on.
+    internal readonly List<(Rectangle Area, int Side)> Flanks = [];
+    internal static int OrbHigh(int r) => 2 * ((int)Math.Ceiling(r * Orb.Reach) + 1);
+    internal int OrbAt(OrbScene scene, int cx, int y, int r)
+    {
+        int high = OrbHigh(r);
+        Mark(y);
+        GlobeBand = (y, y + high);
+        Globe = Add(new OrbView(scene, Px(r)), cx - high / 2, y, high, high);
+        Mark(y + high);
+        return y + high;
+    }
+    /// <summary>How a verdict is laid out: inside the glass with its numbers on both sides, or under a small orb where the room is short.</summary>
+    internal readonly record struct OrbPlan(string Word, OrbScene Scene, int R, bool Inside, bool Flanks, int Size, int Whole);
+    internal OrbPlan? PlanOrb(string word, int cue, Color ink, string slot, int numbers, int wide, int room, int others, int columns)
+    {
+        const int least = 72, most = 132;
+        int side = (int)(wide / 2 - (most * .8f * Orb.Reach + 30));
+        bool flanks = numbers > 0 && side >= 118;
+        int free = room - others + (flanks ? columns : 0), r = Math.Min(most, (int)(free / 2f / Orb.Reach) - 1);
+        // The glass may not push the numbers out of the page.
+        if (flanks) r = Math.Min(r, (int)((wide / 2f - 148) / Orb.Reach));
+        r = Math.Min(r, (int)(wide / 2f / Orb.Reach));
+        if (r >= least) return new(word, new(word, cue, ink, ""), r, true, flanks, 0, others - (flanks ? columns : 0) + OrbHigh(r));
+        free = room - others;
+        var (size, high) = FitWord(word, Math.Min(wide - 24, 620), Math.Clamp(free / 3, 34, 58), 24);
+        r = Math.Clamp((int)((free - high) / 2f / Orb.Reach) - 1, 26, 44);
+        return new(word, new("", cue, ink, slot), r, false, false, size, others + OrbHigh(r) + high + 2);
+    }
+    internal int OrbVerdict(OrbPlan plan, int cx, int y, IReadOnlyList<(string Value, string Label, Color Ink)> cells)
+    {
+        int top = y;
+        y = OrbAt(plan.Scene, cx, y, plan.R);
+        if (!plan.Inside)
+        {
+            Mark(y, .9f); Word(plan.Word, cx, y + 2, plan.Size, plan.Scene.Ink, W); y += (int)(plan.Size * 1.10) + 2;
+            return y;
+        }
+        #if VERIFY_UI
+        Painted.Add(plan.Word);
+        #endif
+        if (!plan.Flanks) return y;
+        // Two rows on each side at the height of the glass. What is gained is read before what is lost.
+        int left = (cells.Count + 1) / 2, reach = (int)(plan.R * Orb.Reach) + 26, wide = Math.Min(190, W / 2 - reach);
+        const int cell = 56, gap = 10;
+        for (int i = 0; i < cells.Count; i++)
+        {
+            bool first = i < left; int row = first ? i : i - left, rows = first ? left : cells.Count - left;
+            int x = first ? cx - reach - wide : cx + reach, at = top + OrbHigh(plan.R) / 2 - (rows * cell + (rows - 1) * gap) / 2 + row * (cell + gap);
+            var c = cells[i];
+            Txt(c.Value, x, at, wide, 26, c.Ink, true, 34, first);
+            Txt(c.Label, x, at + 34, wide, 14, Obsidian.InkMuted, false, 23, first);
+            #if VERIFY_UI
+            Painted.Add(c.Value); Painted.Add(c.Label);
+            #endif
+            Numbers.Add((new(Pad + Px(x), Px(at), Px(wide), Px(34)), c.Value, c.Label, FontAt(26, true), c.Ink));
+            Flanks.Add((new(x, at, wide, cell), first ? -1 : 1));
+        }
+        return y;
     }
 
     // Wrapped text with every line centered. Verified item names keep their own face.
@@ -87,10 +167,19 @@ internal sealed partial class Sheet
         #if VERIFY_UI
         Painted.Add(value);
         #endif
-        var (runs, height) = LayoutSemantic(value, size, Px(maxW), 0, names ?? [], false);
+        int room = Px(maxW);
+        var (runs, height) = LayoutSemantic(value, size, room, 0, names ?? [], false);
+        // No word stands alone on the last line: the lines get about the same length, as in an inscription.
+        if (Orb.On && runs.Any(r => r.Y > 0))
+            for (int less = room * 92 / 100; less > room / 2; less = less * 92 / 100)
+            {
+                var (tried, tall) = LayoutSemantic(value, size, less, 0, names ?? [], false);
+                if (tall > height || tried.Max(r => r.X + r.W) > less) break;
+                (runs, room) = (tried, less);
+            }
         var normal = FontAt(size); var bold = ItemFont(size);
-        var lines = runs.GroupBy(r => r.Y).ToDictionary(l => l.Key, l => (Px(maxW) - l.Max(r => r.X + r.W)) / 2);
-        int left = Pad + Px(cx) - Px(maxW) / 2, top = Px(y);
+        var lines = runs.GroupBy(r => r.Y).ToDictionary(l => l.Key, l => (room - l.Max(r => r.X + r.W)) / 2);
+        int left = Pad + Px(cx) - room / 2, top = Px(y);
         Later(g =>
         {
             foreach (var r in runs)
@@ -168,12 +257,15 @@ internal sealed partial class Sheet
         int need = cells.Max(c => Math.Max(Measure(c.Value, size, true), Measure(c.Label, 13))) + 30;
         int cell = Math.Clamp(need, 104, Math.Max(80, maxW / cells.Count)), x = cx - cell * cells.Count / 2;
         var edges = new int[cells.Count - 1];
+        // A long name of a stat gets a little smaller before it is cut.
+        int label = 13;
+        if (Orb.On) while (label > 11 && cells.Max(c => Measure(c.Label, label)) > cell - 6) label--;
         for (int i = 0; i < cells.Count; i++)
         {
             var c = cells[i];
             Center(c.Value, x, y, cell, size + 9, size, c.Ink, true, true);
             Numbers.Add((new(Pad + Px(x), Px(y), Px(cell), Px(size + 9)), c.Value, c.Label, FontAt(size, true, true), c.Ink));
-            Center(c.Label, x + 3, y + size + 9, cell - 6, 20, 13, Obsidian.InkMuted);
+            Center(c.Label, x + 3, y + size + 9, cell - 6, 20, label, Obsidian.InkMuted);
             x += cell;
             if (i < edges.Length) edges[i] = x;
         }

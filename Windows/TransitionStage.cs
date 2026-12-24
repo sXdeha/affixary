@@ -33,6 +33,27 @@ internal sealed class TransitionStage : Control
     bool reduced, active;
     readonly Action<double> tickHandler;
     internal bool IsAnimating => active;
+    // The orb of the page is drawn above everything else, on its way from the old page to the new one.
+    OrbShow? orb;
+    float orbFrom, reached;
+    Canvas? bare;
+    internal (OrbShow Show, float Ms)? Orbit => orb == null ? null : (orb, orbFrom + reached);
+    void DrawOrb(float ms)
+    {
+        reached = ms;
+        if (orb == null || frame == null) return;
+        using var g = Graphics.FromImage(frame.Image);
+        Orb.Direct = frame;
+        try { orb.Paint(g, orbFrom + ms, -Left, -Top); } finally { Orb.Direct = null; }
+    }
+    // The picture on screen without the orb, so the next change can go on moving it.
+    Canvas Plain()
+    {
+        if (orb == null) return frame!.Clone();
+        if (held) return (bare ?? frame!).Clone();
+        Compose(reached, false);
+        return frame!.Clone();
+    }
     // Shares one timeline with the menu bar and the dock. The value is the progress of the light.
     internal Action<float>? Step;
 
@@ -56,12 +77,13 @@ internal sealed class TransitionStage : Control
     internal Canvas? Shoot(Control page, Rectangle region, Backdrop light, bool live)
     {
         if (page.IsDisposed || !page.IsHandleCreated || region.Width <= 0 || region.Height <= 0) return null;
-        if (live && active && frame != null && Bounds == region) return frame.Clone();
+        if (live && active && frame != null && Bounds == region) return Plain();
         var shot = Ground(region, light);
         if (live && active && frame != null)
         {
+            using var shown = Plain();
             using var g = Graphics.FromImage(shot.Image);
-            g.DrawImageUnscaled(frame.Image, Left - region.X, Top - region.Y);
+            g.DrawImageUnscaled(shown.Image, Left - region.X, Top - region.Y);
             return shot;
         }
         try
@@ -102,29 +124,42 @@ internal sealed class TransitionStage : Control
     }
 
     // Keeps the old picture in place while the next one is being made, one step per frame.
-    internal void Hold(Rectangle region, Canvas before)
+    internal void Hold(Rectangle region, Canvas before, (OrbShow Show, float Ms)? shown = null)
     {
         Stop();
         frame = before;
         Bounds = region;
         active = held = true;
+        if (shown is { } now)
+        {
+            // Only the orb goes on moving while the page is being made.
+            bare = before; frame = before.Clone(); (orb, orbFrom) = now;
+            time.Reset(); DrawOrb(0);
+            MotionClock.Subscribe(tickHandler);
+        }
         Step?.Invoke(0);
         Visible = true;
         BringToFront();
         Invalidate();
     }
     bool held;
-    internal void Start(Rectangle region, Canvas? before, Canvas after, Canvas empty, IEnumerable<Beat> parts, bool soft, Telling? news = null)
+    internal void Start(Rectangle region, Canvas? before, Canvas after, Canvas empty, IEnumerable<Beat> parts, bool soft, Telling? news = null, (OrbShow Show, float Ms)? act = null)
     {
-        if (held && before == null) { before = frame; frame = null; held = active = false; }
+        if (held && before == null)
+        {
+            if (bare != null) { frame?.Dispose(); MotionClock.Unsubscribe(tickHandler); }
+            before = bare ?? frame; frame = bare = null; orb = null; held = active = false;
+        }
         else Stop();
         from = before; to = after; ground = empty;
         reduced = soft || !ActionButton.Motion;
         beats = reduced ? [new(new(0, 0, region.Width, region.Height), 0, 0, 0, 1, true)] : [.. parts];
         told = reduced ? null : news;
-        clears = !reduced && beats.Any(b => b.Scale != 1) || told != null ? Telling.Clear : Out;
+        (orb, orbFrom) = act is { } turn ? (turn.Show, turn.Ms) : (null, 0);
+        clears = !reduced && beats.Any(b => b.Scale != 1) || told != null || !reduced && orb is { Tells: true } ? Telling.Clear : Out;
         drift = reduced ? 0 : -beats.Where(b => !b.Still).Select(b => b.Dx).DefaultIfEmpty(0).Max(Math.Abs) * Math.Sign(beats.Sum(b => b.Dx)) / 2;
         total = reduced ? Soft : Math.Max(beats.Select(b => b.Delay).DefaultIfEmpty(0).Max() + Part, told?.Length ?? 0);
+        if (orb != null) total = Math.Max(total, orb.Length - orbFrom);
         frame = new Canvas(region.Width, region.Height);
         Bounds = region;
         time.Reset();
@@ -142,7 +177,13 @@ internal sealed class TransitionStage : Control
     {
         if (!active || IsDisposed || !Visible) { Stop(); return; }
         float ms = (float)time.Step(nowMs);
-        if (ms >= total) { Stop(); return; }
+        if (held)
+        {
+            if (bare == null || frame == null) return;
+            frame.CopyFrom(bare); DrawOrb(ms); Invalidate();
+            return;
+        }
+        if (ms >= total) { reached = ms; Stop(); return; }
         Compose(ms);
         Invalidate();
     }
@@ -154,13 +195,15 @@ internal sealed class TransitionStage : Control
         MotionClock.Unsubscribe(tickHandler);
         Visible = false;
         from?.Dispose(); to?.Dispose(); ground?.Dispose(); frame?.Dispose();
-        from = to = ground = frame = null;
+        bare?.Dispose();
+        from = to = ground = frame = bare = null;
         told = null;
         if (ran) Step?.Invoke(1);
+        orb = null;
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
-    void Compose(float ms)
+    void Compose(float ms, bool full = true)
     {
         if (from == null || to == null || ground == null || frame == null) return;
         // The old page fades into the light and leans a little toward the side it leaves by.
@@ -184,6 +227,8 @@ internal sealed class TransitionStage : Control
             else Shifted(b, (int)Math.Round(b.Dx * (1 - move)), (int)Math.Round(b.Dy * (1 - move)), (int)(256 * alpha));
         }
         told?.Draw(frame, ms);
+        if (!full) return;
+        DrawOrb(ms);
         Step?.Invoke(reduced ? Obsidian.Ease(Math.Min(1, ms / Soft)) : clear);
     }
 
@@ -286,7 +331,21 @@ internal sealed class TransitionStage : Control
     internal bool Tells => told != null;
     internal void TestHold() => MotionClock.Unsubscribe(tickHandler);
     internal void TestResume() { time.Reset(); MotionClock.Subscribe(tickHandler); }
-    internal Bitmap? TestGoal() => to == null ? null : new Bitmap(to.Image);
+    internal Bitmap? TestGoal()
+    {
+        if (to == null) return null;
+        var goal = new Bitmap(to.Image);
+        if (orb != null) { using var g = Graphics.FromImage(goal); orb.Paint(g, orbFrom + (float)total, -Left, -Top); }
+        return goal;
+    }
+    // Where the orb is at this moment, and how much of the old and of the new verdict it shows.
+    internal RectangleF TestOrb(float ms)
+    {
+        if (orb == null) return RectangleF.Empty;
+        var at = orb.At(orbFrom + ms).Place; float r = at.R * 1.9f;
+        return new(at.X - Left - r, at.Y - Top - r, r * 2, r * 2);
+    }
+    internal (float Old, float New) TestShown(float ms) => orb?.TestShown(orbFrom + ms) ?? (0, 0);
     internal Bitmap? SampleAt(float ms)
     {
         if (frame == null) return null;

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.18.0
+
+- **A new look: Obsidian.** Black glass, old gold, and one orb that holds the verdict. It fills with green smoke for *Equip* and red for everything you should not wear, with your gains and losses on either side. In the game the orb on the card shows the item itself.
+- New installations start in Obsidian. If you already use Affixary, nothing changes until you pick it under **Settings → General → Theme**. Black and Aero are still there and look the same as before.
+- **The orb is alive when something happens.** The smoke turns, the blow lands, and the letters arrive like hot metal and cool down. Sparks rise for an item worth wearing, the glass cracks and heals for one that is not, and an item to salvage breaks in two. While you wait for an answer, two lights circle the orb. When it is done, everything stands still and uses no processor time.
+- **Its own sounds.** Iron, bells, coins, chains and glass in a stone hall. Each verdict has its own, and so do saving gear and pressing buttons in the window. They are made by the app itself, nothing is taken from the game. Turn off the copy sound and all of them are quiet.
+- **New icons.** All ten equipment slots are drawn again in worked metal and stand in small arched niches.
+- Buttons, tabs, menus, search, forms and warnings are made of the same material on every page.
+
 ## 1.17.0
 
 - **A second look: Aero.** A friend asked for the glossy style from the late 2000s, so here it is, with sky, water, grass, bubbles and glass. Switch under **Settings → General → Theme**. The pages, the words and the buttons stay where they were.

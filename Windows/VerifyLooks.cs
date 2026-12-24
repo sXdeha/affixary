@@ -40,13 +40,13 @@ internal static class VerifyLooks
         Environment.SetEnvironmentVariable("LENS_LOOK", null);
         bool? old = ActionButton.MotionOverride;
         string at = Path.Combine(folder, "looks-" + Guid.NewGuid().ToString("N"));
-        try { Colors(check); Readable(folder, check); Change(folder, at, check); }
+        try { Colors(check); Readable(folder, check); Change(folder, at, check); VerifyOrb.Run(folder, at + "-orb", check); }
         finally
         {
             Environment.SetEnvironmentVariable("LENS_LOOK", forced);
             ActionButton.MotionOverride = old;
             Obsidian.Dress(new State());
-            if (Directory.Exists(at)) Directory.Delete(at, true);
+            foreach (string made in new[] { at, at + "-orb" }) if (Directory.Exists(made)) Directory.Delete(made, true);
         }
     }
 

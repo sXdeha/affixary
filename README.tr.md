@@ -4,7 +4,7 @@
 
 [Windows için indir](https://github.com/sXdeha/affixary/releases/latest) · [English](README.md)
 
-![Affixary bir çizme için kararı ve değişen statları gösteriyor](docs/images/home.png)
+![Affixary bir çizme için kararı yeşil cam kürenin içinde, değişen statları iki yanında gösteriyor](docs/images/home.png)
 
 Eşyanın üzerinde **Ctrl+C**'ye bas. Affixary onu üzerindekiyle karşılaştırır, build'ine bakar ve cevabı oyundan çıkmadan ekrana getirir.
 
@@ -26,11 +26,11 @@ Eşyanın üzerinde **Ctrl+C**'ye bas. Affixary onu üzerindekiyle karşılaşt�
 
 Bu örnekte yüzük 30% Fire Resistance düşürüyor, biraz önce kopyalanan çizme onu geri getiriyor. Sağdaki açık kart, iki değişimden sonra ne kadar vuruşa dayanacağını gösteriyor. Görseller İngilizce, uygulama Türkçe de çalışır.
 
-## İki görünüm
+## Üç görünüm
 
-Affixary OLED ekranlar için siyah açılır. 2000'lerin sonundaki parlak cam havasını özlediysen **Ayarlar → Genel → Tema** bölümünden **Aero**'yu seç. Sayfalar ve düğmeler aynı yerde kalır, oyundaki kart da onunla değişir.
+Yukarıdaki görseller **Obsidyen** görünümüdür, yeni kurulumlar onunla açılır. Demir, para ve cam seslerini uygulama kendisi üretir. **Ayarlar → Genel → Tema** bölümünde iki görünüm daha var: OLED ekranlar için sade **Siyah** ve 2000'lerin sonundaki parlak cam havasını özleyenler için **Aero**. Sayfalar ve düğmeler aynı yerde kalır, oyundaki kart da görünümle değişir.
 
-![Aynı karar Aero görünümünde, mavi gökyüzü, çimen, baloncuklar ve cam Dock ile](docs/images/aero.png)
+![Aynı karar Siyah görünümde ve mavi gökyüzü, çimen ve baloncuklarla Aero görünümünde](docs/images/looks.png)
 
 ## Başlarken
 

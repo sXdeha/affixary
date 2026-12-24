@@ -33,7 +33,8 @@ static class GuardTests {
     static void Look(Action<bool,string> check){
         var old=JsonSerializer.Deserialize<State>("{\"Accent\":\"emerald\",\"Profiles\":[{\"Name\":\"Hero\"}]}")!;
         check(old.Theme=="black" && old.Accent=="emerald" && old.AeroAccent=="cyan","an older profile stays black with its accent");
-        check(new State().Theme=="black","a new profile starts black");
+        check(new State().Theme=="black" && State.Fresh().Theme=="orb","only a new installation starts in Obsidian");
+        check(JsonSerializer.Deserialize<State>(JsonSerializer.Serialize(new State{Theme="orb",Accent="emerald"}))! is {Theme:"orb",Accent:"emerald"},"Obsidian is kept with the accent of black");
         var kept=JsonSerializer.Deserialize<State>(JsonSerializer.Serialize(new State{Theme="aero",AeroAccent="lime",Accent="gold"}))!;
         check(kept.Theme=="aero" && kept.AeroAccent=="lime" && kept.Accent=="gold","each look keeps its own accent");
     }

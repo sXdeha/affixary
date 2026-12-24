@@ -564,12 +564,12 @@ internal sealed partial class Home
                     });
                 });
 
-                int lookW = Math.Min(184, paneW - 180);
+                int lookW = Math.Min(270, paneW - 180);
                 y = Row(y, Words.ThemeTitle, Words.DescTheme, lookW, (cx, ry, rh) =>
                 {
-                    Segmented(cx, ry + (rh - 32) / 2, lookW, [Words.ThemeBlack, "Aero"], Aero.On ? 1 : 0, i =>
+                    Segmented(cx, ry + (rh - 32) / 2, lookW, [Words.ThemeOrb, Words.ThemeBlack, "Aero"], Orb.On ? 0 : Aero.On ? 2 : 1, i =>
                     {
-                        string next = i == 0 ? Aero.Plain : Aero.Id;
+                        string next = i switch { 0 => Orb.Id, 1 => Aero.Plain, _ => Aero.Id };
                         // The bar that was pressed is part of the page that changes, so its click ends first.
                         if (IsHandleCreated && Visible) BeginInvoke(() => SetTheme(next)); else SetTheme(next);
                     });
@@ -588,7 +588,7 @@ internal sealed partial class Home
                         {
                             if (isCur) return;
                             string prev = Obsidian.AccentId;
-                            void Take(string id) { if (Aero.On) S.AeroAccent = id; else S.Accent = id; Obsidian.ApplyAccent(id); }
+                            void Take(string id) { if (Aero.On) S.AeroAccent = id; else if (Orb.On) S.OrbAccent = id; else S.Accent = id; Obsidian.ApplyAccent(id); }
                             AutoSave(() => Take(preset.Id), () => Take(prev), refresh: true);
                         }), cx + i * 32, sy, 26, 26);
                         hints.SetToolTip(sw, name);
@@ -925,7 +925,7 @@ internal sealed partial class Home
                     AutoSave(() => S.ShowOverlay = next, () => S.ShowOverlay = prev, refresh: false);
                 });
 
-                y = Row(y, Words.Chime, Words.English ? "Crystal sounds for decisions and equipment records." : "Karar ve ekipman kayıtlarında Kristal sesi çalar.", 154, (cx, ry, rh) =>
+                y = Row(y, Words.Chime, Orb.On ? Words.English ? "Iron, coin and glass sounds for verdicts, gear and clicks." : "Karar, ekipman ve basışlarda demir, para ve cam sesi çalar." : Words.English ? "Crystal sounds for decisions and equipment records." : "Karar ve ekipman kayıtlarında Kristal sesi çalar.", 154, (cx, ry, rh) =>
                 {
                     var test=body.Button(Words.TestSound,cx,ry+(rh-28)/2,100,()=>{},"quiet",28);
                     test.Click+=(_,_)=>Choose(i=>Chime.Play(i>=20?i+3:i>=3?i+2:i+1,S.CrystalVolume,preview:true),
@@ -939,7 +939,7 @@ internal sealed partial class Home
                     };
                 });
 
-                y = Row(y, Words.English?"Crystal volume":"Kristal ses seviyesi", "", 100, (cx,ry,rh)=>{
+                y = Row(y, Orb.On?Words.English?"Sound volume":"Ses seviyesi":Words.English?"Crystal volume":"Kristal ses seviyesi", "", 100, (cx,ry,rh)=>{
                     var level=body.Button($"{Words.Percent(S.CrystalVolume)}  ▾",cx,ry+(rh-28)/2,100,()=>{},"quiet",28);
                     level.Flush=1;
                     level.Click+=(_,_)=>Choose(i=>{

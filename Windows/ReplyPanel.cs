@@ -23,31 +23,39 @@ internal sealed partial class Popup
     float shownMs = -1;
     bool toolsTurn;
     // The panel that waited for this answer: its place, its brightness and what was written on it.
-    (Rectangle Bounds, byte Opacity, Pixels Ink, Pixels Glow)? grownFrom;
+    (Rectangle Bounds, byte Opacity, Pixels Ink, Pixels Glow, OrbShow.State? Orb)? grownFrom;
     internal void GrowFrom(Popup waiting)
     {
         if (NoMotion || ReducedFadeOnly || !waiting.IsHandleCreated || waiting.IsDisposed || waiting.Leaving || waiting.Picture() is not { } seen) return;
-        grownFrom = (waiting.Bounds, waiting.opacity, seen.Ink, seen.Glow);
+        grownFrom = (waiting.Bounds, waiting.opacity, seen.Ink, seen.Glow, waiting.OrbState());
     }
     // The picture on screen taken apart into its light and everything that stands on it.
     (Pixels Ink, Pixels Glow)? Picture()
     {
         if (show != null)
         {
-            show.Compose(Width, Height, null); shownMs = -1;
+            show.Compose(Width, Height, null, bare: true); shownMs = -1;
             var light = Pixels.From(show.Ground, Width, Height);
             return (Pixels.From(show.Frame, Width, Height).Without(light), light);
         }
         if (layer == null || glow == null) return null;
         var ground = Pixels.From(glow);
+        if (orb != null)
+        {
+            // The orb and its letters move on by themselves, only the text is taken along.
+            using var still = (Bitmap)plain!.Clone();
+            if (IsLoading) using (var g = Graphics.FromImage(still)) StatusLine(g, still.Width);
+            return (Pixels.From(still).Without(ground), ground);
+        }
         return (Pixels.From(layer).Without(ground), ground);
     }
     void Begin(PanelShow.Act act, Size goal, Size from, (Pixels Ink, Pixels Glow)? before = null, int dir = 0, bool fresh = false)
     {
-        show?.Dispose(); show = null; shownMs = -1;
+        show?.Dispose(); show = null; shownMs = -1; settling = false;
         if (plain == null || glow == null || layer == null) return;
-        if (act == PanelShow.Act.Arrive && grownFrom is { } seed) before = (seed.Ink, seed.Glow);
-        show = new PanelShow(act, plain, glow, cue, cueAt, cueUnit, PanelDpi / 96f, verdictPart, columns, layer, before, dir, fresh, new(Math.Max(goal.Width, from.Width), Math.Max(goal.Height, from.Height)));
+        if (act == PanelShow.Act.Arrive && grownFrom is { } seed) { before = (seed.Ink, seed.Glow); orbWas ??= seed.Orb; }
+        AimOrb(act);
+        show = new PanelShow(act, plain, glow, cue, cueAt, cueUnit, PanelDpi / 96f, verdictPart, columns, orb == null ? layer : plain, before, dir, fresh, new(Math.Max(goal.Width, from.Width), Math.Max(goal.Height, from.Height)), orb);
         showTime.Reset();
         StartMotionClock();
     }
@@ -85,7 +93,7 @@ internal sealed partial class Popup
     internal bool IsSwapping => show != null;
     internal PanelShow? TestShow => show;
     internal void TestHold() => StopMotionClock();
-    internal void TestRest() { show?.Dispose(); show = null; shownMs = -1; if (morphing) { morphing = false; MovePairAtomic(boundsGoal, true); } SetOpacity(255); fading = false; }
+    internal void TestRest() { show?.Dispose(); show = null; shownMs = -1; settling = false; if (morphing) { morphing = false; MovePairAtomic(boundsGoal, true); } SetOpacity(255); fading = false; }
     internal void TestBounds(double ms)
     {
         if (!morphing) return;
@@ -99,7 +107,8 @@ internal sealed partial class Popup
         using var bmp = new Bitmap(layer!.Width, layer.Height);
         using var g = Graphics.FromImage(bmp);
         g.DrawImageUnscaled(layer, 0, 0);
-        if (IsLoading && loadingSweep >= 0f) { using var orbit = Waiting(bmp.Width, bmp.Height, loadingSweep); g.DrawImageUnscaled(orbit.Image, 0, 0); }
+        if (IsLoading && loadingSweep >= 0f && orb != null) { orbMs = loadingSweep * (float)TraceMs * 2; PaintOrb(g, bmp.Width, bmp.Height); }
+        else if (IsLoading && loadingSweep >= 0f) { using var orbit = Waiting(bmp.Width, bmp.Height, loadingSweep); g.DrawImageUnscaled(orbit.Image, 0, 0); }
         else if (Notice != null)
         {
             EdgeLine(g, bmp.Width, 3, Math.Clamp(accentProgress, 0f, 1f), 230);
@@ -183,6 +192,7 @@ internal sealed partial class Popup
         }
         g.Clear(Black);
         if (layer == null) return;
+        if (orb != null && plain != null && (settling || IsLoading)) { PaintOrb(g, w, h); return; }
         if (IsLoading && glow != null)
         {
             using var waiting = Waiting(w, h, ReducedFadeOnly || NoMotion ? 0 : TracePhase);
@@ -201,6 +211,30 @@ internal sealed partial class Popup
         PanelShow.Orbit(made, w, h, PanelDpi / 96f, Gold, phase);
         return made;
     }
+
+    // The card with an orb that still moves. The rest of the picture stands.
+    bool settling;
+    float OrbNow => orb == null ? 0 : show != null ? show.OrbMs : settling || IsLoading ? orbMs : orb.Show.Tail;
+    Rectangle OrbArea { get { float r = orb!.R * Orb.Reach + 3; int mid = (Width - (plain?.Width ?? Width)) / 2; return Rectangle.Ceiling(new RectangleF(orb.At.X + mid - r, orb.At.Y - r, r * 2, r * 2)); } }
+    void PaintOrb(Graphics g, int w, int h)
+    {
+        float mid = (w - plain!.Width) / 2;
+        g.Clear(Black); g.DrawImageUnscaled(plain, (int)mid, 0);
+        orb!.Lines(g, mid, 0, 1);
+        if (orb.Word != "") orb.Spell(g, mid, 0, orbMs - OrbCard.Hit, 0, orb.Show.Tells);
+        orb.Show.Paint(g, orbMs, mid, 0, orb.At);
+        if (IsLoading) StatusLine(g, w);
+        Outline(g, w, h);
+    }
+    // Beside the orb there is no room for a sentence, so the state of the request stands under the name.
+    void StatusLine(Graphics g, int w)
+    {
+        int y = 58 + (int)MathF.Ceiling(OrbR * Orb.Reach) + 36; float u = PanelDpi / 96f;
+        using var face = Obsidian.CreateFont((int)(13 * u));
+        Draw(g, statusSeen = HeaderText, face, new Rectangle((int)(10 * u), (int)(y * u), w - (int)(20 * u), (int)(20 * u)), app.Queue.Paused ? Warn : Obsidian.InkSoft, false, true);
+    }
+    string statusSeen = "";
+    internal string BarText => orb != null && IsLoading ? "" : HeaderText;
 
     internal bool ReducedFadeOnly => !ActionButton.Motion;
 
@@ -285,10 +319,30 @@ internal sealed partial class Popup
         if (show != null)
         {
             show.Ms = (float)showTime.Step(nowMs);
-            if (show.Ms >= show.Length) { show.Dispose(); show = null; shownMs = -1; grownFrom = null; }
+            if (show.Ms >= show.Length)
+            {
+                orbMs = show.OrbMs; settling = orb != null && orbMs < orb.Show.Tail; orbLast = nowMs;
+                show.Dispose(); show = null; shownMs = -1; grownFrom = null;
+            }
             needPaint = true;
             // The light behind the toolbar is the light of the panel. It changes softly, every second frame is enough for it.
             if (show == null || (toolsTurn = !toolsTurn)) Dismiss?.Invalidate();
+        }
+        else if (orb != null && (settling || IsLoading && !closingPanel && !ReducedFadeOnly))
+        {
+            // Only the smoke still moves. About fifty steps a second are enough for it, the rest belongs to the game.
+            double step = nowMs - orbLast;
+            if (step >= 18)
+            {
+                orbMs += (float)Math.Min(step, 60); orbLast = nowMs;
+                if (settling && orbMs >= orb.Show.Tail) { settling = false; needPaint = true; }
+                else
+                {
+                    Invalidate(OrbArea);
+                    // The letters cool down a little longer than the panel moves.
+                    if (settling && orb.Word != "" && orbMs < OrbCard.Hit + Orb.Cools) Invalidate(verdictPart with { X = 2, Width = Width - 4 });
+                }
+            }
         }
         if (morphing)
         {
@@ -320,12 +374,12 @@ internal sealed partial class Popup
             if (Math.Abs(at - TracePhase) * TraceMs >= 13)
             {
                 TracePhase = at;
-                if (IsLoading) Invalidate();
+                if (IsLoading && orb == null) Invalidate();
                 Dismiss?.PulseLens();
             }
         }
         if (needPaint) Invalidate();
-        if (!tracing && !fading && show == null && !morphing && !noticeAccentActive) StopMotionClock();
+        if (!tracing && !fading && !settling && show == null && !morphing && !noticeAccentActive) StopMotionClock();
     }
 
     internal bool Demo;
@@ -427,7 +481,7 @@ internal sealed partial class Popup
             else DismissPanel();
             return;
         }
-        if (busy) { Dismiss?.Invalidate(); if (!NoMotion && !ReducedFadeOnly) StartMotionClock(); }
+        if (busy) { if (orb != null && IsLoading && statusSeen != HeaderText) Invalidate(); Dismiss?.Invalidate(); if (!NoMotion && !ReducedFadeOnly) StartMotionClock(); }
         if ((IsAnswer || Notice != null) && total > 0 && !paused)
         {
             int h = 7 * PanelDpi / 96 + 1;
@@ -528,6 +582,7 @@ internal sealed partial class Popup
         // The picture on screen is taken first, the new panel replaces the parts it was drawn from.
         bool moves = !NoMotion && IsHandleCreated && layer != null && Dismiss != null && (morph && !ReducedFadeOnly || crossfadeDir != 0);
         var before = moves ? Picture() : null;
+        if (before != null) { orbWas = OrbState(); orbOld = orb; }
         bool arrived = freshCard; freshCard = false;
         grownFrom = null;
         var next = RenderPanel();
@@ -537,7 +592,7 @@ internal sealed partial class Popup
         var point = OverlayLayout.Clamp(area, next.Size, new Point(left, anchorLocation.Y));
         anchorLocation = point;
         layer?.Dispose(); layer = next;
-        show?.Dispose(); show = null; shownMs = -1;
+        show?.Dispose(); show = null; shownMs = -1; settling = false;
         var goal = new Rectangle(point, next.Size);
         if (moves && before != null)
         {
@@ -576,6 +631,8 @@ internal sealed partial class Popup
         cue = LensCue.For(card,candidate,Odak.GapFor(app.P,candidate,slot),classicLabel);
         var worn = Demo || card.Doctor || card.Archive != null || slot == "" || app.P.Sources.GetValueOrDefault(slot) == AutoGear.Drop ? null :
             LiveBuild.SlotsFor(app.P).Contains(slot) ? app.P.At(slot)?.Name : null;
+        // The first card of the sample is a weapon, the second a body armour, the third an amulet.
+        orbSlot = Demo && card.Slot == "" ? index switch { 0 => "Main Hand", 1 => "Body", _ => "Amulet" } : slot != "" ? slot : candidate != null && Slots.For(candidate.Kind) is [var first, ..] ? first : "";
         string context = card.Doctor ? "Set " + app.P.Set : card.Vendor ? (slot == "" ? "" : slot + "   ·   ") + card.PriceLabel : slot == "" ? "" : Words.WearingNow(slot, worn);
         int y = Hero(s, context, card.Doctor ? app.P.Name : card.Name, cue.Text, cue.Ink, candidate, card.Doctor);
         void Block(string value, int x, int size, bool bold, Color color, int gap = 6, IReadOnlyList<string>? itemNames = null)

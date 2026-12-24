@@ -29,8 +29,17 @@ internal sealed partial class Home
         Color leadInk = issue is { Score: >= 90 } ? Bad : issue is { Score: >= 65 } ? Warn : Soft;
         int height = art + 14 + 56 + body.TextHeight(lead, text, 16) + 6 + (step == "" ? 0 : body.TextHeight(step, text, 14) + 6) + (doubt == "" ? 0 : 24) + 66 + 36;
         int y = open ? 4 : Math.Max(0, (room - height) * 45 / 100);
-        if (slot != "") body.SlotArt(slot, cx - art / 2, y, art); else body.LensCoreAt(cx - art / 2 + 14, y + 14, art - 28, LensState.Idle);
-        y += art + 14;
+        if (Orb.On)
+        {
+            int r = Math.Clamp((int)((room - (height - art)) / 2 / Orb.Reach), 34, open ? 46 : 88);
+            y = open ? 0 : Math.Max(0, (room - (height - art) - Sheet.OrbHigh(r)) * 45 / 100);
+            y = body.OrbAt(new("", 0, Gold, slot), cx, y, r) + 8;
+        }
+        else
+        {
+            if (slot != "") body.SlotArt(slot, cx - art / 2, y, art); else body.LensCoreAt(cx - art / 2 + 14, y + 14, art - 28, LensState.Idle);
+            y += art + 14;
+        }
         body.Mark(y);
         body.Headline(cx, y, W - 40, open ? 34 : 42, title); y += 56;
         body.Mark(y);

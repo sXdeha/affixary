@@ -42,6 +42,7 @@ internal sealed class ObsidianCheck : CheckBox
             else if (hover) Aero.Glass(g, rect, D(5), u, 1);
             if (Focused && ShowFocusCues) { using var ring = Box(rect, D(5)); using var pen = new Pen(Obsidian.Ink, u); g.DrawPath(pen, ring); }
         }
+        else if (Orb.On) Orb.Tick(g, rect, dpi / 96f, Checked, hover, Enabled, Focused && ShowFocusCues);
         else
         using (var path = Box(rect, D(5)))
         using (var brush = new SolidBrush(fill))
@@ -51,7 +52,7 @@ internal sealed class ObsidianCheck : CheckBox
             g.DrawPath(pen, path);
         }
 
-        if (Checked)
+        if (Checked && !Orb.On)
         {
             using var mark = new Pen(Enabled ? Obsidian.Void : Obsidian.InkGhost, Math.Max(1.6f, D(2)))
             {
@@ -152,7 +153,7 @@ internal sealed class ObsidianSwitch : CheckBox
     protected override void OnVisibleChanged(EventArgs e) { if (!Visible) { StopMotion(); hover = pressed = false; knob = Checked ? 1f : 0f; hoverLight = pressAmt = 0f; } base.OnVisibleChanged(e); }
     protected override void OnMouseEnter(EventArgs e) { hover = true; StartTween(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { hover = false; pressed = false; StartTween(); base.OnMouseLeave(e); }
-    protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { pressed = true; StartTween(); } base.OnMouseDown(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { pressed = true; StartTween(); Chime.Touch(Checked ? Forge.Off : Forge.On); } base.OnMouseDown(e); }
     protected override void OnMouseUp(MouseEventArgs e) { if (pressed) { pressed = false; StartTween(); } base.OnMouseUp(e); }
     protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyData == Keys.Space && !pressed) { pressed = true; StartTween(); } base.OnKeyDown(e); }
     protected override void OnKeyUp(KeyEventArgs e) { if (e.KeyCode == Keys.Space && pressed) { pressed = false; StartTween(); } base.OnKeyUp(e); }
@@ -577,7 +578,8 @@ internal sealed class CommandPalette : Form
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 if (Aero.On) Aero.Glass(g, new RectangleF(D(6), rect.Y + 1, rect.Width - D(12), rect.Height - 2), D(10), DeviceDpi / 96f, 1, 0);
-                using var fill = new SolidBrush(Aero.On ? Color.Transparent : Obsidian.PillHover);
+                if (Orb.On) Orb.Line(g, new(D(6), rect.Y + 1, rect.Width - D(12), rect.Height - 2), DeviceDpi / 96f, true, false);
+                using var fill = new SolidBrush(Aero.On || Orb.On ? Color.Transparent : Obsidian.PillHover);
                 using var pill = Theme.Round(new RectangleF(D(6), rect.Y + 1, rect.Width - D(12), rect.Height - 2), D(10));
                 g.FillPath(fill, pill);
             }
@@ -644,6 +646,7 @@ internal sealed class AccentSwatch : Control
         }
         int inset = selected ? Math.Max(4, s / 5) : Math.Max(3, s / 6);
         if (Aero.On) { Aero.Jelly(g, new RectangleF(x + inset, y + inset, s - inset * 2, s - inset * 2), s / 2f - inset, s / 26f, swatchColor, hover ? 1 : 0); return; }
+        if (Orb.On) { Orb.Stone(g, new RectangleF(x + inset, y + inset, s - inset * 2, s - inset * 2), swatchColor, hover ? 1 : 0); return; }
         using var fill = new SolidBrush(swatchColor);
         g.FillEllipse(fill, x + inset, y + inset, s - inset * 2, s - inset * 2);
     }

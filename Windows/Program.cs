@@ -15,6 +15,10 @@ internal static class Program
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         // A box over the game would take the focus away. The running session reports the fault on its own page.
         Application.ThreadException+=(_,e)=>{
+            #if VERIFY_UI
+            // In a test nobody closes a box, so the fault is written down and counted.
+            if(Environment.GetEnvironmentVariable("LENS_ERRORS") is {Length:>0} errors){File.AppendAllText(errors,e.Exception+"\n\n");return;}
+            #endif
             if(Session.Live is {} live)live.Fault();
             else MessageBox.Show(e.Exception.Message,"Affixary");
         };
@@ -34,10 +38,17 @@ internal static class Program
             File.WriteAllLines(Path.Combine(args[1],"polish.txt"),found);return;
         }
         if(args.Length==2 && args[0]=="--showcase"){Showcase.Run(args[1]);return;}
+        if(args.Length==2 && args[0]=="--sounds"){
+            Directory.CreateDirectory(args[1]);
+            for(int id=1;id<=Forge.Glass;id++){long began=System.Diagnostics.Stopwatch.GetTimestamp();if(Forge.Wav(id) is {} data){File.WriteAllBytes(Path.Combine(args[1],id+".wav"),data);File.AppendAllText(Path.Combine(args[1],"made.txt"),$"{id} {System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds:0.0} ms\n");}}
+            return;
+        }
+        if(args.Length==2 && args[0]=="--orb"){OrbSheet.Run(args[1]);return;}
         if(args.Length==3 && args[0]=="--real"){Showcase.Real(args[1],args[2]);return;}
         if(args.Length==3 && args[0]=="--pages"){Showcase.Pages(args[1],args[2]);return;}
         if(args.Length==2 && args[0]=="--compact"){MotionRecorder.Compact(args[1]);return;}
         if(args.Length==2 && args[0]=="--panel-time"){MotionRecorder.PanelTime(args[1]);return;}
+        if(args.Length==2 && args[0]=="--orb-time"){MotionRecorder.OrbTime(args[1]);return;}
         if(args.Length==2 && args[0]=="--looks"){MotionRecorder.Looks(args[1]);return;}
         if(args.Length==2 && args[0]=="--panel"){MotionRecorder.Panel(args[1]);return;}
         if(args.Length==2 && args[0]=="--dock"){MotionRecorder.Press(args[1]);return;}
@@ -159,6 +170,7 @@ internal sealed partial class Session : ApplicationContext
     internal Session(Store store,State state,Func<string>? clipboard=null)
     {
         Disk=store;S=state;testing=clipboard!=null;
+        Chime.Level=()=>testing||!S.ReplySound?0:S.CrystalVolume;
         Obsidian.Dress(S);
         vault=new PrivateStore(Path.Combine(Path.GetDirectoryName(Disk.FilePath)!,"Private"));
         LoadRoute();

@@ -94,9 +94,18 @@ internal sealed partial class Home
         int room = Room - top, art = room >= 360 ? 84 : 64, cx = W / 2, text = Math.Min(W - 40, 620);
         int height = art + 18 + 50 + body.TextHeight(note, text, 15) + 8 + (run == null ? 0 : 60) + 40;
         int y = top + Math.Max(0, (room - height) * 45 / 100);
-        if (judging) body.Add(new LensPulse(), cx - art / 2 - 14, y - 14, art + 28, art + 28);
-        else body.LensCoreAt(cx - art / 2 + 8, y + 8, art - 16, LensState.Idle);
-        y += art + 18;
+        if (Orb.On)
+        {
+            int r = Math.Clamp((int)((room - (height - art)) / 2 / Orb.Reach), 34, 100);
+            y = top + Math.Max(0, (room - (height - art) - Sheet.OrbHigh(r)) * 45 / 100);
+            y = body.OrbAt(new("", 0, Gold, judging ? app.DraftSlot : "", judging), cx, y, r) + 10;
+        }
+        else
+        {
+            if (judging) body.Add(new LensPulse(), cx - art / 2 - 14, y - 14, art + 28, art + 28);
+            else body.LensCoreAt(cx - art / 2 + 8, y + 8, art - 16, LensState.Idle);
+            y += art + 18;
+        }
         body.Mark(y);
         body.Headline(cx, y, W - 40, 36, (title, false)); y += 50;
         body.Mark(y);
@@ -138,11 +147,13 @@ internal sealed partial class Home
         int cx = W / 2, text = Math.Min(W - 40, 620);
         var (size, high) = body.FitWord(action, Math.Min(W - 60, 720), known == null ? 44 : Room >= 400 ? 84 : 60, 26);
         int height = 24 + 40 + high + body.TextHeight(reason, text, 15) + 12 + (rows.Count > 0 ? 72 : 0) + 96, y = Math.Max(0, (Room - height) * 45 / 100);
+        var orb = Orb.On ? body.PlanOrb(action, known == null ? 0 : known.Verdict is "TAK" or "GİY" ? 1 : 3, ink, r.Slot, rows.Count, W, Room, height - high, rows.Count > 0 ? 72 : 0) : null;
+        if (orb is { } plan) y = Math.Max(0, (Room - plan.Whole) * 45 / 100);
         body.Center(Words.WearingNow(r.Slot, r.Current?.Name), 0, y, W, 24, 15, Muted); y += 24;
         body.Mark(y);
         body.CenterItem(r.Next.Name, cx, y, W - 40, 27, 40, r.Next); y += 40;
-        body.Mark(y, .9f);
-        body.Word(action, cx, y, size, ink, W - 40); y += high;
+        if (orb is { } put) { y = body.OrbVerdict(put, cx, y, Cells(rows)); if (put.Flanks) rows = []; }
+        else { body.Mark(y, .9f); body.Word(action, cx, y, size, ink, W - 40); y += high; }
         body.Mark(y);
         y = body.CenterText(reason, cx, y, text, 15, Soft) + 12;
         if (rows.Count > 0) { body.Mark(y, 1, body.Columns(Cells(rows), cx, y, Math.Min(W, 640))); y += 72; }
@@ -253,7 +264,13 @@ internal sealed partial class Home
         string detail = app.Asking ? Words.Evaluating2 : app.Api || app.AskWarning ? Message() : Words.ManualGuide;
         int height = art + 8 + 42 + body.TextHeight(detail, text, 15) + 10 + (cells.Count > 0 ? 72 : 0) + 88;
         int y = top + Math.Max(0, (room - height) * 45 / 100);
-        body.SlotArt(app.DraftSlot, cx - art / 2, y, art); y += art + 8;
+        if (Orb.On)
+        {
+            int r = Math.Clamp((int)((room - (height - art)) / 2 / Orb.Reach), 34, 84);
+            y = top + Math.Max(0, (room - (height - art) - Sheet.OrbHigh(r)) * 45 / 100);
+            y = body.OrbAt(new("", 0, Gold, app.DraftSlot, app.Asking), cx, y, r) + 6;
+        }
+        else { body.SlotArt(app.DraftSlot, cx - art / 2, y, art); y += art + 8; }
         body.Mark(y);
         body.CenterItem(app.DraftName, cx, y, W - 40, 30, 40, null); y += 42;
         y = body.CenterText(detail, cx, y, text, 15, app.AskWarning ? Warn : Soft) + 10;

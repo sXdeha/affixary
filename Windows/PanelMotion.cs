@@ -213,6 +213,7 @@ internal sealed class PanelShow : IDisposable
     readonly List<Part> parts = [];
     readonly List<Reel> reels = [];
     readonly LensCue cue;
+    readonly OrbCard? orb;
     readonly PointF cueAt;
     readonly float cueUnit, u, cueFrom;
     // When the icon lands, counted from the first frame.
@@ -226,6 +227,8 @@ internal sealed class PanelShow : IDisposable
     Canvas frame, ground;
     internal float Ms;
     internal float Length { get; }
+    float OrbStart => act is Act.Arrive or Act.Turn ? cueFrom : 0;
+    internal float OrbMs => orb == null ? 0 : orb.From + Math.Max(0, Ms - OrbStart);
     internal Canvas Frame => frame;
     internal Canvas Ground => ground;
     internal Rectangle Word => word;
@@ -249,9 +252,9 @@ internal sealed class PanelShow : IDisposable
 
     internal PanelShow(Act act, Bitmap plain, Bitmap glow, LensCue cue, PointF cueAt, float cueUnit, float unit, Rectangle verdict,
         IReadOnlyList<(Rectangle Area, Rectangle Value, string Text, Pixels? Strip, int Cell)> columns, Bitmap whole,
-        (Pixels Ink, Pixels Glow)? from = null, int dir = 0, bool fresh = false, Size? room = null)
+        (Pixels Ink, Pixels Glow)? from = null, int dir = 0, bool fresh = false, Size? room = null, OrbCard? orb = null)
     {
-        this.act = act; this.cue = cue; this.cueAt = cueAt; this.cueUnit = cueUnit; u = unit; this.dir = dir; this.fresh = fresh;
+        this.orb = orb; this.act = act; this.cue = cue; this.cueAt = cueAt; this.cueUnit = cueUnit; u = unit; this.dir = dir; this.fresh = fresh;
         this.glow = Pixels.From(glow); var made = Pixels.From(plain); ink = made.Without(this.glow); shade = this.glow.Without(made);
         before = from?.Ink; beforeGlow = from?.Glow; word = verdict;
         var size = room ?? Size.Empty;
@@ -306,6 +309,7 @@ internal sealed class PanelShow : IDisposable
         foreach (var reel in reels) end = Math.Max(end, reel.Digits.Max(d => d.At + d.Long));
         if (act is Act.Arrive or Act.Turn) end = Math.Max(end, Math.Max(shineAt + ShineLong, start + 760));
         if (Beams) end = Math.Max(end, BeamAt + BeamLong + 300);
+        // The smoke in the orb goes on after everything else has arrived. The panel looks after that.
         Length = end;
     }
     const float ShineLong = 420;
@@ -402,7 +406,7 @@ internal sealed class PanelShow : IDisposable
     internal static float Lively(float t) => t >= 1 ? 1 : 1 - MathF.Exp(-5.2f * t) * MathF.Cos(7.4f * t);
 
     /// <summary>Makes the picture of this moment for a window of the given size.</summary>
-    internal void Compose(int w, int h, Action<Graphics>? outline)
+    internal void Compose(int w, int h, Action<Graphics>? outline, bool bare = false)
     {
         if (w > frame.W || h > frame.H) { int fw = Math.Max(w, frame.W), fh = Math.Max(h, frame.H); frame.Dispose(); ground.Dispose(); frame = new(fw, fh); ground = new(fw, fh); }
         int mid = (w - ink.W) / 2;
@@ -426,17 +430,30 @@ internal sealed class PanelShow : IDisposable
             }
             if (Aero.On) Light.Rise(row, strength); else Light.Scale(row, strength);
         }
-        if (fresh && hit is > 0 and < 620 && !word.IsEmpty) Wave(w, h, mid, hit);
+        if (orb != null && !bare) { using var g = Graphics.FromImage(ground.Image); g.SetClip(new Rectangle(0, 0, w, h)); orb.Show.Wave(g, OrbMs, mid, 0); }
+        else if (fresh && hit is > 0 and < 620 && !word.IsEmpty) Wave(w, h, mid, hit);
         for (int y = 0; y < h; y++) ground.Row(y)[..w].CopyTo(frame.Row(y));
 
         if (before != null) Leave(w, h);
         foreach (var part in parts) Draw(part, w, h, mid);
         foreach (var reel in reels) Turn(frame, ink, shade, reel, Ms, u, w, h, mid, 0);
-        if (speaks && !word.IsEmpty) Shine(frame, ink, word, cue.Ink, (Ms - shineAt) / ShineLong, u, w, h, mid, 0);
+        if (orb == null && speaks && !word.IsEmpty) Shine(frame, ink, word, cue.Ink, (Ms - shineAt) / ShineLong, u, w, h, mid, 0);
         using (var g = Graphics.FromImage(frame.Image))
         {
             g.SetClip(new Rectangle(0, 0, w, h));
-            if (cue.Id != 0 && !word.IsEmpty)
+            if (orb != null && bare) { }
+            else if (orb != null)
+            {
+                var state = g.Save();
+                float at = OrbMs, seen = act == Act.Arrive && before == null ? Smooth(Ms / 420) : 1;
+                orb.Lines(g, mid, 0, seen);
+                // Two verdicts never share a place, the old letters are gone first.
+                if (orb.Old is { Word: not "" } old_ && Ms < Gone) old_.Spell(g, (w - (before?.W ?? w)) / 2f, 0, -1, Smooth(Ms / Gone));
+                if (orb.Word != "") orb.Spell(g, mid, 0, at - OrbCard.Hit, 0, orb.Show.Tells);
+                orb.Show.Paint(g, at, mid, 0, null, 36 * u);
+                g.Restore(state);
+            }
+            else if (cue.Id != 0 && !word.IsEmpty)
             {
                 float side = act == Act.Turn ? dir * 64 * u * (1 - Lively(Math.Clamp(cueMs / 430, 0, 1))) : 0;
                 if (!speaks) { if (act == Act.Unfold || Ms >= parts[0].At) cue.Draw(g, cueAt.X + mid, cueAt.Y, cueUnit, 1); }
@@ -444,7 +461,7 @@ internal sealed class PanelShow : IDisposable
             }
             outline?.Invoke(g);
         }
-        if (fresh && hit > 0 && !word.IsEmpty) Sparks(w, h, mid, hit);
+        if (orb == null && fresh && hit > 0 && !word.IsEmpty) Sparks(w, h, mid, hit);
         if (Beams) Beam(frame, w, h, u, cue.Ink, (Ms - BeamAt) / BeamLong);
     }
     // The sky of Aero belongs to the window. Its bubbles keep their distance to the edges while the window grows, only what lies between them stretches.
@@ -660,7 +677,7 @@ internal sealed class PanelShow : IDisposable
     static (float X, float Y) Edge(int w, int h, float u, float s)
     {
         // s runs from 0 in the middle of the upper edge over the right side to 1 in the middle of the lower edge.
-        float r = 8 * u, inset = 1.1f * u, l = inset, t = inset, rgt = w - inset, b = h - inset, arc = r * MathF.PI / 2;
+        float r = (Orb.On ? 2 : 8) * u, inset = 1.1f * u, l = inset, t = inset, rgt = w - inset, b = h - inset, arc = r * MathF.PI / 2;
         float a = (rgt - l) / 2 - r, side = b - t - 2 * r, all = 2 * a + side + 2 * arc, d = Math.Clamp(s, 0, 1) * all;
         if (d < a) return (w / 2f + d, t); d -= a;
         if (d < arc) { float k = d / r; return (rgt - r + MathF.Sin(k) * r, t + r - MathF.Cos(k) * r); } d -= arc;

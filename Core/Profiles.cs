@@ -138,11 +138,12 @@ public sealed class State
     public string UiLanguage {get;set;}="tr";
     public string ReplyLanguage {get;set;}="tr";
     public string Accent {get;set;}="gold";
-    // The look of the windows. "black" or "aero", each with an accent of its own.
+    // The look of the windows. "black", "aero" or "orb", each with an accent of its own. A record without it is black.
     public string Theme {get;set;}="black";
     public string AeroAccent {get;set;}="cyan";
+    public string OrbAccent {get;set;}="gold";
     // Everyone starts in English. Turkish is one press away on the first screen and in Settings.
-    public static State Fresh()=>new(){UiLanguage="en",ReplyLanguage="en",ProviderId="google"};
+    public static State Fresh()=>new(){UiLanguage="en",ReplyLanguage="en",ProviderId="google",Theme="orb"};
     [System.Text.Json.Serialization.JsonIgnore] public bool RequiresSave {get;set;}
     // Set when loading moved a record aside. The untouched file is copied before the next write.
     [System.Text.Json.Serialization.JsonIgnore] internal bool Quarantined {get;set;}

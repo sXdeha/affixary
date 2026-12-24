@@ -220,6 +220,8 @@ internal static class Showcase
         try
         {
             using var app = Make(Path.Combine(root, "data"));
+            // What a new player sees: the look of a new installation.
+            app.S.Theme = Orb.Id; Obsidian.Dress(app.S);
             app.Replies.AddRange(Replies()); app.AnswerText = "GPT  /  Storm Trail  /  Demo";
             Bitmap Page(int page, int tab, int w = 1010, int h = 680)
             {
@@ -246,12 +248,16 @@ internal static class Showcase
             using (var b = Panel(app, cards[1], 1.5f))
                 Beside(a, b, Path.Combine(folder, "panel.png"), Color.FromArgb(58, 70, 84));
             using var pair = Pair(Path.Combine(root, "pair"));
+            pair.S.Theme = Orb.Id; Obsidian.Dress(pair.S);
             using (var a = PairPanel(pair, false))
             using (var b = PairPanel(pair, true))
                 Beside(a, b, Path.Combine(folder, "pair.png"), Color.FromArgb(52, 92, 72));
-            // The second look comes last, so that it cannot touch the other pictures.
+            // The other looks come last, so that they cannot touch the other pictures.
+            Words.Apply(app.S); app.S.Theme = Aero.Plain; Obsidian.Dress(app.S);
+            using var black = Page(0, 0);
             app.S.Theme = Aero.Id; Obsidian.Dress(app.S);
-            Shot("aero", Page(0, 0), Color.FromArgb(38, 84, 118));
+            using var aero = Page(0, 0);
+            Beside(black, aero, Path.Combine(folder, "looks.png"), Color.FromArgb(38, 74, 100));
             app.S.Theme = Aero.Plain; Obsidian.Dress(app.S);
         }
         catch (Exception e) { File.WriteAllText(Path.Combine(folder, "error.txt"), e.ToString()); }

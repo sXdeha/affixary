@@ -120,23 +120,53 @@ internal sealed partial class Session {
 }
 
 internal static class Chime {
-    static readonly Dictionary<(int,int), SoundPlayer> players=new();
+    static readonly Dictionary<(int,int,bool), SoundPlayer> players=new();
+    /// <summary>How loud the hand may sound in the window. The session answers with zero when sounds are off.</summary>
+    internal static Func<int>? Level;
     static int ticket;
     static long last=-1000;
     static SoundPlayer Player(int id,int volume){
         lock(players){
-            if(players.TryGetValue((id,volume),out var p))return p;
-            using var source=typeof(Chime).Assembly.GetManifestResourceStream($"Crystal.{id}.wav")??throw new IOException();
-            byte[] data=new byte[source.Length];
-            source.ReadExactly(data);
+            // The Obsidian look has sounds of its own. Every other look keeps the crystal ones.
+            bool forged=Orb.On;
+            if(players.TryGetValue((id,volume,forged),out var p))return p;
+            byte[] data=forged?Forge.Wav(id)??throw new IOException():Crystal(id);
             for(int i=44;i<data.Length;i+=2)
                 BitConverter.TryWriteBytes(data.AsSpan(i,2),(short)(BitConverter.ToInt16(data,i)*Math.Clamp(volume,0,100)/100));
             var player=new SoundPlayer(new MemoryStream(data));player.Load();
-            return players[(id,volume)]=player;
+            return players[(id,volume,forged)]=player;
         }
     }
+    static byte[] Crystal(int id){
+        using var source=typeof(Chime).Assembly.GetManifestResourceStream($"Crystal.{id}.wav")??throw new IOException();
+        byte[] data=new byte[source.Length];
+        source.ReadExactly(data);
+        return data;
+    }
+    /// <summary>The sounds that are heard most are made before they are needed.</summary>
+    internal static void Prepare(int volume){
+        if(!Orb.On||volume<=0)return;
+        foreach(int id in new[]{Forge.Slot,Forge.Page,5,1,3,14,24,Forge.Glass})
+            try{Player(id,volume);}catch(Exception e) when(e is InvalidOperationException or IOException or System.Runtime.InteropServices.ExternalException){return;}
+    }
+    static long touched;
+    /// <summary>A press in the window. It never sounds over a verdict and exists only in the Obsidian look.</summary>
+    internal static void Touch(int id){
+        int volume=Orb.On?Level?.Invoke()??0:0;
+        if(volume<=0)return;
+        long now=Environment.TickCount64;
+        if(now-last<1500 || now-touched<40)return;
+        touched=now;
+        #if VERIFY_UI
+        Touched++;
+        #endif
+        _=Task.Run(()=>{
+            try{lock(gate)Player(id,volume).Play();}
+            catch(Exception e) when(e is InvalidOperationException or IOException or System.Runtime.InteropServices.ExternalException){}
+        });
+    }
     #if VERIFY_UI
-    internal static int Played;
+    internal static int Played,Touched;
     #endif
     static readonly object gate=new();
     // A copy the player made always sounds. Pressing again restarts the sound instead of dropping it.
@@ -157,7 +187,7 @@ internal static class Chime {
         if(volume<=0||id==0)return;
         try{
             var ready=Task.Run(()=>Player(id,volume));
-            if(!preview && visible!=null)await Task.Delay(contactMs);
+            if(!preview && visible!=null)await Task.Delay(Orb.On?Math.Max(0,contactMs-Forge.LeadOf(id)):contactMs);
             var player=await ready;
             // Two sounds at once are noise. The later one waits for the first instead of being dropped.
             if(!preview && 460-(Environment.TickCount64-last) is >0 and var rest)await Task.Delay((int)rest);

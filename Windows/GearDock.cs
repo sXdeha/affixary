@@ -325,6 +325,7 @@ internal sealed class GearDock : Control
         if (e.Button != MouseButtons.Left) return;
         held = Hit(e.Location);
         if (held < 0) return;
+        Chime.Touch(Forge.Slot);
         press.Goal = 1;
         if (Animate) Wake();
         Invalidate();
@@ -427,7 +428,9 @@ internal sealed class GearDock : Control
         g.TranslateTransform(0, sunk);
         float ground = Baseline, top = ground + Pad - Bar;
         var bar = new RectangleF((float)lefts[0] - Pad, top, (float)(lefts[^1] + sized[^1] - lefts[0]) + 2 * Pad, Bar);
-        if (Aero.On) Aero.Shelf(g, bar, 26);
+        // Arches stand by themselves and need no shelf.
+        if (Orb.On) { }
+        else if (Aero.On) Aero.Shelf(g, bar, 26);
         else using (var shape = Round(bar, 26))
         {
             using var fill = new SolidBrush(Color.FromArgb(236, Obsidian.DockFill));
@@ -441,8 +444,8 @@ internal sealed class GearDock : Control
             float t = lands[i] < 0 ? 0 : (float)((time - lands[i]) / RingMs);
             if (t is <= 0 or >= 1) continue;
             float size = (float)sized[i], grown = 11 * FluidSpring.Ease(t * .8f), light = (1 - t) * (1 - t);
-            var box = RectangleF.Inflate(new((float)lefts[i], ground - size, size, size), grown, grown);
-            using var ring = Round(box, size * .27f + grown);
+            var box = RectangleF.Inflate(Orb.On ? Stand((float)lefts[i], ground, size) : new((float)lefts[i], ground - size, size, size), grown, grown);
+            using var ring = Orb.On ? Orb.Arch(box) : Round(box, size * .27f + grown);
             using var glow = new SolidBrush(Color.FromArgb((int)(70 * light), Good));
             using var line = new Pen(Color.FromArgb((int)(210 * light), Good), 1 + 1.4f * light);
             g.FillPath(glow, ring); g.DrawPath(line, ring);
@@ -454,6 +457,7 @@ internal sealed class GearDock : Control
             float near = Math.Clamp((size - Tile - 20 * chosen) / 28f, 0, 1);
             var box = new RectangleF((float)lefts[i], ground - size - jump, size, size);
             if (i == held || press.X > .01 && i == hovered) box.Inflate(-size * .04f * (float)press.X, -size * .04f * (float)press.X);
+            if (Orb.On) { Niche(g, i, ground, jump, size, near, chosen); continue; }
             // The mark of a worn item stays on the ground while its tile jumps.
             if (slots[i].Worn || slots[i].Held)
                 using (var dot = new SolidBrush(slots[i].Held ? Warn : Obsidian.Mix(Obsidian.InkGhost, White, near)))
@@ -489,18 +493,41 @@ internal sealed class GearDock : Control
         if (label.X > .02 && named >= 0 && named < slots.Length) DrawName(g, slots[named], sunk);
     }
 
+    // An arch is narrower than the tile it stands for and a little higher.
+    static RectangleF Stand(float left, float ground, float size) => new(left + size * .07f, ground - size * 1.12f, size * .86f, size * 1.12f);
+    void Niche(Graphics g, int i, float ground, float jump, float size, float near, float chosen)
+    {
+        bool worn = slots[i].Worn || slots[i].Held;
+        var box = Stand((float)lefts[i], ground - jump, size);
+        if (i == held || press.X > .01 && i == hovered) box.Inflate(-size * .04f * (float)press.X, -size * .04f * (float)press.X);
+        if (worn) Orb.Lozenge(g, box.X + box.Width / 2, ground + Pad / 2 + .5f, 2.4f, 2.4f, slots[i].Held ? Warn : Obsidian.Mix(Obsidian.Mix(Obsidian.InkGhost, Gold, .35f), Obsidian.AccentLight, Math.Max(near, chosen)));
+        Orb.Niche(g, box, 1, near, chosen, tone, worn);
+        if (keys && i == focus) { using var ring = Orb.Arch(RectangleF.Inflate(box, 3.5f, 4)); using var pen = new Pen(White, 1.5f); g.DrawPath(pen, ring); }
+        if (Orb.Picture(slots[i].Name) is not { } picture) return;
+        float art = size * .68f, show = worn ? .80f + .20f * Math.Max(near, chosen) : slots[i].Name == Selected ? 1 : .30f + .25f * near;
+        // At rest every picture is made for exactly its pixels. While it grows one larger picture is enough.
+        bool rests = !moving || gain.X < .01 && pick[i].Rests(.003);
+        var image = Orb.Gear(picture, (int)MathF.Round((rests ? art : Grown * .68f) * unit));
+        var at = new RectangleF(box.X + (box.Width - art) / 2, box.Bottom - box.Height * .445f - art / 2, art, art);
+        var saved = g.Save();
+        if (rests) { g.ResetTransform(); float sunk = (float)(1 - rise.X) * (Bar + Foot + 14); Orb.Lay(g, image, MathF.Round(at.X * unit), MathF.Round((at.Y + sunk) * unit), show); }
+        else Orb.Lay(g, image, at.X + (art - image.Width) / 2, at.Y + (art - image.Height) / 2, show, art / image.Width);
+        g.Restore(saved);
+    }
+
     void DrawName(Graphics g, DockSlot s, float sunk)
     {
         float show = Math.Clamp((float)label.X, 0, 1), w = (float)labelW.X, h = 27;
         float x = Math.Clamp((float)labelX.X - w / 2, 8, Math.Max(8, Wide - 8 - w));
-        float peak = Baseline - (named < sized.Length ? (float)sized[named] : Tile);
+        float peak = Baseline - (named < sized.Length ? (float)sized[named] : Tile) * (Orb.On ? 1.12f : 1);
         float y = Math.Max(1, peak - h - 9 + 6 * (1 - show)) + sunk;
         var box = new RectangleF(x * unit, y * unit, w * unit, h * unit);
         var saved = g.Save();
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        var back = Aero.On ? Color.FromArgb(18, 92, 158) : Hex(0x2B2933);
-        if (Aero.On) { using var under = Round(box, box.Height / 2); using var body = new SolidBrush(Color.FromArgb((int)(236 * show), 10, 74, 142)); g.FillPath(body, under); Aero.Glass(g, box, box.Height / 2, unit, 0, 0, show); }
+        var back = Orb.On ? Obsidian.Pill : Aero.On ? Color.FromArgb(18, 92, 158) : Hex(0x2B2933);
+        if (Orb.On) Orb.Plate(g, box, box.Height / 2, unit, .25f, 0, show);
+        else if (Aero.On) { using var under = Round(box, box.Height / 2); using var body = new SolidBrush(Color.FromArgb((int)(236 * show), 10, 74, 142)); g.FillPath(body, under); Aero.Glass(g, box, box.Height / 2, unit, 0, 0, show); }
         else using (var shape = Round(box, box.Height / 2))
         using (var fill = new SolidBrush(Color.FromArgb((int)(250 * show), back)))
         using (var rim = new Pen(Color.FromArgb((int)(60 * show), 255, 255, 255)))

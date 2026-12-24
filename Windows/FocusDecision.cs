@@ -135,6 +135,8 @@ internal sealed partial class Home
         int most = shop ? 72 : 104, tallest = Math.Clamp((int)((room - fixedH) / 1.16), 44, most);
         var (size, high) = body.FitWord(cue.Text, Math.Min(wide - 24, 780), note != "" || all ? Math.Min(tallest, 64) : tallest, 24);
         int height = fixedH + high, y = all ? 0 : Math.Max(0, (room - height) * 45 / 100);
+        var orb = Orb.On ? body.PlanOrb(cue.Text, cue.Id, signal, slot, Math.Min(4, rows.Count), wide, all ? 0 : room, fixedH, rows.Count > 0 ? 70 : 0) : null;
+        if (orb is { } plan) { height = plan.Whole; y = all ? 0 : Math.Max(0, (room - height) * 45 / 100); }
 
         if (count > 1)
         {
@@ -149,11 +151,11 @@ internal sealed partial class Home
         body.Mark(y);
         body.CenterItem((r.TopPick ? Words.TopPick : "") + r.Name, cx, y, wide - (y < 34 && count > 1 ? 236 : 40), shop ? 23 : 27, 36, candidate); y += 38;
         if (shop) { body.Center(r.PriceLabel, x, y - 2, wide, 24, 15, string.IsNullOrWhiteSpace(r.Price) ? Warn : White, true); y += 26; }
-        body.Mark(y, .88f);
-        body.Word(cue.Text, cx, y, size, signal, wide - 8); y += high;
+        if (orb is { } put) y = body.OrbVerdict(put, cx, y, Cells(rows.Take(4)));
+        else { body.Mark(y, .88f); body.Word(cue.Text, cx, y, size, signal, wide - 8); y += high; }
         body.Mark(y);
         foreach (var l in lines) y = body.CenterText(l.Text, cx, y, text, l.Size, l.Ink, names) + 6;
-        if (rows.Count > 0)
+        if (rows.Count > 0 && orb is not { Flanks: true })
         {
             y += 4;
             body.Mark(y, 1, body.Columns(Cells(rows.Take(4)), cx, y, Math.Min(wide, 660)));
