@@ -120,6 +120,8 @@ internal static class SheetEffect
         // A granted Purity aura raises Resistance while its Spirit is reserved.
         if(item.Grants.Any(g=>g.Contains("Purity",StringComparison.OrdinalIgnoreCase)))keys.UnionWith(Item.Res);
         foreach(string raw in item.Unknown){
+            // It ends what an Attribute gives. The Attribute itself and every Resistance stay as they are.
+            if(Inherent.Of(raw)!="")continue;
             string line=Harmless.Replace(raw,"");
             if(Broad.IsMatch(line)){keys.UnionWith(Item.Attr);keys.UnionWith(Item.Res);return keys;}
             if(Attribute.IsMatch(line))keys.UnionWith(Item.Attr);

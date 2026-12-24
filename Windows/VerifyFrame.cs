@@ -6,6 +6,7 @@ namespace Lens;
 /// <summary>What stands around a page: its scroll bar, the strip under the dock and the name above a tile.</summary>
 internal static class VerifyFrame
 {
+    [DllImport("user32.dll")] static extern bool SetKeyboardState(byte[] keys); // Only for this thread.
     [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr window, int index);
     static bool Has(Control c, int bar) => (GetWindowLongW(c.Handle, -16) & bar) != 0;
 
@@ -62,6 +63,20 @@ internal static class VerifyFrame
                 check(most <= 48 && mean < .8, $"the gliding page is the real page {where} {most} {mean:0.00}");
             }
             check(VerifyPolish.Until(() => !glide.Active, 2000) && page5.AutoScrollPosition.Y == -130 && !glide.Visible, "the glide ends at its goal " + where);
+            // The first button of the page has the focus, as after a click on it. Scrolling away from it holds, a layout does not bring it back.
+            var first = home.TestBody.Controls.OfType<ActionButton>().OrderBy(b => b.Top).First(b => b.CanSelect);
+            glide.To(0, 0); VerifyPolish.Until(() => !glide.Active, 2000);
+            home.ActiveControl = first; int far = first.Bottom + home.TestBody.Top + 20;
+            glide.To(far, PageScroll.Wheel); VerifyPolish.Until(() => !glide.Active, 2000); home.PerformLayout(); page5.PerformLayout();
+            check(page5.AutoScrollPosition.Y == -far, $"the page stays where it was scrolled to {where} {-page5.AutoScrollPosition.Y} of {far}");
+            home.RefreshPage(); VerifyPolish.Until(() => !home.TestStage.IsAnimating, 2500);
+            check(page5.AutoScrollPosition.Y == -far, $"a refresh keeps the place {where} {-page5.AutoScrollPosition.Y} of {far}");
+            // The keyboard still finds its button.
+            first = home.TestBody.Controls.OfType<ActionButton>().OrderBy(b => b.Top).First(b => b.CanSelect);
+            var last = home.TestBody.Controls.OfType<ActionButton>().OrderBy(b => b.Top).Last(b => b.CanSelect);
+            home.ActiveControl = last; var keys = new byte[256]; keys[9] = 0x80; SetKeyboardState(keys);
+            try { home.ActiveControl = first; } finally { SetKeyboardState(new byte[256]); }
+            check(page5.ClientRectangle.Contains(page5.RectangleToClient(first.RectangleToScreen(first.ClientRectangle))), "a key brings the focused button into view " + where);
             home.Go(0); VerifyPolish.Until(() => !home.TestStage.IsAnimating, 2500);
 
             var dock = home.TestDock; string cut = "";

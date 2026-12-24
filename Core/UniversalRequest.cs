@@ -125,7 +125,7 @@ public sealed class UniversalRequest {
         row=row with{Tried=Tried};
         if(row is {Verdict:"TAK",LocalGuard:null})return row with{With=Later};
         if(Together is not var (plan,sure) || !Pairing.Open(row))return row;
-        var (gains,losses)=ItemFacts.Sides(plan.Item,p.ReadSlot(plan.Slot),HandSwap.Falls(p,plan.Item,plan.Slot));
+        var (gains,losses)=ItemFacts.Sides(plan.Item,p.ReadSlot(plan.Slot),HandSwap.Falls(p,plan.Item,plan.Slot),p,plan.Slot);
         return row with{Verdict="TAK",Slot=plan.Slot,With=new(plan.OtherSlot,plan.Other.Name,plan.Other.Raw),Certainty=sure,Counted=false,Out=null,LocalGuard=null,ProtectFromSale=false,
             Conditions="",Evidence=Evidence.Conditional,Gains=gains,Losses=losses,Reason=Pairing.Text(plan)};
     }

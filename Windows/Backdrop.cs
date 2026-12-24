@@ -308,6 +308,16 @@ internal sealed class PageHost : Panel
     internal PageScroll? Glide;
     protected override void OnControlAdded(ControlEventArgs e) { base.OnControlAdded(e); if (e.Control is { } c) c.LocationChanged += (_, _) => { if (Glide is not { Active: true }) Invalidate(true); }; }
     protected override void OnSizeChanged(EventArgs e) { Glide?.Stop(); base.OnSizeChanged(e); }
+    // Windows brings the focused control back into view after every layout, also when the player has just scrolled away from it.
+    // Only a key that moves the focus may move the page.
+    protected override Point ScrollToControl(Control active)
+    {
+        if (!Steps()) return DisplayRectangle.Location;
+        Glide?.Stop();
+        return base.ScrollToControl(active);
+    }
+    static bool Steps() { foreach (int key in (ReadOnlySpan<int>)[0x09, 0x25, 0x26, 0x27, 0x28]) if (GetKeyState(key) < 0) return true; return false; } // Tab and the arrows
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern short GetKeyState(int key);
     protected override void OnScroll(ScrollEventArgs e) { base.OnScroll(e); Invalidate(true); }
     protected override void OnMouseWheel(MouseEventArgs e)
     {

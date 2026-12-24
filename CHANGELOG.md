@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.18.3
+
+- Pages stay where you scroll them. A page with a focused button, such as "Show panel" on the Build page, jumped back up right after scrolling.
+- The verdict no longer lies over the item inside the orb when you switch to the compact view.
+- "Gain no inherent bonus from Intelligence" now counts. The card shows the Mana you would lose, and the decision takes it into account. The same goes for Strength and Life.
+- That line no longer makes the app forget your Resistances and Attributes when you equip the item.
+- Spare Spirit is no longer treated as a gain by itself. The card says that it only helps if you add a buff.
+- Items you have already checked are judged again once.
+
 ## 1.18.2
 
 - **The logo inside the orb is now worked gold**, made of the same metal as the ring around it. It warms up when you touch the orb and glows softly while you wait for an answer.

@@ -196,7 +196,7 @@ public static class DecisionModel {
             // No line is lower, but what it has more of does not count for this build. The answer stands, and nothing is destroyed for it.
             if(way is {Upgrade:false} && Dominance.Of(row.Item,p.ReadSlot(row.Slot))>0){way=null;if(note=="")note=Words.NoWorseLine;}
             picks[i]=new(row.Certainty,note,lacking,way,held && !lacking && !row.Item.Vendor,row.Counted);
-            var (gains,losses)=lacking?("?","?"):ItemFacts.Sides(row.Item,p.ReadSlot(row.Slot),HandSwap.Falls(p,row.Item,row.Slot));
+            var (gains,losses)=lacking?("?","?"):ItemFacts.Sides(row.Item,p.ReadSlot(row.Slot),HandSwap.Falls(p,row.Item,row.Slot),p,row.Slot);
             list.Add((Takes(code)?0:1,row.Certainty,new{n=i+1,name=row.Item.Name,slot=row.Slot,decision=code,
                 reason="-",gains,losses,conditions=code=="STASH"?need:"-"}));
         }
@@ -209,7 +209,7 @@ public static class DecisionModel {
     public static string ExplainPrompt(Profile p,Item item,LootReply reply,string language){
         bool en=language=="en";
         var worn=p.ReadSlot(reply.Slot);
-        var (gain,loss)=ItemFacts.Subjects(item,worn);
+        var (gain,loss)=ItemFacts.Subjects(item,worn,p,reply.Slot);
         var openings=new List<string>();
         if(loss!="")openings.Add($"Open with {loss} and what giving it up would mean in a fight.");
         if(gain!="")openings.Add($"Open with {gain} and what it would change for this character.");
@@ -343,6 +343,7 @@ public static class ItemFacts {
         if(HandSwap.Context(p,item,slot) is {Length:>0} hands)b.AppendLine(hands);
         if(Dominance.Context(item,p.ReadSlot(slot),slot) is {Length:>0} lines)b.AppendLine(lines);
         if(SpiritSense.Context(p,item,slot) is {Length:>0} spirit)b.AppendLine(spirit);
+        if(Inherent.Context(p,item,slot) is {Length:>0} bonus)b.AppendLine(bonus);
         if(Endurance.Context(p,item,slot) is {Length:>0} hits)b.AppendLine(hits);
         // Totals are only estimated after a swap. Saying so made the model answer that information is missing.
         if(Unmet(p,item,slot) is {} unmet)b.AppendLine($"Requirements {slot}: "+(unmet.Count==0?"met":"NOT met, needs "+string.Join(", ",unmet)));
@@ -355,18 +356,22 @@ public static class ItemFacts {
         _ when key.EndsWith(" on kill",StringComparison.Ordinal) || key.EndsWith(" on hit",StringComparison.Ordinal)=>8,
         _ when key.EndsWith(" Thorns",StringComparison.Ordinal)=>60,_ when key.EndsWith(" levels",StringComparison.Ordinal)=>1,_ when Item.Res.Contains(key)=>12,_ when Item.Attr.Contains(key)=>20,
         _ when key.StartsWith("Added ",StringComparison.Ordinal)=>12,_=>25};
+    // The lines of both items, and the Life or Mana an Attribute no longer gives.
+    static IEnumerable<(string Key,double Delta)> Changes(Item item,Item worn,Profile? p,string slot)=>
+        ChatDraft.Changes(item,worn).Concat(p==null?[]:Inherent.Changes(p,item,slot).Select(x=>(x.Key,(double)x.Delta)))
+            .GroupBy(x=>x.Key,StringComparer.Ordinal).Select(g=>(g.Key,g.Sum(x=>x.Item2))).Where(x=>x.Item2!=0);
     // The largest gain and the largest loss by name, for a sentence about them.
-    internal static (string Gain,string Loss) Subjects(Item item,Item? worn){
+    internal static (string Gain,string Loss) Subjects(Item item,Item? worn,Profile? p=null,string slot=""){
         if(worn==null || worn.Unidentified || item.Unidentified)return ("","");
-        var rows=ChatDraft.Changes(item,worn).OrderByDescending(x=>Math.Abs(x.Delta)/Notable(x.Key)).ToArray();
+        var rows=Changes(item,worn,p,slot).OrderByDescending(x=>Math.Abs(x.Delta)/Notable(x.Key)).ToArray();
         double rate=item.Weapon && worn.Weapon?Math.Round(item.Rate)-Math.Round(worn.Rate):0;
         string First(bool up)=>rate!=0 && rate>0==up?"Weapon DPS":rows.Where(x=>x.Delta>0==up).Select(x=>ChatDraft.StatName(x.Key).TrimEnd('%',' ')).FirstOrDefault()??"";
         return (First(true),First(false));
     }
     // other is an item that comes off as well, see HandSwap.
-    public static (string Gains,string Losses) Sides(Item item,Item? worn,Item? other=null){
+    public static (string Gains,string Losses) Sides(Item item,Item? worn,Item? other=null,Profile? p=null,string slot=""){
         if(worn==null || worn.Unidentified || item.Unidentified)return ("?","?");
-        var rows=ChatDraft.Changes(item,HandSwap.Both(worn,other)!).OrderByDescending(x=>Math.Abs(x.Delta)/Notable(x.Key)).Select(x=>{
+        var rows=Changes(item,HandSwap.Both(worn,other)!,p,slot).OrderByDescending(x=>Math.Abs(x.Delta)/Notable(x.Key)).Select(x=>{
             string name=ChatDraft.StatName(x.Key);
             bool percent=ChatDraft.Percent(x.Key);
             return (x.Delta,Text:Math.Abs(x.Delta).ToString("0.##",CultureInfo.InvariantCulture)+(percent?"% ":" ")+name.TrimEnd('%').TrimEnd());

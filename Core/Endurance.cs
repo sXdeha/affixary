@@ -14,7 +14,7 @@ public sealed record Endurance(string Key,double Before,double After) {
     const System.Text.RegularExpressions.RegexOptions Any=System.Text.RegularExpressions.RegexOptions.IgnoreCase|System.Text.RegularExpressions.RegexOptions.CultureInvariant;
     // An unread line with one of these words may move the result in a way nobody can calculate.
     static readonly System.Text.RegularExpressions.Regex Unsure=new(@"\b(?:Life|Energy Shield|damage taken|converted|equipped|bonus(?:es)?|modifiers?|doubled?|effects?|passives?|socketed|instead|equal|reflects?)\b",Any);
-    static bool Clear(Item i)=>!i.Unidentified && i.Grants.Count==0 && !i.Unknown.Any(l=>Unsure.IsMatch(l));
+    static bool Clear(Item i)=>!i.Unidentified && i.Grants.Count==0 && !i.Unknown.Any(l=>Unsure.IsMatch(l) && Inherent.Of(l) is "" or "Str");
 
     // Life and Energy Shield now. A confirmed swap drops them from the sheet, the carried values are an estimate since then.
     public static (double Life,double Shield)? Pool(Profile p){

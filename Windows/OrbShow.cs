@@ -104,7 +104,8 @@ internal sealed class OrbShow
     // The item that was waited for is already in the glass. Only its metal takes the color of the verdict.
     bool Held => act == Act.Tell && was is { } w && w.Content > .9f && Scene.Slot != "" && Scene.Word == "" && w.Scene.Word == "" && w.Scene.Slot == Scene.Slot;
     // The old content is gone before the new one can be seen.
-    float Goes(float ms) => was is { } from && !Keeps ? Held ? ms < hit ? from.Content : 0 : from.Content * (1 - Smooth(ms / Math.Min(112, hit * .56f))) : 0;
+    // An orb that is only stirred shows its content at once, so nothing of another one may stay. The compact window takes its picture then.
+    float Goes(float ms) => act != Act.Stir && was is { } from && !Keeps ? Held ? ms < hit ? from.Content : 0 : from.Content * (1 - Smooth(ms / Math.Min(112, hit * .56f))) : 0;
     float Falls(float after) => Held ? after < 0 ? 0 : 1 : Smooth((after + hit * .42f) / (hit * .34f));
     #if VERIFY_UI
     internal (float Old, float New) TestShown(float ms) => (act == Act.Leave ? 0 : Goes(ms), act switch { Act.Tell => Scene.Word != "" ? Orb.Forged(ms - hit, 0, 5, 50, false, 1).Show : Falls(ms - hit), Act.Move or Act.Appear when !Keeps => Smooth((ms - 108) / 200), _ => 1 });

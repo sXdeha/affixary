@@ -77,12 +77,21 @@ static class SenseTests {
         check(card.Gains.StartsWith("100 Spirit",StringComparison.Ordinal),"the largest gain is named first: "+card.Gains);
         string sent=new UniversalRequest(p,new State{UseApi=true,ProviderId="google"},DecisionModel.Id,[dawn]).Prompt;
         check(sent.Contains("Spirit Body: \\u002B100 (60 -\\u003E 160)") && sent.Contains("Room for 3 more buffs at 30"),"the decision model is told what the Spirit is good for");
-        check(SpiritSense.Note(p,dawn,"Body")=="+100 Spirit fits 3 more buffs at 30, or one at 100.","the card says what fits: "+SpiritSense.Note(p,dawn,"Body"));
+        check(SpiritSense.Note(p,dawn,"Body")=="+100 Spirit only helps if you add a buff: 3 at 30, or one at 100.","the card says what fits: "+SpiritSense.Note(p,dawn,"Body"));
         p.CopiedGems.Add(Skill("Wind Dancer"));
         check(SpiritSense.Note(p,dawn,"Body")=="+100 Spirit makes room for Wind Dancer (30 Spirit).","a gem the player already owns is named");
         var back=Hero(47);back.Record("Body",dawn);Seal(back);back.Skills.Add(Skill("Herald of Ice"));
         check(SpiritSense.Note(back,worn,"Body")=="You lose 100 Spirit. Herald of Ice reserves 30.","losing Spirit names the buff that depends on it: "+SpiritSense.Note(back,worn,"Body"));
         check(SpiritSense.Note(p,Make("Body Armours","+12 to Spirit",shown:"Armour: 9"),"Body")=="" && SpiritSense.Note(p,dawn,"Helmet")=="" && SpiritSense.Cost("Fireball")==0,"small changes, empty slots and other gems stay silent");
+        check(sent.Contains("only if further buff gems are added"),"the decision model is told that spare Spirit does nothing by itself");
+        // The price of the unique has no number of its own. It ends two Mana for every Intelligence.
+        var mind=Hero(47);mind.Record("Body",worn);Seal(mind);mind.Totals["Int"]=90;mind.Totals["Fire res"]=40;mind.Skills.Clear();
+        string Told(Profile x,Item item)=>new UniversalRequest(x,new State{UseApi=true,ProviderId="google"},DecisionModel.Id,[item]).Prompt;
+        check(Ask(mind,dawn,Answer(.1)).Losses.StartsWith("180 Mana",StringComparison.Ordinal) && Told(mind,dawn).Contains("so Mana -180"),"the Mana that Intelligence no longer gives is a loss: "+Ask(mind,dawn,Answer(.1)).Losses);
+        var clad=Hero(47);clad.Record("Body",worn);Seal(clad);clad.Totals["Int"]=90;clad.Totals["Fire res"]=40;clad.Record("Body",dawn,true);
+        check(clad.Totals.GetValueOrDefault("Int")==90 && clad.Totals.GetValueOrDefault("Fire res")==54,"the line does not make the totals unknown");
+        check(Inherent.Changes(clad,worn,"Body").Single() is ("Mana","Intelligence",180) && !Inherent.Changes(clad,dawn,"Body").Any(),"taking it off brings the Mana back");
+        mind.Totals.Remove("Int");check(!Inherent.Changes(mind,dawn,"Body").Any(),"without a known Intelligence no number is made up");
         check(!SpiritSense.Context(p,dawn,"Body").Contains("Hero"),"the Spirit line names no character");
     }
     static void Classes(Action<bool,string> check){

@@ -151,6 +151,19 @@ internal static class VerifyOrb
         }
         // The old word is gone before the new one is seen.
         bool both = false;
+        // The compact window has a smaller orb with the item in place of the word. Its picture is taken in the first moment.
+        {
+            var word = new OrbScene("Disenchant", 7, Color.FromArgb(232, 84, 70)); var item = new OrbScene("", 7, Color.FromArgb(232, 84, 70), "Body");
+            foreach (var (one, two) in new[] { (word, item), (item, word) })
+            {
+                var left = new OrbShow(OrbShow.Act.Rest, one, new(60, 60, 40)).At(0f); var turned = new OrbShow(OrbShow.Act.Stir, two, new(60, 60, 40), left, force: .7f);
+                bool stays = false; for (float ms = 0; ms < 400; ms += 5) stays |= turned.TestShown(ms).Old > 0;
+                using var shown = new Bitmap(120, 120); using var alone = new Bitmap(120, 120);
+                using (var g = Graphics.FromImage(shown)) turned.Paint(g, 0, 0, 0);
+                using (var g = Graphics.FromImage(alone)) new OrbShow(OrbShow.Act.Stir, two, new(60, 60, 40), left with { Scene = two }, force: .7f).Paint(g, 0, 0, 0);
+                check(!stays && Equal(shown, alone), "nothing of the old content stays in an orb of another size, " + (two.Word == "" ? "item" : "word"));
+            }
+        }
         for (float ms = 0; ms < 1200; ms += 8) { var (old, fresh) = tell.TestShown(ms); both |= old > .02f && fresh > .02f; }
         check(!both, "two words are never in the glass together");
         Draw(a, rest, 0);

@@ -30,6 +30,29 @@ public sealed record ClassGear(string Class,string[] Attributes,string[] Weapons
     }
 }
 
+// 1.18.3. Some uniques take away what an Attribute gives by itself, two Mana per Intelligence and two Life per Strength.
+// The line has no number, so the card and the request used to leave it out. Dexterity is not counted, the sources disagree on its Accuracy.
+public static class Inherent {
+    static readonly System.Text.RegularExpressions.Regex line=new(@"^Gain no inherent bonus(?:es)? from (Strength|Dexterity|Intelligence)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase|System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    const int Each=2;
+    internal static string Of(string text)=>line.Match(text.Trim()) is {Success:true} m?m.Groups[1].Value[..3]:"";
+    static bool Takes(Item? i,string key)=>i is {Unidentified:false} && i.Unknown.Any(l=>Of(l).Equals(key,StringComparison.OrdinalIgnoreCase));
+    // What the swap changes because of such a line. Nothing when the Attribute is not known or another item already takes the bonus away.
+    public static IEnumerable<(string Key,string From,int Delta)> Changes(Profile p,Item item,string slot){
+        if(item.Unidentified || p.ReadSlot(slot) is not {Unidentified:false} worn)yield break;
+        foreach(var (key,gives) in new[]{("Int","Mana"),("Str","Life")}){
+            bool next=Takes(item,key),now=Takes(worn,key);
+            if(next==now || !p.Totals.TryGetValue(key,out int total) || LiveBuild.SlotsFor(p).Any(s=>s!=slot && Takes(p.ReadSlot(s),key)))continue;
+            // The bonus that ends is the one of today, the one that returns is counted with the new item.
+            int delta=next?-Each*total:Each*(int)(total+item[key]-worn[key]);
+            if(delta!=0)yield return (gives,ChatDraft.StatName(key),delta);
+        }
+    }
+    internal static string Context(Profile p,Item item,string slot)=>string.Join(" ",Changes(p,item,slot).Select(x=>
+        $"Inherent bonus {slot}: {(x.Delta<0?"ends":"returns")}, {x.From} gives {Each} {x.Key} per point, so {x.Key} {x.Delta.ToString("+0;-0",CultureInfo.InvariantCulture)}."));
+}
+
 // 1.15.0. What Spirit is good for. The reservations come from the game data of the same patch as ModTiers.txt.
 public static class SpiritSense {
     static readonly Dictionary<string,int> cost=new(StringComparer.OrdinalIgnoreCase);
@@ -55,8 +78,8 @@ public static class SpiritSense {
             var ready=p.CopiedGems.Where(g=>!g.Support && Cost(g.Name) is >0 and var c && c<=change && !p.Skills.Any(s=>s.Name.Equals(g.Name,StringComparison.OrdinalIgnoreCase))).Select(g=>g.Name).FirstOrDefault();
             if(ready!=null)return en?$"+{change} Spirit makes room for {ready} ({Cost(ready)} Spirit).":$"+{change} Spirit, {ready} için yer açar ({Cost(ready)} Spirit).";
             int buffs=change/Buff,large=change>=100?100:60;
-            return en?$"+{change} Spirit fits {buffs} more buff{(buffs==1?"":"s")} at {Buff}{(change>=60?$", or one at {large}":"")}.":
-                $"+{change} Spirit, {Buff}'luk {buffs} buff'a{(change>=60?$" ya da {large}{(large==60?"'lık":"'lük")} bir gem'e":"")} yeter.";
+            return en?$"+{change} Spirit only helps if you add a buff: {buffs} at {Buff}{(change>=60?$", or one at {large}":"")}.":
+                $"+{change} Spirit ancak yeni bir buff açarsan işe yarar: {Buff}'luk {buffs} buff{(change>=60?$" ya da {large}{(large==60?"'lık":"'lük")} bir gem":"")}.";
         }
         if(change>-Buff)return "";
         var held=Held(p).Select(g=>g.Name).ToArray();int used=Reserved(p);
@@ -77,7 +100,7 @@ public static class SpiritSense {
         var b=new System.Text.StringBuilder("Spirit "+slot+": "+change.ToString("+0;-0",CultureInfo.InvariantCulture));
         if(!p.Estimated && p.Totals.TryGetValue("Spirit",out int total))b.Append(CultureInfo.InvariantCulture,$" ({total} -> {total+change})");
         b.Append(en?". Spirit keeps permanent buffs and minions active, most buffs reserve 30, some 60 or 100.":". Spirit kalıcı buff'ları ve minion'ları açık tutar, çoğu buff 30, bazıları 60 veya 100 ister.");
-        if(change>=Buff)b.Append(en?$" Room for {change/Buff} more buff{(change/Buff==1?"":"s")} at 30.":$" 30'luk {change/Buff} buff'a daha yer açılır.");
+        if(change>=Buff)b.Append(en?$" Room for {change/Buff} more buff{(change/Buff==1?"":"s")} at 30, but only if further buff gems are added. Spirit that nothing reserves usually gives no benefit.":$" 30'luk {change/Buff} buff'a daha yer açılır, ama yalnız yeni buff gem'i eklenirse. Hiçbir şeyin tutmadığı Spirit genelde fayda sağlamaz.");
         if(Reserved(p) is >0 and var used)b.Append(en?$" Tracked skills reserve at least {used}: ":$" Kayıtlı skill'ler en az {used} tutuyor: ").Append(string.Join(", ",Held(p).Select(g=>g.Name))).Append('.');
         return b.ToString();
     }
