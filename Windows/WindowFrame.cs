@@ -17,6 +17,12 @@ internal sealed partial class Home
         int edge = Edge(DeviceDpi);
         return new(inner.Width + 2 * edge, inner.Height + edge);
     }
+    // The size of the page is asked for, but the framework adds the height of a title bar that is not there. The page would end above the lower edge.
+    protected override void SetClientSizeCore(int x, int y)
+    {
+        base.SetClientSizeCore(x, y);
+        if (Framed && IsHandleCreated) Size = SizeFromClientSize(new(x, y));
+    }
     // Windows works out the sides as always. Only the upper edge is given to the page.
     void Frameless(ref Message m)
     {

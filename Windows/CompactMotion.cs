@@ -32,7 +32,7 @@ internal sealed partial class Home
         }
         if (Framed)
         {
-            if (m.Msg == 0x0083 && m.WParam != IntPtr.Zero) { Frameless(ref m); return; }
+            if (m.Msg == 0x0083) { Frameless(ref m); return; }
             if (m.Msg == 0x0084)
             {
                 base.WndProc(ref m);
@@ -42,9 +42,16 @@ internal sealed partial class Home
             if (m.Msg is >= 0x00A0 and <= 0x00A3 or 0x02A2 && FrameMouse(ref m)) return;
         }
         if (m.Msg == 0x0231) holding = true; // ENTERSIZEMOVE
-        // Windows would copy the old picture into the new size first.
-        if (m.Msg == 0x0046 && holding) Marshal.WriteInt32(m.LParam, 2 * IntPtr.Size + 16, Marshal.ReadInt32(m.LParam, 2 * IntPtr.Size + 16) | 0x0100);
+        // Windows would copy the old picture into the new size first. A window that is only moved keeps its picture, painting it again would make the move stutter.
+        if (m.Msg == 0x0046 && holding && Resized(m.LParam)) Marshal.WriteInt32(m.LParam, 2 * IntPtr.Size + 16, Marshal.ReadInt32(m.LParam, 2 * IntPtr.Size + 16) | 0x0100);
         base.WndProc(ref m);
+    }
+
+    // Whether a coming change (WINDOWPOS) gives the window another size.
+    bool Resized(IntPtr change)
+    {
+        int at = 2 * IntPtr.Size;
+        return (Marshal.ReadInt32(change, at + 16) & 1) == 0 && (Marshal.ReadInt32(change, at + 8) != Width || Marshal.ReadInt32(change, at + 12) != Height);
     }
 
     // Windows would stretch a picture of the old page while the new one is still being drawn. The window glides itself instead,
@@ -68,10 +75,12 @@ internal sealed partial class Home
             // The outer edge of a window that fills the monitor lies just outside of it, so nothing moves when Windows takes over.
             var goal = on ? Whole() : resting.IsEmpty ? RestoreBounds : resting;
             if (!turning && !on) Place(false, from);
+            // A window that fills the monitor has an upper frame, one that stands free has none.
+            chrome = Size - ClientSize;
             fills = on; plan = goal.Size - chrome;
             navFromKeyboard = true;
             RefreshPage();
-            stage.Play(Portrait(), Bounds, goal, chrome, EndMorph, length: WindowMorph.Far);
+            stage.Play(Portrait(), Bounds, goal, chrome, EndMorph, .17f, WindowMorph.Far);
         }
         catch { morphing = false; EndMorph(); throw; }
         finally { morphing = false; }
@@ -252,12 +261,32 @@ internal sealed partial class Home
             bar = shot.H - cut;
             for (int y = cut; y < shot.H && y + dock.Top < picture.H; y++) shot.Row(y).CopyTo(picture.Row(y + dock.Top));
         }
-        return new(picture, top, bar, D(LayoutWidth));
+        var (waist, foot) = Verse();
+        return new(picture, top, bar, UiDpi) { Menu = Groups(), Wide = D(LayoutWidth), Heart = Heart(top), Waist = waist, Foot = foot };
     }
 }
 
-// Nav and Bar are the heights of the menu and the dock, Content is the width all parts of the page keep to.
-internal sealed record Portrait(Canvas Picture, int Nav, int Bar, int Content);
+// Nav and Bar are the heights of the menu and the dock, Dpi is the size of its letters. Heart is the line the page grows
+// around and Wide the width it keeps to.
+internal sealed record Portrait(Canvas Picture, int Nav, int Bar, float Dpi)
+{
+    internal MenuGroups? Menu;
+    internal float Heart = Nav, Wide;
+    // Where the orb ends and the line the words below it grow around, or nothing.
+    internal float Waist, Foot;
+    internal float Reach => (Foot - Nav) / Math.Max(1, Picture.H - Nav - Bar);
+    // How far down the heart lies between the menu and the dock.
+    internal float Depth => (Heart - Nav) / Math.Max(1, Picture.H - Nav - Bar);
+}
+
+// The bar of the menu without anything on it, and the groups on it: who is playing, the pages, the tools and the corner.
+// Every group ends at a column and holds on to its own point, so a wider window moves them apart and does not swell them.
+internal sealed record MenuGroups(Canvas Ground, int[] Ends, float[] Points) : IDisposable
+{
+    // Below this row only the stone and its light stand. They go with their tool, also under the corner.
+    internal int Floor = int.MaxValue;
+    public void Dispose() => Ground.Dispose();
+}
 
 internal sealed class WindowMorph : Control
 {
@@ -269,7 +298,7 @@ internal sealed class WindowMorph : Control
     readonly Action<double> tick;
     Portrait? from, to;
     Canvas frame = new(1, 1);
-    FluidSpring x, y, w, h, content, bar;
+    FluidSpring x, y, w, h, letters, bar, way;
     FrameTime time;
     Size chrome;
     Action? done;
@@ -281,14 +310,21 @@ internal sealed class WindowMorph : Control
     internal void Halt() { MotionClock.Unsubscribe(tick); moving = false; }
     internal void Hold(Portrait before)
     {
-        from?.Picture.Dispose(); from = before;
-        to?.Picture.Dispose(); to = null;
+        from?.Picture.Dispose(); from?.Menu?.Dispose(); from = before;
+        to?.Picture.Dispose(); to?.Menu?.Dispose(); to = null;
         part = 0; Calm = true; Goal = null;
     }
-    internal void Stretch(Size inner, float wide, float dock)
+    // Where the groups of the menu stand in the window of this moment.
+    float[]? pins;
+    // A narrow window takes a wide page a little smaller, so nothing of it is cut off. No heart: every page keeps its own place.
+    float squeeze = 1, heart = float.NaN, foot = float.NaN;
+    internal void Stretch(Size inner, float dpi, float dock, float room, float[] points)
     {
+        pins = points; heart = foot = float.NaN;
+        squeeze = Math.Min(1, room / Math.Max(1, from!.Wide * dpi / from.Dpi));
+        letters.Aim(dpi, dpi, 1, false);
         if (frame.W < inner.Width || frame.H < inner.Height) { frame.Dispose(); frame = new Canvas(inner.Width + 160, inner.Height + 120); }
-        content.Aim(wide, wide, 1, false); bar.Aim(from!.Bar * dock, from.Bar * dock, 1, false);
+        bar.Aim(from.Bar * dock, from.Bar * dock, 1, false);
         Compose(inner.Width, inner.Height);
         Bounds = new(Point.Empty, inner);
         if (!Visible) { Visible = true; BringToFront(); }
@@ -299,7 +335,7 @@ internal sealed class WindowMorph : Control
         int wide = Math.Min(frame.W, ClientSize.Width), high = Math.Min(frame.H, ClientSize.Height);
         var c = new Canvas(wide, high);
         for (int row = 0; row < high; row++) frame.Row(row)[..wide].CopyTo(c.Row(row));
-        return new(c, (int)Math.Round(from!.Nav * content.Value / from.Content), (int)Math.Round(bar.Value), (int)content.Value);
+        return new(c, (int)Math.Round(from!.Nav * letters.Value / from.Dpi), (int)Math.Round(bar.Value), (float)letters.Value);
     }
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
 
@@ -323,30 +359,39 @@ internal sealed class WindowMorph : Control
         int wide = Math.Min(frame.W, ClientSize.Width), high = Math.Min(frame.H, ClientSize.Height);
         var c = new Canvas(wide, high);
         for (int row = 0; row < high; row++) frame.Row(row)[..wide].CopyTo(c.Row(row));
-        float scale = (float)content.Value / to.Content;
-        return new(c, (int)Math.Round(to.Nav * scale), (int)Math.Round(bar.Value), (int)content.Value);
+        float scale = (float)letters.Value / to.Dpi; int menu = (int)Math.Round(to.Nav * scale), foot = (int)Math.Round(bar.Value);
+        var now = new Portrait(c, menu, foot, (float)letters.Value) { Wide = to.Wide * scale };
+        if (pins == null || to.Menu is not { } groups) return now;
+        // The bar and its groups as they stand now, so a second press lets them go on from there.
+        var ground = new Canvas(wide, menu); var bare = new Fit(to, (float)letters.Value, 1, foot, wide, high, pins, float.NaN);
+        for (int row = 0; row < menu; row++) bare.Bare(ground.Row(row), row);
+        return now with { Menu = new(ground, groups.Ends.Select((e, i) => (int)MathF.Ceiling(pins[i] + (e - groups.Points[i]) * scale)).ToArray(), [.. pins]) { Floor = (int)Math.Min(int.MaxValue / 2, groups.Floor * scale) }, Heart = menu + heart * Math.Max(1, high - menu - foot), Foot = float.IsNaN(this.foot) ? 0 : menu + this.foot * Math.Max(1, high - menu - foot), Waist = menu + heart * Math.Max(1, high - menu - foot) + (to.Waist - to.Heart) * scale };
     }
     internal void Cover(Portrait before)
     {
-        from?.Picture.Dispose(); from = before;
-        to?.Picture.Dispose(); to = null;
+        from?.Picture.Dispose(); from?.Menu?.Dispose(); from = before; pins = null;
+        to?.Picture.Dispose(); to?.Menu?.Dispose(); to = null;
         frame.Dispose(); frame = before.Picture.Clone();
         Bounds = new(0, 0, frame.W, frame.H);
         Visible = true; BringToFront(); Update();
     }
     float fade = .26f;
+    bool rests;
     internal void Play(Portrait after, Rectangle start, Rectangle goal, Size border, Action finished, float passes = .26f, float length = Length)
     {
         fade = passes; span = length;
         to = after; Goal = goal; chrome = border; done = finished;
         x.Aim(start.X, goal.X, span, moving); y.Aim(start.Y, goal.Y, span, moving);
         w.Aim(start.Width, goal.Width, span, moving); h.Aim(start.Height, goal.Height, span, moving);
-        content.Aim(from!.Content, after.Content, span, moving);
+        letters.Aim(from!.Dpi, after.Dpi, span, moving); way.Aim(0, 1, span, false); squeeze = 1;
+        // Another look in the same window: both pictures lie exactly over each other.
+        rests = start == goal;
         bar.Aim(from.Bar, after.Bar, span, moving);
         frame.Dispose();
         frame = new Canvas(Math.Max(start.Width, goal.Width), Math.Max(start.Height, goal.Height));
         time.Reset(); part = 0;
         var inner = start.Size - border;
+        Place(inner.Width);
         Compose(inner.Width, inner.Height);
         BringToFront();
         moving = true;
@@ -359,7 +404,7 @@ internal sealed class WindowMorph : Control
         if (ms >= span) { MotionClock.Unsubscribe(tick); moving = false; done?.Invoke(); return; }
         part = (float)(ms / span);
         int nx = (int)Math.Round(x.At(ms)), ny = (int)Math.Round(y.At(ms)), nw = (int)Math.Round(w.At(ms)), nh = (int)Math.Round(h.At(ms));
-        content.At(ms); bar.At(ms);
+        letters.At(ms); bar.At(ms); way.At(ms); Place(Calm ? ClientSize.Width : nw - chrome.Width);
         // After a pull the window already stands and belongs to the hand that moves it.
         if (Calm) { Compose(ClientSize.Width, ClientSize.Height); Invalidate(); Update(); return; }
         // The picture for the new size is ready before the window takes it.
@@ -368,14 +413,24 @@ internal sealed class WindowMorph : Control
         Bounds = new(0, 0, nw - chrome.Width, nh - chrome.Height);
         Invalidate(); Update();
     }
+    // Who is playing and the tools keep their distance to their own edge, the pages stay in the middle, the corner in the corner.
+    void Place(int wide)
+    {
+        pins = null; heart = foot = float.NaN;
+        if (rests || to?.Menu is not { } b || from?.Menu is not { } a) return;
+        float part = (float)Math.Clamp(way.Value, 0, 1); static float Lerp(float a, float b, float t) => a + (b - a) * t;
+        pins = [Lerp(a.Points[0], b.Points[0], part), wide / 2f, wide - Lerp(from.Picture.W - a.Points[2], to.Picture.W - b.Points[2], part), wide];
+        heart = Lerp(from.Depth, to.Depth, part);
+        if (from.Foot > 0 && to.Foot > 0) foot = Lerp(from.Reach, to.Reach, part);
+    }
     void Compose(int wide, int high)
     {
         wide = Math.Min(wide, frame.W); high = Math.Min(high, frame.H);
-        // Both pictures have the same width of content at every moment, so the new one appears inside the outlines of the
-        // old one. The light never drops on the way.
-        float width = (float)content.Value, show = to == null ? 0 : Obsidian.Ease(Math.Clamp((part - .03f) / fade, 0, 1));
-        var old = show < 1 ? new Fit(from!, width, (float)bar.Value, wide, high, Calm) : null;
-        var next = to != null && show > 0 ? new Fit(to, width, (float)bar.Value, wide, high, Calm) : null;
+        // Both pictures have letters of the same size at every moment and grow around the same line, so the new one appears
+        // inside the outlines of the old one. The light never drops on the way.
+        float size = (float)letters.Value, show = to == null ? 0 : Obsidian.Ease(Math.Clamp((part - .03f) / fade, 0, 1));
+        var old = show < 1 ? new Fit(from!, size, squeeze, (float)bar.Value, wide, high, pins, heart, foot) : null;
+        var next = to != null && show > 0 ? new Fit(to, size, 1, (float)bar.Value, wide, high, pins, heart, foot) : null;
         int weight = (int)(256 * show);
         Parallel.For(0, high, row =>
         {
@@ -396,16 +451,37 @@ internal sealed class WindowMorph : Control
         readonly float scale, dock;
         readonly int high;
         readonly int[] at, under;
-        readonly float nav, bar;
-        readonly bool hang;
-        internal Fit(Portrait picture, float content, float foot, int wide, int tall, bool top)
+        readonly float nav, bar, depth, reach;
+        readonly int[]? menu, piece, low;
+        readonly float letters;
+        internal Fit(Portrait picture, float dpi, float squeeze, float foot, int wide, int tall, float[]? pins, float heart, float words = float.NaN)
         {
-            hang = top;
-            p = picture; high = tall; scale = content / p.Content;
-            if (Math.Abs(scale - 1) * p.Content < 1) scale = 1;
+            p = picture; high = tall; depth = float.IsNaN(heart) ? p.Depth : heart;
+            reach = words;
+            float size = Math.Abs(dpi - p.Dpi) < .3f ? 1 : dpi / p.Dpi;
+            scale = size * squeeze;
             dock = p.Bar == 0 || Math.Abs(foot - p.Bar) < .5f ? 1 : foot / p.Bar;
-            nav = p.Nav * scale; bar = p.Bar * dock;
+            nav = p.Nav * size; bar = p.Bar * dock; letters = size;
             at = Columns(scale, wide); under = Columns(dock, wide);
+            if (pins == null || p.Menu is not { } groups) return;
+            menu = Columns(size, wide);
+            piece = Pieces(groups, pins, size, wide, false); low = Pieces(groups, pins, size, wide, true);
+        }
+        // For every column of the window the column of the group that stands there, or none.
+        static int[] Pieces(MenuGroups groups, float[] pins, float size, int wide, bool low)
+        {
+            var piece = new int[wide]; Array.Fill(piece, -1);
+            for (int i = 0, begin = 0; i < pins.Length; begin = groups.Ends[i++])
+            {
+                if (low && i == pins.Length - 1) break;
+                float pin = size == 1 ? groups.Points[i] + MathF.Round(pins[i] - groups.Points[i]) : pins[i];
+                int from = begin, to = groups.Ends[i], room = groups.Ground.H * 2 / 3;
+                if (low && i == 1) to = Math.Max(from, to - room);
+                if (low && i == 2) { from = Math.Max(groups.Ends[0], from - room); to = groups.Ends[3]; }
+                int first = Math.Max(0, (int)MathF.Ceiling(pin + (from - groups.Points[i]) * size)), end = Math.Min(wide, (int)MathF.Ceiling(pin + (to - groups.Points[i]) * size));
+                for (int x = first; x < end; x++) piece[x] = Math.Max(0, (int)MathF.Round(((x + .5f - pin) / size + groups.Points[i] - .5f) * 256));
+            }
+            return piece;
         }
         int[] Columns(float scale, int wide)
         {
@@ -420,19 +496,30 @@ internal sealed class WindowMorph : Control
         {
             var src = p.Picture;
             var at = this.at;
+            if (piece != null && row + .5f < nav) { Menu(into, row); return; }
             float y = row + .5f, line, first = 0, last = src.H;
-            if (y < nav) { line = y / scale; last = p.Nav; }
+            if (y < nav) { line = y / letters; last = p.Nav; }
             else if (y >= high - bar) { line = src.H - (high - y) / dock; first = src.H - p.Bar; at = under; }
             else
             {
-                // A list keeps to the menu, a page above the dock to the middle.
-                float middle = p.Bar == 0 && hang ? nav : nav + (high - nav - bar) / 2, page = p.Bar == 0 && hang ? p.Nav : p.Nav + (src.H - p.Nav - p.Bar) / 2f;
+                // A list hangs from the menu, a page above the dock grows around its heart.
+                float middle = nav + (high - nav - bar) * depth, page = p.Heart;
                 if (scale == 1) middle = MathF.Floor(middle - page) + page;
-                line = page + (y - middle) / scale; first = p.Nav; last = src.H - p.Bar;
+                line = page + (y - middle) / scale;
+                if (!float.IsNaN(reach))
+                {
+                    // The empty strip between the orb and the words takes what the two stand closer together or further apart.
+                    float words = nav + (high - nav - bar) * reach, strip = p.Dpi / 12;
+                    if (scale == 1) words = MathF.Floor(words - p.Foot) + p.Foot;
+                    float top = middle + (p.Waist - page) * scale, end = words + (p.Waist + strip - p.Foot) * scale;
+                    if (y >= end) line = p.Foot + (y - words) / scale;
+                    else if (y > top) line = p.Waist + strip * (y - top) / (end - top);
+                }
+                first = p.Nav; last = src.H - p.Bar;
             }
-            // The sky goes on beyond the picture, black simply ends.
-            if (line < first || line >= last) { into.Clear(); return; }
-            int v = (int)MathF.Round((line - .5f) * 256), y0 = Math.Clamp(v >> 8, (int)first, (int)last - 1), y1 = Math.Min(y0 + 1, (int)last - 1);
+            // The light of a page above the dock goes on beyond the picture, a list simply ends.
+            if (p.Bar == 0 && (line < first || line >= last)) { into.Clear(); return; }
+            int v = (int)MathF.Round((Math.Clamp(line, first + .5f, last - .5f) - .5f) * 256), y0 = Math.Clamp(v >> 8, (int)first, (int)last - 1), y1 = Math.Min(y0 + 1, (int)last - 1);
             uint fy = (uint)(v & 255);
             var a = src.Row(y0); var b = src.Row(y1);
             for (int x = 0; x < into.Length; x++)
@@ -443,18 +530,43 @@ internal sealed class WindowMorph : Control
                 into[x] = fx == 0 && fy == 0 ? a[x0] : Mix(Mix(a[x0], a[x0 + 1], fx), Mix(b[x0], b[x0 + 1], fx), fy);
             }
         }
+        internal void Bare(Span<uint> into, int row) { Array.Fill(piece!, -1); Array.Fill(low!, -1); Menu(into, row); }
+        // The empty bar, with what each group adds to it. So the light under the menu stays whole between them.
+        void Menu(Span<uint> into, int row)
+        {
+            var ground = p.Menu!.Ground; int v = (int)MathF.Round(((row + .5f) / letters - .5f) * 256);
+            int y0 = Math.Clamp(v >> 8, 0, p.Nav - 1), y1 = Math.Min(y0 + 1, p.Nav - 1); uint fy = (uint)(v & 255);
+            var g0 = ground.Row(y0); var g1 = ground.Row(y1); var a = p.Picture.Row(y0); var b = p.Picture.Row(y1);
+            static uint At(Span<uint> a, Span<uint> b, int u, uint fy)
+            {
+                int x = u >> 8; uint fx = (uint)(u & 255);
+                return x < 0 || x + 1 >= a.Length ? 0 : fx == 0 && fy == 0 ? a[x] : Mix(Mix(a[x], a[x + 1], fx), Mix(b[x], b[x + 1], fx), fy);
+            }
+            var piece = y0 >= p.Menu.Floor ? low : this.piece;
+            for (int x = 0; x < into.Length; x++)
+            {
+                uint under = At(g0, g1, menu![x], fy); int u = piece![x];
+                if (u < 0) { into[x] = under; continue; }
+                uint full = At(a, b, u, fy), bare = At(g0, g1, u, fy);
+                if (full == bare) { into[x] = under; continue; }
+                uint sum = 0;
+                for (int s = 0; s < 24; s += 8) sum |= (uint)Math.Clamp((int)(under >> s & 255) + (int)(full >> s & 255) - (int)(bare >> s & 255), 0, 255) << s;
+                into[x] = sum;
+            }
+        }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static uint Mix(uint a, uint b, uint f) =>
             ((a & 0xFF00FF) * (256 - f) + (b & 0xFF00FF) * f >> 8 & 0xFF00FF) | ((a & 0xFF00) * (256 - f) + (b & 0xFF00) * f >> 8 & 0xFF00);
     }
     #if VERIFY_UI
     internal bool Moving => moving;
+    internal double TestLetters => letters.Value;
     // One moment of the change as it would stand on the desktop.
     internal (Rectangle Window, Bitmap Picture) TestAt(double ms)
     {
         part = (float)(ms / span); bool end = ms >= span;
         var at = new Rectangle((int)Math.Round(x.At(ms, end)), (int)Math.Round(y.At(ms, end)), (int)Math.Round(w.At(ms, end)), (int)Math.Round(h.At(ms, end)));
-        content.At(ms, end); bar.At(ms, end);
+        letters.At(ms, end); bar.At(ms, end); way.At(ms, end); Place(at.Width - chrome.Width);
         Compose(at.Width - chrome.Width, at.Height - chrome.Height);
         return (at, frame.Image.Clone(new Rectangle(0, 0, Math.Min(frame.W, at.Width - chrome.Width), Math.Min(frame.H, at.Height - chrome.Height)), System.Drawing.Imaging.PixelFormat.Format32bppRgb));
     }
@@ -467,7 +579,7 @@ internal sealed class WindowMorph : Control
         if (disposing)
         {
             MotionClock.Unsubscribe(tick);
-            from?.Picture.Dispose(); to?.Picture.Dispose(); frame.Dispose();
+            from?.Picture.Dispose(); to?.Picture.Dispose(); from?.Menu?.Dispose(); to?.Menu?.Dispose(); frame.Dispose();
             from = to = null;
         }
         base.Dispose(disposing);

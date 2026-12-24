@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.19.1
+
+- Fixed the white strip at the bottom of the window right after starting.
+- Dragging the window around is smooth again. It was redrawing the whole page on every step.
+- Pulling the window wider or narrower keeps every icon and letter in shape. The menu, the page and the equipment bar stay in their places while you pull, not only after you let go.
+- The full screen button grows and shrinks the window in one clean movement. Text no longer shows double on the way, and there is no gap at the bottom on the way back.
+
 ## 1.19.0
 
 - **The window has no title bar anymore.** The app fills it to the top edge and has its own buttons in the corner: forged metal in Obsidian, thin lines in Black. They move when you point at them. Dragging by the menu, snapping and double-click work as before.

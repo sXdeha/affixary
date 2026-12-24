@@ -599,7 +599,7 @@ internal sealed partial class Home : Form
         {
             // A thin line of gold closes the bar.
             float mid = Extent.Width / 2f, reach = Math.Min(Extent.Width * .46f, D(560)), at = D(h) - D(5);
-            nav.Draws(g => { Orb.Rule(g, mid - reach, mid + reach, at, UiDpi / 96f, .55f); stone?.Paint(g, at); });
+            nav.Draws(g => { Orb.Rule(g, mid - reach, mid + reach, at, UiDpi / 96f, .55f); if (!bareMenu) stone?.Paint(g, at); });
         }
         int logoH = Compact ? 32 : 38;
         var logo = nav.Button("", left - 7, (h - logoH) / 2, logoH, () =>

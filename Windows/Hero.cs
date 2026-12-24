@@ -269,13 +269,14 @@ internal sealed partial class Sheet
         return edges;
     }
     // Draws one part of the page again, for the dock that grows over it.
-    internal void PaintPart(Graphics g, Point origin, Rectangle part)
+    internal void PaintPart(Graphics g, Point origin, Rectangle part, bool alone = false)
     {
         var saved = g.Save();
         g.SetClip(new Rectangle(part.X + origin.X, part.Y + origin.Y, part.Width, part.Height));
         g.TranslateTransform(origin.X, origin.Y);
         Render(g);
         g.Restore(saved);
+        if (alone) return;
         foreach (Control c in Controls)
         {
             if (!c.Visible || !c.Bounds.IntersectsWith(part)) continue;
