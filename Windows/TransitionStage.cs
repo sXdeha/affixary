@@ -83,6 +83,13 @@ internal sealed class TransitionStage : Control
             }
             var target = page.Bounds; target.Offset(-region.X, -region.Y);
             page.DrawToBitmap(shot.Image, target);
+            // The dark strip of the scroll bar is not part of the picture in Aero.
+            if (GlassBar.Of(page) is { Visible: true } glass)
+            {
+                var strip = glass.Bounds; strip.Offset(-region.X, -region.Y);
+                using var g = Graphics.FromImage(shot.Image);
+                g.SetClip(strip); light.Paint(g, region.Location); glass.Draw(g, strip);
+            }
             return shot;
         }
         catch (Exception e) when (e is ArgumentException or ExternalException or InvalidOperationException) { shot.Dispose(); return null; }
@@ -158,7 +165,7 @@ internal sealed class TransitionStage : Control
         if (from == null || to == null || ground == null || frame == null) return;
         // The old page fades into the light and leans a little toward the side it leaves by.
         float clear = Obsidian.Ease(Math.Min(1, ms / clears));
-        int stay = 256 - (int)(256 * clear), lean = (int)Math.Round(drift * clear);
+        int stay = 256 - (int)(256 * clear), lean = Aero.On ? 0 : (int)Math.Round(drift * clear);
         frame.CopyFrom(ground);
         if (stay > 0 && !reduced)
         {
@@ -171,7 +178,9 @@ internal sealed class TransitionStage : Control
             float u = Math.Clamp((ms - b.Delay) / Part, 0, 1);
             if (u <= 0) continue;
             float move = FluidSpring.Ease(u), alpha = FluidSpring.Ease(Math.Min(1, u * 1.3f));
-            if (b.Scale != 1 && move < .995f) Scaled(b, move, alpha);
+            // On the sky only what stands on it moves, the picture behind it stays where it is.
+            if (Aero.On) Carried(b, move, (int)(256 * alpha));
+            else if (b.Scale != 1 && move < .995f) Scaled(b, move, alpha);
             else Shifted(b, (int)Math.Round(b.Dx * (1 - move)), (int)Math.Round(b.Dy * (1 - move)), (int)(256 * alpha));
         }
         told?.Draw(frame, ms);
@@ -203,6 +212,52 @@ internal sealed class TransitionStage : Control
             Canvas.Lerp(frame.Row(ty)[x0..x1], to.Row(y)[(x0 - dx)..(x1 - dx)], weight);
         }
     }
+    // A part of the page without the ground it was painted on, laid over the ground of the place it is passing.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+    void Carried(Beat b, float move, int weight)
+    {
+        var src = Rectangle.Intersect(b.Area, new(0, 0, to!.W, to.H));
+        if (src.Width <= 0 || src.Height <= 0 || weight <= 0) return;
+        float s = b.Scale + (1 - b.Scale) * move;
+        if (b.Scale == 1 || move >= .995f)
+        {
+            int dx = (int)Math.Round(b.Dx * (1 - move)), dy = (int)Math.Round(b.Dy * (1 - move));
+            int x0 = Math.Max(0, src.X + dx), x1 = Math.Min(frame!.W, src.Right + dx);
+            if (x1 <= x0) return;
+            for (int y = Math.Max(src.Y, -dy); y < Math.Min(src.Bottom, frame.H - dy); y++)
+            {
+                if (dx == 0 && dy == 0) Canvas.Lerp(frame.Row(y)[x0..x1], to.Row(y)[x0..x1], weight);
+                else Canvas.Carry(frame.Row(y + dy)[x0..x1], ground!.Row(y + dy)[x0..x1], to.Row(y)[(x0 - dx)..(x1 - dx)], ground.Row(y)[(x0 - dx)..(x1 - dx)], weight);
+            }
+            return;
+        }
+        float left = src.X + src.Width * (1 - s) / 2 + b.Dx * (1 - move), top = src.Y + src.Height * (1 - s) / 2 + b.Dy * (1 - move);
+        int l = Math.Max(0, (int)left), r = Math.Min(frame!.W, (int)MathF.Ceiling(left + src.Width * s));
+        for (int y = Math.Max(0, (int)top); y < Math.Min(frame.H, (int)MathF.Ceiling(top + src.Height * s)); y++)
+        {
+            float v = src.Y + (y + .5f - top) / s - .5f;
+            int v0 = (int)MathF.Floor(v), fv = (int)((v - v0) * 256);
+            if (v0 < src.Y || v0 + 1 >= src.Bottom) continue;
+            ReadOnlySpan<uint> a = to.Row(v0), a2 = to.Row(v0 + 1), g = ground!.Row(v0), g2 = ground.Row(v0 + 1), under = ground.Row(y);
+            var row = frame.Row(y);
+            for (int x = l; x < r; x++)
+            {
+                float h = src.X + (x + .5f - left) / s - .5f;
+                int h0 = (int)MathF.Floor(h), fh = (int)((h - h0) * 256);
+                if (h0 < src.X || h0 + 1 >= src.Right) continue;
+                if (a[h0] == g[h0] && a[h0 + 1] == g[h0 + 1] && a2[h0] == g2[h0] && a2[h0 + 1] == g2[h0 + 1]) continue;
+                uint made = 0xFF000000;
+                for (int c = 0; c < 24; c += 8)
+                {
+                    int Off(uint p, uint q) => (int)(p >> c & 255) - (int)(q >> c & 255);
+                    int up = Off(a[h0], g[h0]) * (256 - fh) + Off(a[h0 + 1], g[h0 + 1]) * fh, low = Off(a2[h0], g2[h0]) * (256 - fh) + Off(a2[h0 + 1], g2[h0 + 1]) * fh;
+                    int goal = Math.Clamp((int)(under[x] >> c & 255) + ((up * (256 - fv) + low * fv) >> 16), 0, 255), was = (int)(row[x] >> c & 255);
+                    made |= (uint)(was + ((goal - was) * weight >> 8)) << c;
+                }
+                row[x] = made;
+            }
+        }
+    }
     void Scaled(Beat b, float move, float alpha)
     {
         var src = Rectangle.Intersect(b.Area, new(0, 0, to!.W, to.H));
@@ -221,7 +276,7 @@ internal sealed class TransitionStage : Control
     internal bool PaintBehind(Graphics g, Rectangle area)
     {
         if (!active || frame == null || !Bounds.IntersectsWith(area)) return false;
-        if (Left > area.Left || Right < area.Right) g.Clear(Color.Black);
+        if (Left > area.Left || Right < area.Right) g.Clear(Obsidian.Void);
         g.DrawImageUnscaled(frame.Image, Left - area.X, Top - area.Y);
         return true;
     }
@@ -242,7 +297,7 @@ internal sealed class TransitionStage : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        if (!active || frame == null) { e.Graphics.Clear(Color.Black); return; }
+        if (!active || frame == null) { e.Graphics.Clear(Obsidian.Void); return; }
         MotionClock.Mark("stage");
         frame.Show(e.Graphics);
         MotionClock.Mark("stage end");

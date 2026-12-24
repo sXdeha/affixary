@@ -49,7 +49,7 @@ internal sealed partial class Home
             if (MathF.Abs(targetRatio - fromRatio) > 0.005f || (hasTotal && fromVal != totalVal)) anyBarMoves = true;
             if (!hasTotal)
                 body.Txt(P.Gear.Count == 0 ? "—" : r.Gear.ToString("+0;-0;0") + "%", tx, stripY + 26, tw, 22, ink, true, 30, false, true);
-            body.AnimatedBar(tx, stripY + 58, tw, 5, fromRatio, targetRatio, ink, Obsidian.Hex(0x1E1E1E), stagger[j],
+            body.AnimatedBar(tx, stripY + 58, tw, 5, fromRatio, targetRatio, ink, Obsidian.Rail, stagger[j],
                 drawValue: hasTotal, fromVal: fromVal, toVal: totalVal, valPrefix: health.Estimated ? "~" : "",
                 valX: tx, valY: stripY + 26, valW: tw, valSize: 22, valRight: false, fromInk: fromInk);
             body.Txt(r.Total == null ? (P.Gear.Count == 0 ? Words.MissingData : Words.GearOnly) : health.Estimated ? Words.CheckTotal : r.Missing > 0 ? r.Missing + Words.PointsShort : Words.Capped,

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.17.0
+
+- **A second look: Aero.** A friend asked for the glossy style from the late 2000s, so here it is, with sky, water, grass, bubbles and glass. Switch under **Settings → General → Theme**. The pages, the words and the buttons stay where they were.
+- The in-game card changes with it. It becomes a pane of glass with a glow in the color of the verdict, and the animations are the same.
+- Black is still the default and has not changed, so nothing is different until you pick Aero. Each look remembers its own accent color.
+- The switch is live. One look fades into the other without a restart.
+- The sky gets darker behind text, so everything stays easy to read at any window size.
+
 ## 1.16.0
 
 - **Two finds, worn together.** A great ring used to be turned down because it cost you 30% Fire Resistance, even when the boots you copied a minute earlier would have covered it. Affixary now adds up both swaps. If the hole is closed and the model prefers both items that way, the card says "Equip together" and names the other item. It works for Resistances and for attributes you are missing, and if you copy the boots last, their card tells you that the ring fits afterwards.

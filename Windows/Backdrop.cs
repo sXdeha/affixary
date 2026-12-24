@@ -83,6 +83,34 @@ internal sealed unsafe class Canvas : IDisposable
         for (; i < a.Length; i++) a[i] = (byte)((a[i] * (256 - weight) + b[i] * weight) >> 8);
     }
 
+    // dst moves toward "under plus what src has more or less than its own ground". Where src is only ground nothing is drawn.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+    internal static void Carry(Span<uint> dst, ReadOnlySpan<uint> under, ReadOnlySpan<uint> src, ReadOnlySpan<uint> ground, int weight)
+    {
+        weight = Math.Clamp(weight, 0, 256);
+        var d = MemoryMarshal.AsBytes(dst); var u = MemoryMarshal.AsBytes(under); var s = MemoryMarshal.AsBytes(src); var g = MemoryMarshal.AsBytes(ground);
+        int n = Vector<byte>.Count, i = 0;
+        var most = new Vector<short>(255); var take = new Vector<ushort>((ushort)weight); var keep = new Vector<ushort>((ushort)(256 - weight));
+        for (; i <= d.Length - n; i += n)
+        {
+            var sv = new Vector<byte>(s.Slice(i, n)); var gv = new Vector<byte>(g.Slice(i, n));
+            if (sv == gv) continue;
+            var dv = new Vector<byte>(d.Slice(i, n)); var same = Vector.AsVectorByte(Vector.Equals(Vector.AsVectorUInt32(sv), Vector.AsVectorUInt32(gv)));
+            Vector.Widen(sv, out var s0, out var s1); Vector.Widen(gv, out var g0, out var g1);
+            Vector.Widen(new Vector<byte>(u.Slice(i, n)), out var u0, out var u1); Vector.Widen(dv, out var d0, out var d1);
+            var t0 = Vector.AsVectorUInt16(Vector.Min(most, Vector.Max(Vector<short>.Zero, Vector.AsVectorInt16(u0) + Vector.AsVectorInt16(s0) - Vector.AsVectorInt16(g0))));
+            var t1 = Vector.AsVectorUInt16(Vector.Min(most, Vector.Max(Vector<short>.Zero, Vector.AsVectorInt16(u1) + Vector.AsVectorInt16(s1) - Vector.AsVectorInt16(g1))));
+            var made = Vector.Narrow(Vector.ShiftRightLogical(d0 * keep + t0 * take, 8), Vector.ShiftRightLogical(d1 * keep + t1 * take, 8));
+            Vector.ConditionalSelect(same, dv, made).CopyTo(d.Slice(i, n));
+        }
+        for (; i < d.Length; i++)
+        {
+            if (src[i / 4] == ground[i / 4]) continue;
+            int goal = Math.Clamp(u[i] + s[i] - g[i], 0, 255);
+            d[i] = (byte)((d[i] * (256 - weight) + goal * weight) >> 8);
+        }
+    }
+
     public void Dispose()
     {
         if (data == null) return;
@@ -101,7 +129,10 @@ internal sealed class Backdrop : IDisposable
     // The light between two colors is mixed once per frame and shared by everything that stands on it.
     Canvas? now, old, mid;
     float mixed = -1;
-    (Color Ink, int Dpi) key = (Color.Empty, 0);
+    (Color Ink, int Dpi, Size Scene, Aero.View View) key = (Color.Empty, 0, Size.Empty, Aero.View.Quiet);
+    // A dialog can still change its size after its light was made.
+    Form? owner;
+    float spreadW, spreadH;
     internal Point Center { get; private set; }
     internal Color Ink => key.Ink;
     float mix = 1;
@@ -109,20 +140,24 @@ internal sealed class Backdrop : IDisposable
     internal static Color Shade(Color ink, float strength) => Color.FromArgb(
         (int)(ink.R * strength), (int)(ink.G * strength), (int)(ink.B * strength));
 
-    // Returns true when the color changed and a blend from the old light is possible.
-    internal bool Set(Color ink, int dpi, Point center, int width = 1040, int height = 660)
+    // Returns true when the color changed and a blend from the old light is possible. In Aero the picture is the whole window.
+    internal bool Set(Color ink, int dpi, Point center, int width = 1040, int height = 660, Size window = default, Aero.View view = Aero.View.Quiet)
     {
-        Center = center;
-        if (key == (ink, dpi) && now != null) return false;
-        bool blend = now != null && key.Dpi == dpi;
+        if (!Aero.On) view = Aero.View.Quiet;
+        var scene = !Aero.On ? Size.Empty : window.IsEmpty ? new(dpi * width / 96, dpi * height / 96) : window;
+        Center = Aero.On ? new(scene.Width / 2, scene.Height / 2) : center;
+        if (key == (ink, dpi, scene, view) && now != null) return false;
+        bool blend = now != null && key.Dpi == dpi && key.Scene == scene;
         old?.Dispose(); old = blend ? now : null;
         mixed = -1;
         if (!blend) now?.Dispose();
-        key = (ink, dpi);
-        now = Light(ink, dpi * width / 96, dpi * height / 96);
+        key = (ink, dpi, scene, view);
+        spreadW = dpi * width / 96f; spreadH = dpi * height / 96f;
+        now = Aero.On ? Aero.Ground(scene, dpi, ink, center, new(spreadW, spreadH), view) : Light(ink, dpi * width / 96, dpi * height / 96);
         mix = 1;
         return blend;
     }
+    internal void Reset() { now?.Dispose(); old?.Dispose(); mid?.Dispose(); now = old = mid = null; mix = 1; mixed = -1; }
     // Returns true while the color is changing, so nothing is painted again for a light that stays the same.
     internal bool Blend(float t)
     {
@@ -177,7 +212,9 @@ internal sealed class Backdrop : IDisposable
     // The menu and the dock follow a change of color. The page itself is always drawn finished, its transition covers it.
     internal void Paint(Graphics g, Point at, bool live = false)
     {
-        g.Clear(Color.Black);
+        if (owner is { IsDisposed: false } form && Aero.On && key.Scene != form.ClientSize && form.ClientSize is { Width: > 0, Height: > 0 } size)
+            Set(key.Ink, key.Dpi, new(size.Width / 2, (int)(60 * key.Dpi / 96f)), (int)(spreadW * 96 / key.Dpi), (int)(spreadH * 96 / key.Dpi), size, Aero.View.Still);
+        g.Clear(Black);
         if (now == null) return;
         int x = Center.X - now.W / 2 - at.X, y = Center.Y - now.H / 2 - at.Y;
         g.DrawImageUnscaled((live && old != null && mix < 1 && old.W == now.W && old.H == now.H ? Mixed() : now).Image, x, y);
@@ -187,9 +224,9 @@ internal sealed class Backdrop : IDisposable
     // The same light in a dialog. The form shows the part around its page.
     internal static void Behind(Form form, Sheet page, int y, Color? ink = null)
     {
-        var light = new Backdrop();
+        var light = new Backdrop { owner = form };
         int wide = form.ClientSize.Width * 96 / page.ScaleDpi;
-        light.Set(Shade(ink ?? Gold, .16f), page.ScaleDpi, new(form.ClientSize.Width / 2, page.Px(y)), wide * 5 / 4, 400);
+        light.Set(Shade(ink ?? Gold, .16f), page.ScaleDpi, new(form.ClientSize.Width / 2, page.Px(y)), wide * 5 / 4, 400, form.ClientSize, Aero.View.Still);
         page.Light = light; page.Origin = page.Location;
         page.Disposed += (_, _) => light.Dispose();
         if (!dialogs.TryGetValue(form, out _))

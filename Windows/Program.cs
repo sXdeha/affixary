@@ -34,6 +34,8 @@ internal static class Program
             File.WriteAllLines(Path.Combine(args[1],"polish.txt"),found);return;
         }
         if(args.Length==2 && args[0]=="--showcase"){Showcase.Run(args[1]);return;}
+        if(args.Length==3 && args[0]=="--real"){Showcase.Real(args[1],args[2]);return;}
+        if(args.Length==3 && args[0]=="--pages"){Showcase.Pages(args[1],args[2]);return;}
         if(args.Length==2 && args[0]=="--compact"){MotionRecorder.Compact(args[1]);return;}
         if(args.Length==2 && args[0]=="--panel-time"){MotionRecorder.PanelTime(args[1]);return;}
         if(args.Length==2 && args[0]=="--looks"){MotionRecorder.Looks(args[1]);return;}
@@ -157,7 +159,7 @@ internal sealed partial class Session : ApplicationContext
     internal Session(Store store,State state,Func<string>? clipboard=null)
     {
         Disk=store;S=state;testing=clipboard!=null;
-        Obsidian.ApplyAccent(S.Accent);
+        Obsidian.Dress(S);
         vault=new PrivateStore(Path.Combine(Path.GetDirectoryName(Disk.FilePath)!,"Private"));
         LoadRoute();
         savedState=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(S);

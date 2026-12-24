@@ -68,13 +68,16 @@ internal static class FocusArt
             float b = (accent.B / 255f) * lift;
             const float wr = 0.299f, wg = 0.587f, wb = 0.114f;
 
+            // On the sky the dark inside of a pictogram would look like a hole. There it becomes light and only its lines stay a little darker.
+            if (Aero.On && accent.R + accent.G + accent.B > 600) { r *= .52f; g *= .42f; b *= .34f; }
+            float raise = Aero.On && accent.R + accent.G + accent.B > 600 ? .66f : 0;
             var matrix = new ColorMatrix(new[]
             {
                 new[] { wr * r, wr * g, wr * b, 0f, 0f },
                 new[] { wg * r, wg * g, wg * b, 0f, 0f },
                 new[] { wb * r, wb * g, wb * b, 0f, 0f },
                 new[] { 0f,     0f,     0f,     alpha, 0f },
-                new[] { 0f,     0f,     0f,     0f,    1f }
+                new[] { raise * .86f, raise * 1.02f, raise * 1.14f, 0f, 1f }
             });
 
             var attrs = new ImageAttributes();
@@ -91,7 +94,7 @@ internal static class FocusArt
 
     internal static void Mark(Graphics g, Rectangle box, Color color) => BrandMark.Draw(g, box, color);
 
-    internal static void Slot(Graphics g, Rectangle box, string slot, float opacity = 1f)
+    internal static void Slot(Graphics g, Rectangle box, string slot, float opacity = 1f, Color? ink = null)
     {
         if (!Slots.All.Contains(slot)) { Mark(g, Rectangle.Inflate(box, -box.Width / 5, -box.Height / 5), Soft); return; }
         string? key = SlotIconKey(slot);
@@ -103,7 +106,7 @@ internal static class FocusArt
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.CompositingQuality = CompositingQuality.HighQuality;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        var attrs = GetTintAttributes(Gold, opacity);
+        var attrs = GetTintAttributes(ink ?? Obsidian.Art, opacity);
         g.DrawImage(bmp, box, 0, 0, bmp.Width, bmp.Height, GraphicsUnit.Pixel, attrs);
         g.Restore(state);
     }

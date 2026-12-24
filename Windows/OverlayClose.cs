@@ -217,7 +217,7 @@ internal sealed class OverlayClose : Form
         float d = rect.Width / 30f;
         if (hot || down)
         {
-            using var fill = new SolidBrush(down ? Hex(0x451D1D) : Hex(0x281414));
+            using var fill = new SolidBrush(Aero.On ? Color.FromArgb(down ? 230 : 180, 196, 62, 44) : down ? Hex(0x451D1D) : Hex(0x281414));
             float side = Math.Min(rect.Width, rect.Height) - 3 * d;
             g.FillEllipse(fill, rect.X + (rect.Width - side) / 2, rect.Y + (rect.Height - side) / 2, side, side);
         }
@@ -245,6 +245,14 @@ internal sealed class OverlayClose : Form
         using var btnFont = Obsidian.CreateFont(D(12), true);
         void Pill(Rectangle r, Color face, Color? edge = null)
         {
+            if (Aero.On)
+            {
+                var box = new RectangleF(r.X, r.Y, r.Width - 1, r.Height - 1);
+                float u = popup.PanelDpi / 96f, lit = face == Obsidian.PillHover || face == Obsidian.AccentLight ? 1 : 0;
+                if (face == Gold || face == Obsidian.AccentLight) Aero.Jelly(g, box, r.Height / 2f, u, Gold, lit);
+                else Aero.Glass(g, box, r.Height / 2f, u, lit, 0, 1, edge);
+                return;
+            }
             using var shape = Theme.Round(new RectangleF(r.X, r.Y, r.Width - 1, r.Height - 1), r.Height / 2f);
             using var fill = new SolidBrush(face);
             g.FillPath(fill, shape);

@@ -19,6 +19,9 @@ internal static class VerifyPolish {
         }
     }
     // The mark is the first thing that is drawn in the middle of the page. Below it stands text, which may warn in its own color.
+    // The colors of the two verdicts. The sky of Aero has more green than red itself, there the ink is told by how little blue it has.
+    static bool Mint(Color p)=>Aero.On?p.G>150 && p.G-p.B>14 && p.G-p.R>14:p.G>85 && p.G-p.R>30;
+    static bool Coral(Color p)=>Aero.On?p.R>150 && p.R-p.G>24:p.R>85 && p.R-p.G>30;
     static bool WhiteMark(Control page){
         using var shot=new Bitmap(page.Width,page.Height);
         page.DrawToBitmap(shot,new(0,0,page.Width,page.Height));
@@ -27,14 +30,14 @@ internal static class VerifyPolish {
             bool any=false;
             for(int x=page.Width/2-60;x<page.Width/2+60;x++){
                 var p=shot.GetPixel(x,y);int top=Math.Max(p.R,Math.Max(p.G,p.B)),low=Math.Min(p.R,Math.Min(p.G,p.B));
-                if(top<150)continue;
+                if(Aero.On?low<205:top<150)continue;
                 any=true;lit++;if(top-low>40)return false;
             }
             if(any)dark=0;else if(lit>0)dark++;
         }
         return lit>200;
     }
-    static bool Until(Func<bool> done,int ms){
+    internal static bool Until(Func<bool> done,int ms){
         long end=Environment.TickCount64+ms;
         while(!done() && Environment.TickCount64<end){Application.DoEvents();Thread.Sleep(2);}
         return done();
@@ -43,6 +46,7 @@ internal static class VerifyPolish {
     static Item Boots(string name,int life)=>Reader.Parse(Gear.Replace("Old Trail",name).Replace("+10","+"+life));
     internal static void Run(string folder,Action<bool,string> check){
         if(Environment.GetEnvironmentVariable("LENS_ONLY")=="news"){News(folder,check);return;}
+        if(Environment.GetEnvironmentVariable("LENS_ONLY")=="looks"){VerifyLooks.Run(folder,check);return;}
         foreach(string lang in new[]{"tr","en"})Window(folder,check,lang);
         Speed(folder,check);
         Menus(check);
@@ -55,8 +59,9 @@ internal static class VerifyPolish {
         Knob(folder,check);
         Frames(folder,check);
         Resize(folder,check);
+        VerifyLooks.Run(folder,check);
     }
-    static double Glow(Bitmap b){
+    internal static double Glow(Bitmap b){
         long sum=0,n=0;
         for(int y=0;y<b.Height;y+=5)for(int x=0;x<b.Width;x+=5){var c=b.GetPixel(x,y);sum+=c.R+c.G+c.B;n++;}
         return (double)sum/n;
@@ -132,7 +137,9 @@ internal static class VerifyPolish {
             bool changing=light.Blend(.5f);
             using var shot=new Bitmap(200,200);using(var g=Graphics.FromImage(shot))light.Paint(g,Point.Empty,true);
             var middle=shot.GetPixel(100,100);
-            check(changing && middle.R is >34 and <46 && middle.B is >34 and <46,"a change of light passes through the middle of both colors");
+            Color End(Color ink){using var one=new Backdrop();one.Set(ink,96,new(100,100),200,200);using var at=new Bitmap(200,200);using(var g=Graphics.FromImage(at))one.Paint(g,Point.Empty,true);return at.GetPixel(100,100);}
+            var first=End(Color.FromArgb(80,0,0));var last=End(Color.FromArgb(0,0,80));
+            check(changing && Math.Abs(middle.R*2-first.R-last.R)<12 && Math.Abs(middle.B*2-first.B-last.B)<12 && first.R-last.R>20 && last.B-first.B>20,"a change of light passes through the middle of both colors");
             check(light.Blend(1) && !light.Blend(1),"the change of light ends once");
         }
         var old=ActionButton.MotionOverride;ActionButton.MotionOverride=true;
@@ -427,7 +434,7 @@ internal static class VerifyPolish {
             int mint=0,coral=0;
             for(int y=part.Top;y<Math.Min(part.Bottom,image.Height);y++)for(int x=Math.Max(0,part.Left);x<Math.Min(part.Right,image.Width);x++){
                 var p=image.GetPixel(x,y);
-                if(p.G>85 && p.G-p.R>30)mint++;else if(p.R>85 && p.R-p.G>30)coral++;
+                if(Mint(p))mint++;else if(Coral(p))coral++;
             }
             return (mint,coral);
         }
@@ -497,7 +504,7 @@ internal static class VerifyPolish {
             int mint=0,coral=0;
             for(int y=top;y<Math.Min(bottom,image.Height);y+=2)for(int x=0;x<image.Width;x+=2){
                 var p=image.GetPixel(x,y);
-                if(p.G>85 && p.G-p.R>30)mint++;else if(p.R>85 && p.R-p.G>30)coral++;
+                if(Mint(p))mint++;else if(Coral(p))coral++;
             }
             return (mint,coral);
         }
@@ -551,8 +558,8 @@ internal static class VerifyPolish {
             Film("next");
             bool mixed=false;
             // The light that runs over the word later colors the edges of its letters, so the look ends before it.
-            for(float ms=0;ms<280;ms+=10){using var shot=stage.SampleAt(ms)!;var (mint,coral)=Inks(shot,shot.Height*24/100,shot.Height*42/100);mixed|=mint>14 && coral>14;}
-            check(!mixed,"two verdicts never share the page");
+            for(float ms=0;ms<280;ms+=10){using var shot=stage.SampleAt(ms)!;var (mint,coral)=Inks(shot,shot.Height*24/100,shot.Height*42/100);mixed|=mint>14 && coral>14;if(mint>14 && coral>14)off+=$" {ms}:{mint}/{coral}";}
+            check(!mixed,"two verdicts never share the page"+off);
             // A press in the middle continues from the picture on screen.
             using(var before=stage.SampleAt(180)!){
                 Tell(home,Verdict("Storm Trail II",true));

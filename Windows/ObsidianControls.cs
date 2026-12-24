@@ -34,6 +34,15 @@ internal sealed class ObsidianCheck : CheckBox
         Color fill = !Enabled ? Obsidian.Recessed : Checked ? Obsidian.ItemGold : hover ? Obsidian.Elevated : Obsidian.Surface;
         Color border = !Enabled ? Obsidian.Hairline : Focused && ShowFocusCues ? Obsidian.Ink : Checked ? Obsidian.ItemGold : hover ? Obsidian.LineBright : Obsidian.Line;
 
+        if (Aero.On)
+        {
+            float u = dpi / 96f;
+            Aero.Groove(g, rect, D(5), u, Enabled ? 1 : .5f);
+            if (Checked) Aero.Jelly(g, rect, D(5), u, Obsidian.ItemGold, hover ? 1 : 0, 0, Enabled ? 1 : .4f);
+            else if (hover) Aero.Glass(g, rect, D(5), u, 1);
+            if (Focused && ShowFocusCues) { using var ring = Box(rect, D(5)); using var pen = new Pen(Obsidian.Ink, u); g.DrawPath(pen, ring); }
+        }
+        else
         using (var path = Box(rect, D(5)))
         using (var brush = new SolidBrush(fill))
         using (var pen = new Pen(border))
@@ -515,10 +524,24 @@ internal sealed class CommandPalette : Form
         act();
     }
 
+    // The same calm sky as in a dialog.
+    Canvas? sky;
+    void Under(Graphics g, Point at)
+    {
+        g.Clear(Obsidian.Void);
+        if (!Aero.On) return;
+        if (sky == null || sky.W != ClientSize.Width || sky.H != ClientSize.Height)
+        {
+            sky?.Dispose();
+            sky = Aero.Ground(ClientSize, DeviceDpi, Backdrop.Shade(Gold, .12f), new(ClientSize.Width / 2f, ClientSize.Height / 2f), new(ClientSize.Width, ClientSize.Height), Aero.View.Still);
+        }
+        g.DrawImageUnscaled(sky.Image, -at.X, -at.Y);
+    }
+    protected override void Dispose(bool disposing) { if (disposing) { sky?.Dispose(); sky = null; } base.Dispose(disposing); }
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Obsidian.Void);
+        Under(g, Point.Empty);
         using (var topBg = new SolidBrush(Obsidian.Recessed))
             g.FillRectangle(topBg, 1, 1, ClientSize.Width - 2, D(46));
         using (var rule = new Pen(Obsidian.Hairline))
@@ -539,7 +562,7 @@ internal sealed class CommandPalette : Form
     void PaintList(object? sender, PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Obsidian.Void);
+        Under(g, list.Location);
         int rowH = D(32);
         using var fGrp = Obsidian.CreateFont(D(12), true, true);
         using var fTitle = Obsidian.CreateFont(D(13), true);
@@ -553,7 +576,8 @@ internal sealed class CommandPalette : Form
             if (current)
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                using var fill = new SolidBrush(Obsidian.PillHover);
+                if (Aero.On) Aero.Glass(g, new RectangleF(D(6), rect.Y + 1, rect.Width - D(12), rect.Height - 2), D(10), DeviceDpi / 96f, 1, 0);
+                using var fill = new SolidBrush(Aero.On ? Color.Transparent : Obsidian.PillHover);
                 using var pill = Theme.Round(new RectangleF(D(6), rect.Y + 1, rect.Width - D(12), rect.Height - 2), D(10));
                 g.FillPath(fill, pill);
             }
@@ -603,7 +627,7 @@ internal sealed class AccentSwatch : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        Backdrop.Under(g, this, Parent?.BackColor ?? Color.Black);
+        Backdrop.Under(g, this, Parent?.BackColor ?? Obsidian.Void);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         int s = Math.Min(Width, Height) - 2;
@@ -619,6 +643,7 @@ internal sealed class AccentSwatch : Control
             g.DrawEllipse(ring, x + 1, y + 1, s - 2, s - 2);
         }
         int inset = selected ? Math.Max(4, s / 5) : Math.Max(3, s / 6);
+        if (Aero.On) { Aero.Jelly(g, new RectangleF(x + inset, y + inset, s - inset * 2, s - inset * 2), s / 2f - inset, s / 26f, swatchColor, hover ? 1 : 0); return; }
         using var fill = new SolidBrush(swatchColor);
         g.FillEllipse(fill, x + inset, y + inset, s - inset * 2, s - inset * 2);
     }

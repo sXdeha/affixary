@@ -13,34 +13,36 @@ internal enum LensState { Idle, Capturing, Analyzing, Completed, Error }
 internal static class Obsidian
 {
     public static Color Hex(int c) => Color.FromArgb((c >> 16) & 255, (c >> 8) & 255, c & 255);
+    // Every color has a value for the black look and one for Aero. The black values never change with the other look.
+    static Color Tone(int black, int aero) => Hex(Aero.On ? aero : black);
     public static string Upper(string s) => s.ToUpper(Words.Culture);
 
     // 1. Background Layers & Surface Hierarchy (Pure OLED Black -> Subtle Stepped Charcoal)
-    public static readonly Color Void = Color.Black;                // #000000 true OLED canvas
-    public static readonly Color Recessed = Hex(0x0C0B10);          // instrument rail / secondary column
-    public static readonly Color Surface = Hex(0x141318);           // subtle recessed well / input fill
-    public static readonly Color Elevated = Hex(0x1C1A22);          // dock tile, hover / active row tint
-    public static readonly Color Well = Hex(0x2A2832);              // active control fill / track
+    public static Color Void => Aero.On ? Hex(0x093A74) : Color.Black;                // #000000 true OLED canvas
+    public static Color Recessed => Tone(0x0C0B10, 0x0A3F7E);          // instrument rail / secondary column
+    public static Color Surface => Tone(0x141318, 0x0C4A8E);           // subtle recessed well / input fill
+    public static Color Elevated => Tone(0x1C1A22, 0x17619F);          // dock tile, hover / active row tint
+    public static Color Well => Tone(0x2A2832, 0x1E74B8);              // active control fill / track
 
     // 2. Border & Hairline Treatments (Swiss 1px discipline)
-    public static readonly Color RowDivider = Hex(0x1B1A20);        // subtle intra-table / intra-group row hairline
-    public static readonly Color Hairline = Hex(0x25232B);          // primary structural divider
-    public static readonly Color Line = Hex(0x35333D);              // control border / focused divider
-    public static readonly Color LineBright = Hex(0x625F6C);        // hover / active edge
+    public static Color RowDivider => Aero.On ? Color.FromArgb(30, 255, 255, 255) : Hex(0x1B1A20);        // subtle intra-table / intra-group row hairline
+    public static Color Hairline => Aero.On ? Color.FromArgb(44, 255, 255, 255) : Hex(0x25232B);          // primary structural divider
+    public static Color Line => Tone(0x35333D, 0x4A9AD0);              // control border / focused divider
+    public static Color LineBright => Tone(0x625F6C, 0xA5DCF7);        // hover / active edge
     public static Color SelectedEdge => activeAccent.SelectedEdge;  // subtle accent edge on selected rows/offers
-    public static readonly Color Sheen = Hex(0x404040);             // subtle 1px optical highlight
+    public static Color Sheen => Tone(0x404040, 0xBFE9FF);             // subtle 1px optical highlight
 
     // 3. Typography Ink Hierarchy (Controlled Bone-White to prevent OLED halation)
-    public static readonly Color Ink = Hex(0xF4F3F1);               // primary editorial text
-    public static readonly Color InkSoft = Hex(0xCFCDD6);           // secondary body copy
-    public static readonly Color InkMuted = Hex(0xA5A2AE);          // labels, captions, metadata
-    public static readonly Color InkGhost = Hex(0x8A8794);          // indices, disabled, unknown markers
+    public static Color Ink => Tone(0xF4F3F1, 0xFFFFFF);               // primary editorial text
+    public static Color InkSoft => Tone(0xCFCDD6, 0xE4F4FD);           // secondary body copy
+    public static Color InkMuted => Tone(0xA5A2AE, 0xD2EAFA);          // labels, captions, metadata
+    public static Color InkGhost => Tone(0x8A8794, 0xB0D6F0);          // indices, disabled, unknown markers
 
     // 4. Restrained Semantic & Precision Signal Accents
-    public static readonly Color Equip = Hex(0x80D6A7);             // Patina Emerald (EQUIP / BUY / gain)
-    public static readonly Color Brass = Hex(0xF1B45E);             // Obsidian Brass (CHECK / KEEP / Vendor / active index)
-    public static readonly Color Sell = Hex(0xFF9286);              // Crimson Clay (SELL / PASS / loss / error)
-    public static readonly Color Info = Hex(0xCECECE);              // Muted Steel (informational note)
+    public static Color Equip => Tone(0x80D6A7, 0xBDF8A6);             // Patina Emerald (EQUIP / BUY / gain)
+    public static Color Brass => Tone(0xF1B45E, 0xFFE5A2);             // Obsidian Brass (CHECK / KEEP / Vendor / active index)
+    public static Color Sell => Tone(0xFF9286, 0xFFC6B8);              // Crimson Clay (SELL / PASS / loss / error)
+    public static Color Info => Tone(0xCECECE, 0xD8F0FC);              // Muted Steel (informational note)
 
     // Dynamic User-Selectable Accent Palette (defaults to Champagne Gold)
     public sealed record AccentPreset(string Id, Color Primary, Color Light, Color Dark, Color SelectedFill, Color SelectedHover, Color SelectedEdge);
@@ -53,33 +55,55 @@ internal static class Obsidian
         new("rose",    Hex(0xF48FB1), Hex(0xF8BBD0), Hex(0xD16A8D), Hex(0x26191E), Hex(0x362229), Hex(0x543440)),
         new("silver",  Hex(0xD4D4D8), Hex(0xF4F4F5), Hex(0xA1A1AA), Hex(0x202022), Hex(0x2C2C30), Hex(0x48484E))
     ];
-    static AccentPreset activeAccent = Accents[0];
+    // The same six names, brighter, for a blue ground.
+    static readonly AccentPreset[] bright =
+    [
+        Bright("gold", 0xFFE08C, 0xFFF2CF, 0xE8BC55), Bright("violet", 0xDCCBFF, 0xF1EAFF, 0xB99DF2), Bright("cyan", 0xA2ECFF, 0xDAF8FF, 0x5CC9F0),
+        Bright("emerald", 0xB9F394, 0xE0FBCE, 0x82D85E), Bright("rose", 0xFFC8DD, 0xFFE6F0, 0xF497BD), Bright("silver", 0xF1F8FC, 0xFFFFFF, 0xC3D8E6)
+    ];
+    static AccentPreset Bright(string id, int primary, int light, int dark) => new(id, Hex(primary), Hex(light), Hex(dark), Mix(Hex(0x0C4A8E), Hex(primary), .14f), Mix(Hex(0x0C4A8E), Hex(primary), .24f), Mix(Hex(0x0C4A8E), Hex(primary), .5f));
+    // The accents a player can choose from, in the colors of the look that is on.
+    public static AccentPreset[] Choices => Aero.On ? bright : Accents;
+    static int accent;
+    static AccentPreset activeAccent => Choices[accent];
     public static string AccentId => activeAccent.Id;
     public static Color ItemGold => activeAccent.Primary;           // Active UI accent (buttons, underlines, switches, highlights)
     public static Color AccentLight => activeAccent.Light;
     public static Color AccentDark => activeAccent.Dark;
     public static Color SelectedFill => activeAccent.SelectedFill;
     public static Color SelectedHover => activeAccent.SelectedHover;
+    // The look and the accent that belongs to it. Each look remembers its own accent.
+    public static void Dress(State s)
+    {
+        string look = s.Theme;
+        #if VERIFY_UI
+        // Every check can run on the other look as well.
+        look = Environment.GetEnvironmentVariable("LENS_LOOK") ?? look;
+        #endif
+        Aero.Apply(look); ApplyAccent(Aero.On ? s.AeroAccent : s.Accent);
+    }
+    // Text on a filled accent, disabled text and the pictograms of the equipment.
+    public static Color Off => Tone(0x707070, 0x9CC6E4);
+    public static Color Rail => Aero.On ? Color.FromArgb(150, 3, 36, 88) : Hex(0x1E1E1E);
+    public static Color Art => Aero.On ? Hex(0xF2FBFF) : ItemGold;
     public static void ApplyAccent(string? id)
     {
-        if (string.IsNullOrWhiteSpace(id)) { activeAccent = Accents[0]; return; }
-        foreach (var a in Accents) if (a.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) { activeAccent = a; return; }
-        activeAccent = Accents[0];
+        accent = Math.Max(0, Array.FindIndex(Accents, a => a.Id.Equals(id, StringComparison.OrdinalIgnoreCase)));
     }
 
     // 5. Stat Category Micro-Tick Colors (2px vertical key markers only — never heavy fills)
-    public static readonly Color CatLife = Hex(0xD96B78);
-    public static readonly Color CatFire = Hex(0xE0844F);
-    public static readonly Color CatCold = Hex(0x66B2DC);
-    public static readonly Color CatLight = Hex(0xDEC262);
-    public static readonly Color CatChaos = Hex(0xAE78DF);
-    public static readonly Color CatAttr = Hex(0x84B0CE);
+    public static Color CatLife => Tone(0xD96B78, 0xFFA9B8);
+    public static Color CatFire => Tone(0xE0844F, 0xFFBE94);
+    public static Color CatCold => Tone(0x66B2DC, 0xA6E3FF);
+    public static Color CatLight => Tone(0xDEC262, 0xFFE79A);
+    public static Color CatChaos => Tone(0xAE78DF, 0xDDBCFF);
+    public static Color CatAttr => Tone(0x84B0CE, 0xBFE2FF);
 
     // Buttons that are not the main one, and the bar that holds the equipment.
-    public static readonly Color Pill = Hex(0x1C1A22);
-    public static readonly Color PillHover = Hex(0x2A2832);
-    public static readonly Color DockFill = Hex(0x0F0E13);
-    public static readonly Color SwitchOff = Hex(0x39393F);
+    public static Color Pill => Tone(0x1C1A22, 0x12569A);
+    public static Color PillHover => Tone(0x2A2832, 0x1E74BC);
+    public static Color DockFill => Tone(0x0F0E13, 0x0B4482);
+    public static Color SwitchOff => Tone(0x39393F, 0x2C6A9E);
 
     // 6. Geometry & Radius Tokens. Buttons are pills, fields and surfaces share one soft corner.
     public const int RadiusNone = 0;
@@ -131,8 +155,10 @@ internal static class Obsidian
         return names[^1];
     }
 
-    internal static readonly string Serif = Pick("Georgia", "Cambria", "Times New Roman");
-    public static Font ItemFace(int px) => new(Serif, px, FontStyle.Bold, GraphicsUnit.Pixel);
+    static readonly string serif = Pick("Georgia", "Cambria", "Times New Roman");
+    // Aero has no serif. Its headlines use the open sans face that belongs to that time.
+    internal static string Serif => Aero.On ? "Segoe UI Semibold" : serif;
+    public static Font ItemFace(int px) => new(Serif, px, Aero.On ? FontStyle.Regular : FontStyle.Bold, GraphicsUnit.Pixel);
     public static Color ItemInk(Item? item) => item?.Rarity switch
     {
         "Normal" => Hex(0xECEBE8),

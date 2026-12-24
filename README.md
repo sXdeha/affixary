@@ -36,6 +36,12 @@ Here the ring costs 30% Fire Resistance, and boots copied a little earlier bring
 
 ![The Build page suggesting the amulet as the next upgrade](docs/images/build.png)
 
+## Two looks
+
+Affixary is black by default, made for OLED screens. If you miss the glossy late 2000s, switch **Settings → General → Theme** to **Aero**. The pages and buttons stay in the same place, and the card in the game changes with it.
+
+![The same verdict in the Aero look, with blue sky, grass, bubbles and a glass dock](docs/images/aero.png)
+
 ## Getting started
 
 You need Windows 10 or 11 (64-bit) and the free [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (choose **Desktop Runtime**, **x64**).

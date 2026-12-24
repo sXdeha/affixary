@@ -394,11 +394,16 @@ internal sealed class GearDock : Control
     static readonly Dictionary<(string Slot, int Ink, int Px, bool Dim), Bitmap> icons = new();
     static Bitmap Icon(string slot, int px, bool dim)
     {
-        var key = (slot, Gold.ToArgb(), px, dim);
+        var key = (slot, Obsidian.Art.ToArgb(), px, dim);
         if (icons.TryGetValue(key, out var ready)) return ready;
         if (icons.Count > 80) { foreach (var old in icons.Values) old.Dispose(); icons.Clear(); }
         var bmp = new Bitmap(px, px, PixelFormat.Format32bppPArgb);
-        using (var g = Graphics.FromImage(bmp)) FocusArt.Slot(g, new(0, 0, px, px), slot, dim ? .42f : 1f);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            // On glass a pictogram needs its own small shadow.
+            if (Aero.On) FocusArt.Slot(g, new(0, Math.Max(1, px / 36), px, px), slot, dim ? .22f : .5f, Color.FromArgb(2, 34, 82));
+            FocusArt.Slot(g, new(0, 0, px, px), slot, dim ? Aero.On ? .62f : .42f : 1f);
+        }
         return icons[key] = bmp;
     }
 
@@ -406,7 +411,7 @@ internal sealed class GearDock : Control
     protected override void OnPaint(PaintEventArgs e) { MotionClock.Mark("dock"); Render(e.Graphics); MotionClock.Mark("dock end"); }
     internal void Render(Graphics g)
     {
-        if (Behind?.Invoke(g) != true) Backdrop.Under(g, this, Color.Black);
+        if (Behind?.Invoke(g) != true) Backdrop.Under(g, this, Black);
         if (slots.Length == 0) return;
         DrawTiles(g);
     }
@@ -422,7 +427,8 @@ internal sealed class GearDock : Control
         g.TranslateTransform(0, sunk);
         float ground = Baseline, top = ground + Pad - Bar;
         var bar = new RectangleF((float)lefts[0] - Pad, top, (float)(lefts[^1] + sized[^1] - lefts[0]) + 2 * Pad, Bar);
-        using (var shape = Round(bar, 26))
+        if (Aero.On) Aero.Shelf(g, bar, 26);
+        else using (var shape = Round(bar, 26))
         {
             using var fill = new SolidBrush(Color.FromArgb(236, Obsidian.DockFill));
             using var light = new LinearGradientBrush(RectangleF.Inflate(bar, 1, 1), Color.FromArgb(46, 255, 255, 255), Color.FromArgb(10, 255, 255, 255), 90f);
@@ -453,10 +459,12 @@ internal sealed class GearDock : Control
                 using (var dot = new SolidBrush(slots[i].Held ? Warn : Obsidian.Mix(Obsidian.InkGhost, White, near)))
                     g.FillEllipse(dot, box.X + box.Width / 2 - 1.75f, ground + Pad / 2 - 1.25f, 3.5f, 3.5f);
             using var tile = Round(box, box.Width * .27f);
-            using (var face = new LinearGradientBrush(RectangleF.Inflate(box, 1, 1),
+            if (Aero.On) Aero.Drop(g, box, near, chosen, tone, slots[i].Worn || slots[i].Held);
+            else using (var face = new LinearGradientBrush(RectangleF.Inflate(box, 1, 1),
                 Obsidian.Mix(Obsidian.Mix(Obsidian.Pill, Color.FromArgb(48, 46, 56), near), tone, .24f * chosen), Obsidian.Mix(Obsidian.Mix(Hex(0x17151C), Obsidian.Pill, near), tone, .13f * chosen), 90f))
                 g.FillPath(face, tile);
-            if (chosen > .02f)
+            if (Aero.On) { }
+            else if (chosen > .02f)
             {
                 using var edge = new Pen(Color.FromArgb((int)(255 * chosen), tone), 2);
                 g.DrawPath(edge, tile);
@@ -491,14 +499,15 @@ internal sealed class GearDock : Control
         var saved = g.Save();
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        using (var shape = Round(box, box.Height / 2))
-        using (var fill = new SolidBrush(Color.FromArgb((int)(250 * show), Hex(0x2B2933))))
+        var back = Aero.On ? Color.FromArgb(18, 92, 158) : Hex(0x2B2933);
+        if (Aero.On) { using var under = Round(box, box.Height / 2); using var body = new SolidBrush(Color.FromArgb((int)(236 * show), 10, 74, 142)); g.FillPath(body, under); Aero.Glass(g, box, box.Height / 2, unit, 0, 0, show); }
+        else using (var shape = Round(box, box.Height / 2))
+        using (var fill = new SolidBrush(Color.FromArgb((int)(250 * show), back)))
         using (var rim = new Pen(Color.FromArgb((int)(60 * show), 255, 255, 255)))
         { g.FillPath(fill, shape); g.DrawPath(rim, shape); }
         g.Restore(saved);
         using var strong = Obsidian.CreateFont((int)Math.Round(13 * unit), true);
         using var item = Obsidian.ItemFace((int)Math.Round(13 * unit));
-        var back = Hex(0x2B2933);
         int pad = (int)(13 * unit), left = (int)box.X + pad;
         int name = TextRenderer.MeasureText(s.Name, strong, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
         int right = (int)box.Right - pad;

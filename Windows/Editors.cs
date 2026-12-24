@@ -564,28 +564,32 @@ internal sealed partial class Home
                     });
                 });
 
+                int lookW = Math.Min(184, paneW - 180);
+                y = Row(y, Words.ThemeTitle, Words.DescTheme, lookW, (cx, ry, rh) =>
+                {
+                    Segmented(cx, ry + (rh - 32) / 2, lookW, [Words.ThemeBlack, "Aero"], Aero.On ? 1 : 0, i =>
+                    {
+                        string next = i == 0 ? Aero.Plain : Aero.Id;
+                        // The bar that was pressed is part of the page that changes, so its click ends first.
+                        if (IsHandleCreated && Visible) BeginInvoke(() => SetTheme(next)); else SetTheme(next);
+                    });
+                });
+
                 int accentW = Obsidian.Accents.Length * 32 - 4;
                 y = Row(y, Words.AccentColor, Words.DescAccentColor, accentW, (cx, ry, rh) =>
                 {
                     int sy = ry + (rh - 26) / 2;
                     for (int i = 0; i < Obsidian.Accents.Length; i++)
                     {
-                        var preset = Obsidian.Accents[i];
+                        var preset = Obsidian.Choices[i];
                         bool isCur = Obsidian.AccentId == preset.Id;
                         string name = Words.AccentName(preset.Id);
                         var sw = body.Add(new AccentSwatch(preset.Primary, isCur, name, () =>
                         {
-                            if (S.Accent.Equals(preset.Id, StringComparison.OrdinalIgnoreCase)) return;
-                            string prev = S.Accent;
-                            AutoSave(() =>
-                            {
-                                S.Accent = preset.Id;
-                                Obsidian.ApplyAccent(S.Accent);
-                            }, () =>
-                            {
-                                S.Accent = prev;
-                                Obsidian.ApplyAccent(prev);
-                            }, refresh: true);
+                            if (isCur) return;
+                            string prev = Obsidian.AccentId;
+                            void Take(string id) { if (Aero.On) S.AeroAccent = id; else S.Accent = id; Obsidian.ApplyAccent(id); }
+                            AutoSave(() => Take(preset.Id), () => Take(prev), refresh: true);
                         }), cx + i * 32, sy, 26, 26);
                         hints.SetToolTip(sw, name);
                     }

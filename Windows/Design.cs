@@ -7,10 +7,21 @@ namespace Lens;
 internal static class Theme
 {
     public static Color Hex(int c) => Obsidian.Hex(c);
-    public static readonly Color Mint = Obsidian.Equip, Canvas = Obsidian.Recessed, Hairline = Obsidian.Hairline, Sheen = Obsidian.Sheen;
-    public static readonly Color Black = Obsidian.Void, Surface = Obsidian.Surface, Raised = Obsidian.Elevated, Line = Obsidian.Line,
-        White = Obsidian.Ink, Muted = Obsidian.InkMuted, Soft = Obsidian.InkSoft, Dim = Obsidian.InkGhost,
-        Good = Obsidian.Equip, Bad = Obsidian.Sell, Warn = Obsidian.Brass;
+    public static Color Mint => Obsidian.Equip;
+    public static Color Canvas => Obsidian.Recessed;
+    public static Color Hairline => Obsidian.Hairline;
+    public static Color Sheen => Obsidian.Sheen;
+    public static Color Black => Obsidian.Void;
+    public static Color Surface => Obsidian.Surface;
+    public static Color Raised => Obsidian.Elevated;
+    public static Color Line => Obsidian.Line;
+    public static Color White => Obsidian.Ink;
+    public static Color Muted => Obsidian.InkMuted;
+    public static Color Soft => Obsidian.InkSoft;
+    public static Color Dim => Obsidian.InkGhost;
+    public static Color Good => Obsidian.Equip;
+    public static Color Bad => Obsidian.Sell;
+    public static Color Warn => Obsidian.Brass;
     public static Color Gold => Obsidian.ItemGold;
     public static string[] Pages => Words.Nav;
     public static readonly string[] Glyph = ["\uE80F", "\uE8F1", "\uE721", "\uE77B", "\uE713", "\uE9D2", "\uE7B8", "\uE9F9", "\uE81C", "\uE823", "\uE9D9"];
@@ -45,13 +56,21 @@ internal static class Theme
     static extern int SetWindowTheme(IntPtr hwnd, string name, string? id);
     public static void DarkScroll(Control c)
     {
-        c.HandleCreated += (_, _) => SetWindowTheme(c.Handle, "DarkMode_Explorer", null);
-        if (c.IsHandleCreated) SetWindowTheme(c.Handle, "DarkMode_Explorer", null);
+        GlassBar.Follow(c);
+        c.HandleCreated += (_, _) => Bars(c);
+        if (c.IsHandleCreated) Bars(c);
+    }
+    // The bars of Windows itself: dark ones on black, the light glassy ones on the sky.
+    internal static void Bars(Control c)
+    {
+        SetWindowTheme(c.Handle, "DarkMode_Explorer", null);
+        GlassBar.Sync(c);
     }
     public static void Dark(Form f)
     {
-        int yes = 1, black = 0;
-        DwmSetWindowAttribute(f.Handle, 20, ref yes, 4); DwmSetWindowAttribute(f.Handle, 35, ref black, 4);
+        // The title bar continues the upper edge of the page.
+        int yes = 1, edge = Aero.On ? 6 | 44 << 8 | 104 << 16 : 0;
+        DwmSetWindowAttribute(f.Handle, 20, ref yes, 4); DwmSetWindowAttribute(f.Handle, 35, ref edge, 4);
     }
     internal static Font Face(int size, bool strong = false, string? family = null) =>
         family != null ? new Font(family, size, FontStyle.Regular, GraphicsUnit.Pixel) : Obsidian.CreateFont(size, strong);
@@ -82,7 +101,12 @@ internal static class Theme
         Color off = Obsidian.Mix(Obsidian.SwitchOff, Obsidian.LineBright, hover * .35f), lit = Obsidian.Mix(Obsidian.ItemGold, Obsidian.AccentLight, hover * .3f);
         Color fill = Obsidian.Mix(off, lit, on);
         if (!enabled) fill = Obsidian.Mix(Obsidian.Surface, fill, .45f);
-        using (var track = Round(r, r.Height / 2))
+        if (Aero.On)
+        {
+            Aero.Groove(g, r, r.Height / 2, u);
+            if (on > .01f) Aero.Jelly(g, r, r.Height / 2, u, Obsidian.Mix(Obsidian.AccentDark, Color.FromArgb(0, 120, 200), .28f), hover, 0, on * (enabled ? 1 : .45f));
+        }
+        else using (var track = Round(r, r.Height / 2))
         using (var body = new SolidBrush(fill)) g.FillPath(body, track);
         float size = 22 * u, wide = size + 5 * u * held, travel = r.Width - 4 * u - wide;
         var knob = new RectangleF(r.X + 2 * u + travel * on, r.Y + 2 * u, wide, size);
@@ -90,7 +114,8 @@ internal static class Theme
         for (int i = 2; i > 0; i--)
             using (var shade = Round(new RectangleF(knob.X - i * .5f * u, knob.Y + i * .7f * u, knob.Width + i * u, knob.Height), size / 2))
             using (var dark = new SolidBrush(Color.FromArgb(26, 0, 0, 0))) g.FillPath(dark, shade);
-        using (var shape = Round(knob, size / 2))
+        if (Aero.On) Aero.Knob(g, knob, u, enabled);
+        else using (var shape = Round(knob, size / 2))
         using (var white = new SolidBrush(enabled ? Color.White : Obsidian.InkGhost)) g.FillPath(white, shape);
         if (focus)
         {
@@ -323,7 +348,8 @@ internal class ActionButton : Button
                 bool activeCat = Kind == "catOn";
                 using var path = Box(new Rectangle(0, 0, Width - 1, Height - 1), D(Obsidian.RadiusSharp));
                 using var bg = new SolidBrush(activeCat ? Obsidian.Well : Mix(ground, Obsidian.Surface, light));
-                g.FillPath(bg, path);
+                if (Aero.On) Aero.Glass(g, new(0, 0, Width - 1, Height - 1), D(Obsidian.RadiusSharp), dpi / 96f, light, 0, activeCat ? 1 : light, activeCat ? Gold : null);
+                else g.FillPath(bg, path);
                 Color fgCat = !Enabled ? Obsidian.InkGhost : activeCat ? Gold : Mix(Obsidian.InkMuted, White, light);
                 int tx = D(12);
                 if (Symbol != "")
@@ -339,8 +365,8 @@ internal class ActionButton : Button
                 bool activeOffer = Kind == "offerOn";
                 using var path = Box(new Rectangle(0, 0, Width - 1, Height - 1), D(14));
                 using var bg = new SolidBrush(activeOffer ? Obsidian.Pill : Color.FromArgb((int)(150 * light), Obsidian.Pill));
-                g.FillPath(bg, path);
-                PaintSpotlight(g, path, Gold, 22);
+                if (Aero.On) Aero.Glass(g, new(0, 0, Width - 1, Height - 1), D(14), dpi / 96f, light, pressAmt, activeOffer ? 1 : light);
+                else { g.FillPath(bg, path); PaintSpotlight(g, path, Gold, 22); }
                 if (activeOffer)
                 {
                     using var border = new Pen(OfferColor, Math.Max(1f, 1.5f * dpi / 96f));
@@ -447,12 +473,12 @@ internal class ActionButton : Button
         {
             bool activeSeg = Kind == "segOn";
             Color fill = !Enabled || Bare && activeSeg ? Color.Transparent : activeSeg ? Mix(Obsidian.PillHover, Gold, .16f) : Color.FromArgb((int)(150 * light), Obsidian.PillHover);
-            Color fgSeg = !Enabled ? Obsidian.Hex(0x707070) : activeSeg ? White : Mix(Obsidian.InkMuted, White, Bare ? Math.Max(light, .001f) : light);
+            Color fgSeg = !Enabled ? Obsidian.Off : activeSeg ? White : Mix(Obsidian.InkMuted, White, Bare ? Math.Max(light, .001f) : light);
             var segRect = new Rectangle(D(1), D(1), Width - D(2) - 1, Height - D(2) - 1);
             using var path = Box(segRect, segRect.Height / 2);
             using var bg = new SolidBrush(fill);
-            g.FillPath(bg, path);
-            PaintSpotlight(g, path, Gold, 18);
+            if (!Aero.On) { g.FillPath(bg, path); PaintSpotlight(g, path, Gold, 18); }
+            else if (Enabled) Aero.Glass(g, segRect, segRect.Height / 2f, dpi / 96f, light, pressAmt, activeSeg ? Bare ? 0 : 1 : light * .8f, activeSeg ? Gold : null);
             if (focus)
             {
                 using var pen = new Pen(Gold, Math.Max(1f, 1.5f * dpi / 96f));
@@ -468,7 +494,7 @@ internal class ActionButton : Button
         if (!Enabled)
         {
             face = quiet ? ground : primary ? Mix(Obsidian.Void, Gold, 0.16f) : Obsidian.Surface;
-            fg = primary ? Mix(Obsidian.Void, Gold, 0.52f) : Obsidian.Hex(0x707070);
+            fg = primary ? Mix(Obsidian.Void, Gold, 0.52f) : Obsidian.Off;
         }
         else if (pressAmt > 0.01f)
         {
@@ -515,9 +541,15 @@ internal class ActionButton : Button
         using (var path = Round(bounds, rad))
         using (var bg = new SolidBrush(quiet ? Color.FromArgb((int)(230 * Math.Max(light, pressAmt)), face) : face))
         {
-            g.FillPath(bg, path);
+            if (Aero.On)
+            {
+                float u = dpi / 96f, seen = quiet ? Math.Max(light, pressAmt) : Enabled ? 1 : .5f;
+                if (primary && Enabled) Aero.Jelly(g, bounds, rad, u, Gold, light, pressAmt);
+                else Aero.Glass(g, bounds, rad, u, light, pressAmt, seen, on ? Gold : null);
+            }
+            else g.FillPath(bg, path);
             if (Enabled && primary) PaintSheen(g, path);
-            else if (Enabled && !quiet) PaintSpotlight(g, path, on ? Gold : White, on ? 22 : 16);
+            else if (Enabled && !quiet && !Aero.On) PaintSpotlight(g, path, on ? Gold : White, on ? 22 : 16);
             if (focus && primary && Enabled)
             {
                 using var outer = new Pen(Obsidian.Ink);
@@ -531,7 +563,7 @@ internal class ActionButton : Button
                 using var pen = new Pen(Gold, Math.Max(1f, 1.5f * dpi / 96f));
                 g.DrawPath(pen, path);
             }
-            else if (Enabled && !primary && !quiet)
+            else if (Enabled && !primary && !quiet && !Aero.On)
             {
                 // A light caught by the upper edge, so a dark pill still reads as something to press.
                 using var rim = new LinearGradientBrush(RectangleF.Inflate(bounds, 1, 1), Color.FromArgb(26 + (int)(20 * light), 255, 255, 255), Color.FromArgb(4, 255, 255, 255), 90f);
@@ -556,12 +588,12 @@ internal class ActionButton : Button
 // beyond the cap stay local to the sheet, so monitor changes cannot grow the pool forever.
 internal sealed class UiFonts : IDisposable
 {
-    readonly Dictionary<(int, bool, bool), Font> pool = new();
+    readonly Dictionary<(int, bool, bool, bool), Font> pool = new();
     internal Font? Get(int px, bool bold, bool display, bool item = false)
     {
-        var key = (item ? -px : px, bold, display);
+        var key = (item ? -px : px, bold, display, Aero.On);
         if (pool.TryGetValue(key, out var face)) return face;
-        if (pool.Count >= 48) return null;
+        if (pool.Count >= 72) return null;
         return pool[key] = item ? Obsidian.ItemFace(px) : Obsidian.CreateFont(px, bold, false, display);
     }
     public void Dispose()
@@ -904,6 +936,7 @@ internal sealed partial class Sheet : Panel
     {
         var prev = g.SmoothingMode;
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (Aero.On) { Aero.Well(g, rect, Px(Obsidian.RadiusSharp), ScaleDpi / 96f, focused); g.SmoothingMode = prev; return; }
         using var path = Box(rect, Px(Obsidian.RadiusSharp));
         using var fill = new SolidBrush(Obsidian.Surface);
         using var pen = new Pen(focused ? Gold : Obsidian.Hairline, focused ? Math.Max(1f, 1.5f * ScaleDpi / 96f) : 1);
@@ -993,17 +1026,30 @@ internal sealed class LensMenuRenderer : ToolStripProfessionalRenderer
         var rect = new Rectangle(Point.Empty, e.Item.Size);
         if (e.Item.Selected && e.Item.Enabled)
         {
-            e.Graphics.Clear(Obsidian.Surface);
+            if (!Aero.On) e.Graphics.Clear(Obsidian.Surface);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using var bg = new SolidBrush(Obsidian.PillHover);
+            using var bg = new SolidBrush(Aero.On ? Color.FromArgb(110, 120, 208, 255) : Obsidian.PillHover);
             // In a menu of our own every line fills the panel between its even borders.
             bool even = e.Item.Owner is AnimatedMenu;
             using var pill = Theme.Round(even ? new RectangleF(0, 0, rect.Width - 1, rect.Height - 1) : new RectangleF(4, 1, rect.Width - 9, rect.Height - 2), 8 * e.Item.Owner!.DeviceDpi / 96f);
             e.Graphics.FillPath(bg, pill);
+            if (Aero.On) { using var rim = new Pen(Color.FromArgb(150, 206, 242, 255)); e.Graphics.DrawPath(rim, pill); }
             return;
         }
+        if (Aero.On) return;
         using var fill = new SolidBrush(Obsidian.Surface);
         e.Graphics.FillRectangle(fill, rect);
+    }
+    // A menu in Aero is one pane of glass, its lines only lie on it.
+    protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+    {
+        if (!Aero.On) { base.OnRenderToolStripBackground(e); return; }
+        var all = new Rectangle(Point.Empty, e.ToolStrip.Size);
+        using var body = new LinearGradientBrush(Rectangle.Inflate(all, 1, 1), Color.FromArgb(24, 98, 168), Color.FromArgb(7, 54, 118), 90f);
+        e.Graphics.FillRectangle(body, all);
+        var top = new Rectangle(0, 0, all.Width, Math.Max(2, Math.Min(all.Height / 2, 26 * e.ToolStrip.DeviceDpi / 96)));
+        using var gloss = new LinearGradientBrush(Rectangle.Inflate(top, 0, 1), Color.FromArgb(74, 190, 236, 255), Color.FromArgb(14, 190, 236, 255), 90f);
+        e.Graphics.FillRectangle(gloss, top);
     }
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {

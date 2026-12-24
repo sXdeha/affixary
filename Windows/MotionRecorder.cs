@@ -95,6 +95,8 @@ internal static class MotionRecorder
             Words.Apply(new State { UiLanguage = "tr", ReplyLanguage = "tr" });
             foreach (var (w, h) in new[] { (928, 624), (2560, 1400) })
             {
+                // LENS_SIZE=928 or 2560 measures one window size alone.
+                if (Environment.GetEnvironmentVariable("LENS_SIZE") is { Length: > 0 } one && one != w.ToString()) continue;
                 using var app = MakeDemoSession(Path.Combine(root, w.ToString()));
                 using var home = ShowRealHome(app, 0, w, h);
                 app.Window = home;

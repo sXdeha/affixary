@@ -22,12 +22,20 @@ static class GuardTests {
     internal static void Run(Action<bool,string> check){
         bool english=Words.English;
         Words.Apply(new State{UiLanguage="en",ReplyLanguage="en"});
-        Offers(check);Lines(check);Differences(check);Hands(check);Missing(check);Shifts(check);
+        Look(check);Offers(check);Lines(check);Differences(check);Hands(check);Missing(check);Shifts(check);
         var broken=DecisionFuzz.Run(1500,115);
         check(broken.Count==0,"1500 invented decisions keep every rule: "+string.Join(", ",broken.Select(x=>x.Value+" "+x.Key)));
         foreach(string met in new[]{"TAK","KORU","BUY","PASS","guard","counted","upgradable","other slot","second slot too","both hands note","no better line","no worse line","changed places","unread line"})
             check(DecisionFuzz.Met.GetValueOrDefault(met)>=5,"the random test reaches: "+met);
         Words.Apply(new State{UiLanguage=english?"en":"tr",ReplyLanguage=english?"en":"tr"});
+    }
+    // Whoever used the app before 1.17.0 keeps the black look and the accent that was chosen.
+    static void Look(Action<bool,string> check){
+        var old=JsonSerializer.Deserialize<State>("{\"Accent\":\"emerald\",\"Profiles\":[{\"Name\":\"Hero\"}]}")!;
+        check(old.Theme=="black" && old.Accent=="emerald" && old.AeroAccent=="cyan","an older profile stays black with its accent");
+        check(new State().Theme=="black","a new profile starts black");
+        var kept=JsonSerializer.Deserialize<State>(JsonSerializer.Serialize(new State{Theme="aero",AeroAccent="lime",Accent="gold"}))!;
+        check(kept.Theme=="aero" && kept.AeroAccent=="lime" && kept.Accent=="gold","each look keeps its own accent");
     }
     static void Offers(Action<bool,string> check){
         var old=Make("Boots","+40% to Cold Resistance","Old Boots",shown:"Armour: 40");

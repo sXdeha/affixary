@@ -143,6 +143,76 @@ internal static class Showcase
 
     static void Save(Bitmap image, string path) => image.Save(path, ImageFormat.Png);
 
+    // Every page and card in one look, as plain pictures without a frame around them.
+    // The windows as Windows itself puts them together, with everything that lies on top of each other. They stand beside the screen.
+    internal static void Real(string folder, string look)
+    {
+        Directory.CreateDirectory(folder);
+        string root = Path.Combine(Path.GetTempPath(), "affixary-real-" + Guid.NewGuid().ToString("N"));
+        bool? old = ActionButton.MotionOverride;
+        try
+        {
+            using var app = Make(Path.Combine(root, "data"));
+            app.S.Theme = look; Obsidian.Dress(app.S);
+            app.Replies.AddRange(Replies()); app.AnswerText = "GPT  /  Storm Trail  /  Demo";
+            void Rest(int ms) { for (double end = MotionClock.NowMs + ms; MotionClock.NowMs < end;) { Application.DoEvents(); Thread.Sleep(2); } }
+            void Take(IntPtr window, int w, int h, string name)
+            {
+                using var shot = new Bitmap(w, h);
+                using (var g = Graphics.FromImage(shot)) { var hdc = g.GetHdc(); PrintWindow(window, hdc, 2); g.ReleaseHdc(hdc); }
+                shot.Save(Path.Combine(folder, name + ".png"), ImageFormat.Png);
+            }
+            using var home = new Home(app, 4) { StartPosition = FormStartPosition.Manual, Location = new(-6000, 100), ShowInTaskbar = false };
+            app.Window = home; home.Show(); home.Location = new(-6000, 100); home.ClientSize = new(928, 560); Rest(700);
+            Take(home.Handle, home.Width, home.Height, "settings");
+            home.Go(0, fromKeyboard: false);
+            for (int i = 0; i < 4; i++) { Rest(55); Take(home.Handle, home.Width, home.Height, "change" + i); }
+            Rest(900); Take(home.Handle, home.Width, home.Height, "home");
+            using (var menu = Home.BuildMenu(_ => { }, ["Inspect clipboard", "Compare vendor items", "Session summary"], 96))
+            { menu.AutoClose = false; menu.Show(home, new Point(330, 200)); Rest(500); Take(menu.Handle, menu.Width, menu.Height, "menu"); menu.Close(); }
+            home.TestPalette(); Rest(500);
+            foreach (var form in Application.OpenForms.OfType<CommandPalette>().ToArray()) { Take(form.Handle, form.Width, form.Height, "palette"); form.Close(); }
+            using (var pop = new Popup(app, null, "GPT  /  ", app.Replies) { TestOffscreen = true, TestAnimation = true, Demo = true })
+            {
+                pop.Display(); Rest(1600);
+                Take(pop.Handle, pop.Width, pop.Height, "panel");
+                foreach (var tools in Application.OpenForms.OfType<OverlayClose>().ToArray()) Take(tools.Handle, tools.Width, tools.Height, "tools");
+                pop.Close();
+            }
+            home.Close();
+        }
+        catch (Exception e) { File.WriteAllText(Path.Combine(folder, "error.txt"), e.ToString()); }
+        ActionButton.MotionOverride = old;
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr hdc, uint flags);
+
+    internal static void Pages(string folder, string look)
+    {
+        Directory.CreateDirectory(folder);
+        string root = Path.Combine(Path.GetTempPath(), "affixary-pages-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var app = Make(Path.Combine(root, "data"));
+            app.S.Theme = look; Obsidian.Dress(app.S);
+            app.Replies.AddRange(Replies()); app.AnswerText = "GPT  /  Storm Trail  /  Demo";
+            void Page(string name, int page, int tab, int w = 1010, int h = 680)
+            {
+                using var home = new Home(app, page) { TestDpi = 120 };
+                if (page == 1) home.TestSlot("Gloves");
+                home.Preview(Path.Combine(folder, name + ".png"), w, h, page, tab);
+            }
+            Page("home", 0, 0); Page("build", 7, 0); Page("slot", 1, 0); Page("profile", 3, 0, 1010, 760); Page("settings", 4, 0, 1010, 760); Page("ai", 4, 1); Page("game", 4, 2); Page("overlay", 4, 3);
+            Page("history", 8, 0); Page("memory", 7, 1); Page("wide", 0, 0, 1500, 860);
+            app.S.CompactView = true; Page("compact", 0, 0, 720, 520); app.S.CompactView = false;
+            var cards = Replies();
+            for (int i = 0; i < cards.Length; i++) { using var card = Panel(app, cards[i], 1.5f); card.Save(Path.Combine(folder, "card" + i + ".png"), ImageFormat.Png); }
+            app.Replies.Clear(); app.AnswerText = ""; Page("empty", 0, 0);
+        }
+        catch (Exception e) { File.WriteAllText(Path.Combine(folder, "error.txt"), e.ToString()); }
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+    }
+
     internal static void Run(string folder)
     {
         Directory.CreateDirectory(folder);
@@ -179,6 +249,10 @@ internal static class Showcase
             using (var a = PairPanel(pair, false))
             using (var b = PairPanel(pair, true))
                 Beside(a, b, Path.Combine(folder, "pair.png"), Color.FromArgb(52, 92, 72));
+            // The second look comes last, so that it cannot touch the other pictures.
+            app.S.Theme = Aero.Id; Obsidian.Dress(app.S);
+            Shot("aero", Page(0, 0), Color.FromArgb(38, 84, 118));
+            app.S.Theme = Aero.Plain; Obsidian.Dress(app.S);
         }
         catch (Exception e) { File.WriteAllText(Path.Combine(folder, "error.txt"), e.ToString()); }
         if (Directory.Exists(root)) Directory.Delete(root, true);

@@ -138,6 +138,9 @@ public sealed class State
     public string UiLanguage {get;set;}="tr";
     public string ReplyLanguage {get;set;}="tr";
     public string Accent {get;set;}="gold";
+    // The look of the windows. "black" or "aero", each with an accent of its own.
+    public string Theme {get;set;}="black";
+    public string AeroAccent {get;set;}="cyan";
     // Everyone starts in English. Turkish is one press away on the first screen and in Settings.
     public static State Fresh()=>new(){UiLanguage="en",ReplyLanguage="en",ProviderId="google"};
     [System.Text.Json.Serialization.JsonIgnore] public bool RequiresSave {get;set;}

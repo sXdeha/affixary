@@ -149,6 +149,8 @@ internal sealed partial class Popup : Form
         using var sample = new Popup(session, null, "", Session.DemoCards()) { Demo = true };
         sample.area = new Rectangle(0, 0, 4096, 4096);
         var image = sample.RenderPanel(dpi);
+        // The sky behind the buttons has to be the part of the sky they stand on.
+        if (Aero.On) sample.ClientSize = image.Size;
         using var tools = new OverlayClose(sample);
         int D(int n) => (int)Math.Round(n * sample.PanelDpi / 96d);
         int tw = Math.Max(1, image.Width - D(20)), th = Math.Max(1, D(30));
@@ -174,6 +176,8 @@ internal sealed partial class Popup : Form
     Bitmap? plain, glow;
     PointF cueAt;
     float cueUnit = 1;
+    // The verdict and its icon leave room at the sides.
+    bool airy;
     Rectangle verdictPart;
     Rectangle[] columnParts = [];
     Bitmap Ground(int w, int h, int dpi)
@@ -181,7 +185,9 @@ internal sealed partial class Popup : Form
         var image = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
         using var g = Graphics.FromImage(image);
         g.Clear(Black);
-        using var light = Backdrop.Light(Backdrop.Shade(IsLoading || Bridge ? Gold : cue.Id != 0 ? cue.Ink : EdgeAccent, .19f), w * 5 / 4, 330 * dpi / 96);
+        var tone = Backdrop.Shade(IsLoading || Bridge ? Gold : cue.Id != 0 ? cue.Ink : EdgeAccent, .19f);
+        if (Aero.On) { using var scene = Aero.Ground(new(w, h), dpi, tone, new(w / 2f, 100 * dpi / 96f), new(w * 5 / 4, 330 * dpi / 96), airy ? Aero.View.Card : Aero.View.Plain); g.DrawImageUnscaled(scene.Image, 0, 0); return image; }
+        using var light = Backdrop.Light(tone, w * 5 / 4, 330 * dpi / 96);
         g.DrawImageUnscaled(light.Image, (w - light.W) / 2, 100 * dpi / 96 - light.H / 2);
         return image;
     }
@@ -197,7 +203,7 @@ internal sealed partial class Popup : Form
         var saved = g.Save();
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         using var path = Theme.Round(new RectangleF(.5f, .5f, Math.Max(1, w - 1.5f), Math.Max(1, h - 1.5f)), 8 * DeviceDpi / 96f);
-        using var pen = new Pen(Obsidian.Mix(Obsidian.Line, EdgeAccent, .22f));
+        using var pen = new Pen(Aero.On ? Obsidian.Mix(Color.FromArgb(150, 214, 240), EdgeAccent, .4f) : Obsidian.Mix(Obsidian.Line, EdgeAccent, .22f));
         g.DrawPath(pen, path);
         g.Restore(saved);
     }
@@ -213,6 +219,7 @@ internal sealed partial class Popup : Form
         var (size, high) = s.FitWord(action, w - icon - gap - 6, 48, 19);
         int text = Math.Min(w - icon - gap, s.Wide(action, size)), left = cx - (icon + gap + text) / 2;
         s.Word(action, left + icon + gap + text / 2, word + (58 - high) / 2, size, ink, text + 6);
+        airy = s.Pad / (s.ScaleDpi / 96f) + left > 78;
         float u = s.ScaleDpi / 96f;
         cueUnit = u * icon / 32f;
         cueAt = new(s.Pad + (left + icon / 2f) * u, (word + 29) * u);
@@ -249,7 +256,7 @@ internal sealed partial class Popup : Form
     Bitmap RenderPanel(int? previewDpi = null)
     {
         int dpi = Scaled(previewDpi ?? DeviceDpi, app.S.PanelScale, PanelWidth, area.Width);
-        verdictPart = Rectangle.Empty; columnParts = []; columnCells = []; columns = [];
+        verdictPart = Rectangle.Empty; airy = false; columnParts = []; columnCells = []; columns = [];
         plain?.Dispose(); glow?.Dispose(); plain = glow = null;
         if (HasCards || Notice != null || Bridge || IsLoading)
         {
@@ -283,6 +290,12 @@ internal sealed partial class Popup : Form
         int w = s.Px(PanelWidth), height = IsAnswer ? ReplyPanel(s, message, false) : s.Px(result == null ? 108 : 364);
         s.SetBounds(s.Px(Inset), 1, s.Px(Inner), height - 2);
         using var bg = new Panel { BackColor = Black, Bounds = new Rectangle(0, 0, w, height) };
+        using var behind = Aero.On ? new Backdrop() : null;
+        if (behind != null)
+        {
+            behind.Set(Backdrop.Shade(EdgeAccent, .19f), dpi, new(w / 2, 100 * dpi / 96), window: new(w, height), view: Aero.View.Plain);
+            s.Light = behind; bg.Paint += (_, e) => behind.Paint(e.Graphics, Point.Empty);
+        }
         bg.Controls.Add(s);
         Fill(s, result, message, app.Logo, app.P, null, app.TrackingNote, app.KeyError == "" ? app.S.Confirm : "", app.Results, app.AskWarning && Session.FriendlyStatus(app.AskStatus) == message);
         var image2 = new Bitmap(w, height);

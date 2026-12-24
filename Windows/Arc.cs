@@ -117,7 +117,8 @@ internal sealed partial class Sheet
                 int fw = Math.Max(2, (int)Math.Round(pw * ratio));
                 using var fb = new SolidBrush(curInk);
                 using var full = Box(new Rectangle(px, py, Math.Max(ph, fw), ph), ph / 2);
-                g.FillPath(fb, full);
+                if (Aero.On) Aero.Jelly(g, new RectangleF(px, py, Math.Max(ph, fw), ph), ph / 2f, ScaleDpi / 96f * .8f, curInk);
+                else g.FillPath(fb, full);
             }
             g.SmoothingMode = smooth;
             if (capAnchor is Color cap)
@@ -165,6 +166,7 @@ internal sealed partial class Sheet
     }
     internal void Well(int x, int y, int w, int h, Color? accentLeft = null, bool hairlineBorder = true)
     {
+        if (Aero.On) { Later(g => { var saved = g.Save(); g.SmoothingMode = SmoothingMode.AntiAlias; Aero.Pane(g, new RectangleF(Pad + Px(x) + .5f, Px(y) + .5f, Px(w) - 1, Px(h) - 1), Px(14), ScaleDpi / 96f); g.Restore(saved); }); return; }
         Round(x, y, w, h, 14, Obsidian.Recessed, hairlineBorder ? Hairline : null);
     }
 

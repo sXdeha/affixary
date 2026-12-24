@@ -46,22 +46,26 @@ internal sealed partial class Sheet
     }
 
     // The verdict. As large as the space allows, never on two lines.
+    // The open sans face of Aero is taller around its letters than the serif, so its verdict is set a little smaller in the same room.
+    static double LineRoom => Aero.On ? 1.34 : 1.16;
     internal (int Size, int Height) FitWord(string text, int maxW, int size, int floor)
     {
+        if (Aero.On) { size = size * 7 / 8; floor = floor * 7 / 8; }
         using var probe = new Font(Obsidian.Serif, 100, GraphicsUnit.Pixel);
         double wide = Math.Max(1, Wide(text, probe));
         size = Math.Clamp((int)(maxW / wide * 100 * .985), Math.Min(floor, size), size);
-        return (size, (int)(size * 1.16));
+        return (size, (int)(size * LineRoom));
     }
     internal void Word(string text, int cx, int y, int size, Color ink, int maxW)
     {
         var font = Own(Px(size), FontStyle.Regular);
-        int w = Math.Min(Wide(text, font) + Px(4), Px(maxW)), h = Px((int)(size * 1.16));
+        int w = Math.Min(Wide(text, font) + Px(4), Px(maxW)), h = Px((int)(size * LineRoom));
         #if VERIFY_UI
         Painted.Add(text);
         #endif
         var box = new Rectangle(Pad + Px(cx) - w / 2, Px(y), w + Px(4), h);
         Told = (box, ink);
+        if (Aero.On) { float u = ScaleDpi / 96f; Later(g => Aero.Lettering(g, text, font, box, ink, u)); return; }
         Later(g => TextRenderer.DrawText(g, text, font, box, ink, Tight | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.PreserveGraphicsTranslateTransform));
     }
     internal void CenterItem(string name, int cx, int y, int maxW, int size, int h, Item? item)
@@ -288,7 +292,7 @@ internal sealed class LensPulse : Control
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Sync(); }
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); Sync(); }
     protected override void Dispose(bool disposing) { if (disposing) MotionClock.Unsubscribe(tick); base.Dispose(disposing); }
-    protected override void OnPaintBackground(PaintEventArgs e) => Backdrop.Under(e.Graphics, this, Color.Black);
+    protected override void OnPaintBackground(PaintEventArgs e) => Backdrop.Under(e.Graphics, this, Black);
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;

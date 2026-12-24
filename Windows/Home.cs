@@ -304,6 +304,7 @@ internal sealed partial class Home : Form
         to.DrawImage(shot, new Rectangle(dock.Left, dock.Top + top, dock.Width, dock.Height - top), new Rectangle(0, top, dock.Width, dock.Height - top), GraphicsUnit.Pixel);
     }
     internal GearDock TestDock => dock;
+    internal void TestSlot(string slot) => EquipSlot = slot;
     internal TransitionStage TestStage => Stage();
     internal void TestStep(int n) { pendingStageKind = StageTransitionKind.ItemTurn; pendingStageDir = Math.Sign(n); replyIndex += n; RefreshPage(); }
     internal WindowMorph? TestMorph => morph;
@@ -536,7 +537,9 @@ internal sealed partial class Home : Form
     }
 
     // Violet behind the plans, the color of the verdict behind a verdict, almost nothing behind lists and settings.
-    void PlaceLight() => Light.Set(Light.Ink == Color.Empty ? Backdrop.Shade(Gold, .17f) : Light.Ink, UiDpi, LightCenter);
+    void PlaceLight() => Light.Set(Light.Ink == Color.Empty ? Backdrop.Shade(Gold, .17f) : Light.Ink, UiDpi, LightCenter, window: Extent, view: Scenery);
+    // Bubbles rise beside a verdict. A pane that reaches to the sides needs that room for itself.
+    Aero.View Scenery => !DockPage ? Aero.View.Quiet : body is { IsDisposed: false } page && page.CardWide > Extent.Width * 96 / Math.Max(1, UiDpi) - 200 ? Aero.View.Shore : Aero.View.Meadow;
     Point LightCenter => new(Extent.Width / 2, D(NavHeight) + (Extent.Height - D(NavHeight)) * 34 / 100);
 
     internal List<(string Title, Action Run)> WhoActions()
@@ -554,7 +557,7 @@ internal sealed partial class Home : Form
         bool auto = app.AutoAsk && app.Capture.Listening;
         bool offer = S.ChatMode && app.Api && app.Configured;
         string meta = P.PlanPending ? Words.PickGoal : Words.LevelSet(P.EffectiveLevel, P.Set);
-        var state = new NavKey(Extent.Width, UiDpi, Words.English, Compact, Obsidian.AccentId, P.Name, meta, P.PlanPending, offer, app.Offer?.Version.ToString() ?? "");
+        var state = new NavKey(Extent.Width, UiDpi, Words.English, Compact, S.Theme + Obsidian.AccentId, P.Name, meta, P.PlanPending, offer, app.Offer?.Version.ToString() ?? "");
         void State(ActionButton b)
         {
             b.AccessibleName = Words.AutoSendState(app.AutoAsk);
@@ -694,6 +697,11 @@ internal sealed partial class Home : Form
         int w = Math.Min(Extent.Width, D(1240)), top = D(NavHeight) + keep;
         return new((Extent.Width - w) / 2, top, w, Math.Max(1, Extent.Height - top));
     }
+    // Between the page and the dock lie a few lines of the window itself. On black nobody can see them, the sky has to go on there.
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        if (Aero.On && !IsDisposed) Light.Paint(e.Graphics, Point.Empty, true); else base.OnPaintBackground(e);
+    }
     TransitionStage Stage()
     {
         if (stage is { IsDisposed: false }) return stage;
@@ -701,7 +709,11 @@ internal sealed partial class Home : Form
         stage.Step = t =>
         {
             if (IsDisposed || Disposing) return;
-            if (Light.Blend(t) && nav is { IsDisposed: false }) nav.Invalidate(true);
+            if (Light.Blend(t) && nav is { IsDisposed: false })
+            {
+                nav.Invalidate(true);
+                if (Aero.On && DockPage) Invalidate(new Rectangle(0, host.Bottom, Extent.Width, Math.Max(1, Extent.Height - host.Bottom)), false);
+            }
             // The page that has arrived also stands behind tiles that are still grown.
             if (t >= 1 && dock.Raised is Rectangle over) KeepStrip(over);
             dock.Touch();
@@ -839,7 +851,7 @@ internal sealed partial class Home : Form
             };
             body.Height = D(end + (DockPage ? 6 : 24));
             MotionClock.Mark("page");
-            Light.Set(PageGlow(), UiDpi, LightCenter);
+            Light.Set(PageGlow(), UiDpi, LightCenter, window: Extent, view: Scenery);
             MotionClock.Mark("light");
             host.Controls.Add(body);
             if (oldBody != null && !oldBody.IsDisposed)

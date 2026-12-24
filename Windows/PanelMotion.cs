@@ -11,6 +11,8 @@ namespace Lens;
 internal sealed class Pixels(int w, int h)
 {
     internal readonly int W = w, H = h;
+    // The color of a strip of digits. On a bright ground they cover what lies behind them.
+    internal Color Ink = Color.White;
     readonly uint[] data = new uint[w * h];
     internal Span<uint> Row(int y) => data.AsSpan(y * W, W);
 
@@ -47,6 +49,7 @@ internal sealed class Pixels(int w, int h)
         }
         var digits = From(strip);
         for (int y = 0; y < digits.H; y++) foreach (ref uint p in digits.Row(y)) p &= 0xFFFFFF;
+        digits.Ink = ink;
         return (digits, cell);
     }
     // What stands on the ground. Letters also take a little light away at their edges, that is the same sum the other way around.
@@ -109,6 +112,33 @@ internal static class Light
         }
         for (; i < a.Length; i++) a[i] = (byte)Math.Max(0, a[i] - (b[i] * weight >> 8));
     }
+    // Letters over a ground that is not dark. Every color channel carries its own cover, like the letters of Windows do.
+    internal static void Cover(Span<uint> dst, ReadOnlySpan<uint> src, Color ink, int weight)
+    {
+        if (weight <= 0) return;
+        weight = Math.Min(weight, 256);
+        for (int i = 0; i < dst.Length; i++)
+        {
+            uint s = src[i];
+            if (s == 0) continue;
+            uint d = dst[i], made = 0xFF000000;
+            for (int at = 0; at <= 16; at += 8)
+            {
+                int full = Math.Max(1, at == 0 ? (int)ink.B : at == 8 ? ink.G : ink.R), v = (int)(s >> at & 255), under = (int)(d >> at & 255);
+                made |= (uint)Math.Clamp(under + (v - under * Math.Min(v, full) / full) * weight / 256, 0, 255) << at;
+            }
+            dst[i] = made;
+        }
+    }
+    // The flare of a new verdict on the sky. It glows a little and never turns white, and the card never opens from black.
+    internal static void Rise(Span<uint> dst, int weight)
+    {
+        if (weight <= 260) return;
+        var a = MemoryMarshal.AsBytes(dst);
+        int k = 256 + Math.Clamp((weight - 256) / 7, 0, 56);
+        for (int i = 0; i < a.Length; i++) a[i] = (byte)Math.Min(255, a[i] * k >> 8);
+        foreach (ref uint p in dst) p |= 0xFF000000;
+    }
     // Only for dim grounds, whose values stay far below a quarter of full.
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void Scale(Span<uint> dst, int weight)
@@ -141,6 +171,23 @@ internal static class Light
                 float dx = (px + .5f - x) / r, f = 1 - dx * dx - dy;
                 if (f <= 0) continue;
                 row[px] = Plus(row[px], ink, f * f * strength);
+            }
+        }
+    }
+    // A small bubble: a bright rim, a clear middle and one glint in its upper left.
+    internal static void Ring(Canvas into, int w, int h, float x, float y, float r, float strength)
+    {
+        if (strength <= .004f || r < .6f) return;
+        int x0 = Math.Max(0, (int)(x - r - 1)), x1 = Math.Min(w - 1, (int)(x + r) + 2), y0 = Math.Max(0, (int)(y - r - 1)), y1 = Math.Min(h - 1, (int)(y + r) + 2);
+        for (int py = y0; py <= y1; py++)
+        {
+            var row = into.Row(py);
+            for (int px = x0; px <= x1; px++)
+            {
+                float dx = px + .5f - x, dy = py + .5f - y, d = MathF.Sqrt(dx * dx + dy * dy);
+                float rim = Math.Max(0, 1 - Math.Abs(d - r + .5f) / Math.Max(1, r * .22f)), body = d < r ? .16f : 0, ex = dx + r * .36f, ey = dy + r * .40f;
+                float f = rim * .75f + body + Math.Max(0, 1 - (ex * ex + ey * ey) / (r * r * .09f + .3f)) * .9f;
+                if (f > 0) row[px] = Plus(row[px], Color.White, f * strength);
             }
         }
     }
@@ -309,9 +356,11 @@ internal sealed class PanelShow : IDisposable
     {
         var found = new List<Rectangle>();
         if (signs.Count == 0) return found;
-        for (int i = 0, left = Math.Max(area.X, signs[0].From - 3); i < signs.Count; i++)
+        // The letters of Aero stand on a soft shadow that reaches further than their ink.
+        int soft = Aero.On ? 14 : 3;
+        for (int i = 0, left = Math.Max(area.X, signs[0].From - soft); i < signs.Count; i++)
         {
-            int right = i == signs.Count - 1 ? Math.Min(area.Right, signs[i].To + 3) : (signs[i].To + signs[i + 1].From + 1) / 2;
+            int right = i == signs.Count - 1 ? Math.Min(area.Right, signs[i].To + soft) : (signs[i].To + signs[i + 1].From + 1) / 2;
             found.Add(new(left, area.Y, right - left, area.Height)); left = right;
         }
         return found;
@@ -367,14 +416,15 @@ internal sealed class PanelShow : IDisposable
         for (int y = 0; y < h; y++)
         {
             var row = ground.Row(y)[..w];
-            Lay(row, glow, y, mid);
+            if (Aero.On) Sky(row, glow, y, h); else Lay(row, glow, y, mid);
             if (blend < 1 && beforeGlow != null)
             {
                 // The old light grows with the window, its lower end would be an edge.
-                Lay(old, beforeGlow, h > beforeGlow.H ? y * beforeGlow.H / h : y, (w - beforeGlow.W) / 2);
+                if (Aero.On) Sky(old, beforeGlow, y, h);
+                else Lay(old, beforeGlow, h > beforeGlow.H ? y * beforeGlow.H / h : y, (w - beforeGlow.W) / 2);
                 Canvas.Lerp(row[..old.Length], old, 256 - (int)(256 * blend));
             }
-            Light.Scale(row, strength);
+            if (Aero.On) Light.Rise(row, strength); else Light.Scale(row, strength);
         }
         if (fresh && hit is > 0 and < 620 && !word.IsEmpty) Wave(w, h, mid, hit);
         for (int y = 0; y < h; y++) ground.Row(y)[..w].CopyTo(frame.Row(y));
@@ -396,6 +446,22 @@ internal sealed class PanelShow : IDisposable
         }
         if (fresh && hit > 0 && !word.IsEmpty) Sparks(w, h, mid, hit);
         if (Beams) Beam(frame, w, h, u, cue.Ink, (Ms - BeamAt) / BeamLong);
+    }
+    // The sky of Aero belongs to the window. Its bubbles keep their distance to the edges while the window grows, only what lies between them stretches.
+    void Sky(Span<uint> row, Pixels from, int y, int h)
+    {
+        int top = (int)(156 * u), side = (int)(76 * u), w = row.Length;
+        var line = from.Row(Math.Clamp(Along(y, h, from.H, top, 0), 0, from.H - 1));
+        if (w == from.W) { line.CopyTo(row); return; }
+        for (int x = 0; x < w; x++) row[x] = line[Math.Clamp(Along(x, w, from.W, side, side), 0, from.W - 1)];
+    }
+    static int Along(int at, int now, int full, int first, int last)
+    {
+        if (now == full) return at;
+        if (Math.Min(now, full) <= first + last + 8) return (int)((long)at * full / now);
+        if (at < first) return at;
+        if (at >= now - last) return at + full - now;
+        return first + (int)((long)(at - first) * (full - first - last) / (now - first - last));
     }
     static void Lay(Span<uint> row, Pixels from, int y, int at)
     {
@@ -500,7 +566,10 @@ internal sealed class PanelShow : IDisposable
                         if (row < 0 || row >= reel.Area.Height || to < 0 || to >= h) continue;
                         float edge = Math.Min(1, Math.Min(row + .5f, reel.Area.Height - row - .5f) / soft);
                         int x = (int)d.CellX + mid, x0 = Math.Max(0, x), x1 = Math.Min(w, x + reel.Cell);
-                        if (x1 > x0) Light.Add(frame.Row(to)[x0..x1], reel.Strip.Row(y).Slice(face * reel.Cell + x0 - x, x1 - x0), (int)(256 * share * edge * alpha));
+                        if (x1 <= x0) continue;
+                        var sign = reel.Strip.Row(y).Slice(face * reel.Cell + x0 - x, x1 - x0);
+                        if (Aero.On) Light.Cover(frame.Row(to)[x0..x1], sign, reel.Strip.Ink, (int)(256 * share * edge * alpha));
+                        else Light.Add(frame.Row(to)[x0..x1], sign, (int)(256 * share * edge * alpha));
                     }
                 }
             }
@@ -530,7 +599,7 @@ internal sealed class PanelShow : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     void Wave(int w, int h, int mid, float ms)
     {
-        float t = ms / 620, r = (14 + 215 * FluidSpring.Ease(t * .72f)) * u, thick = (10 + 34 * t) * u, power = .34f * (1 - t) * (1 - t), cx = cueAt.X + mid, cy = cueAt.Y;
+        float t = ms / 620, r = (14 + 215 * FluidSpring.Ease(t * .72f)) * u, thick = (10 + 34 * t) * u, power = (Aero.On ? .24f : .34f) * (1 - t) * (1 - t), cx = cueAt.X + mid, cy = cueAt.Y;
         float far = r + thick;
         var ink = cue.Ink;
         for (int y = Math.Max(0, (int)(cy - far)); y < Math.Min(h, cy + far); y++)
@@ -564,6 +633,7 @@ internal sealed class PanelShow : IDisposable
             // They fade before they reach the buttons in the upper edge.
             float light = (1 - t) * (1 - t * .4f) * Smooth((y - 40 * u) / (14 * u));
             var color = Obsidian.Mix(Color.White, cue.Ink, Math.Min(1, .35f + t * 1.6f));
+            if (Aero.On && up) { Light.Ring(frame, w, h, x, y, size * (1.5f + 2.1f * t), light * .95f * Smooth(ms / 150)); continue; }
             Light.Dot(frame, w, h, x, y, size * 3.4f, cue.Ink, light * .30f);
             Light.Dot(frame, w, h, x, y, size, color, light);
         }
@@ -576,7 +646,7 @@ internal sealed class PanelShow : IDisposable
         float tail = .42f, head = t < 1 ? Smooth(t) : 1;
         float fade = t < 1 ? Math.Min(1, t * 6) : 1 - (t - 1) / .45f, end = t < 1 ? head - tail : 1 - tail * (1 - Smooth((t - 1) / .45f));
         Trail(into, w, h, u, ink, Math.Max(0, end), head, fade, 1); Trail(into, w, h, u, ink, Math.Max(0, end), head, fade, -1);
-        if (t > .92f) Light.Dot(into, w, h, w / 2f, h - 2 * u, 46 * u * (1 + .6f * (t - .92f)), ink, .55f * Math.Max(0, 1 - Math.Abs(t - 1.08f) / .37f));
+        if (t > .92f) Light.Dot(into, w, h, w / 2f, h - 2 * u, 46 * u * (1 + .6f * (t - .92f)), ink, (Aero.On ? .3f : .55f) * Math.Max(0, 1 - Math.Abs(t - 1.08f) / .37f));
     }
     // A light that keeps going around while an answer is on its way.
     internal static void Orbit(Canvas into, int w, int h, float u, Color ink, float phase)

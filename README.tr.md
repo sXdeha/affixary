@@ -26,6 +26,12 @@ Eşyanın üzerinde **Ctrl+C**'ye bas. Affixary onu üzerindekiyle karşılaşt�
 
 Bu örnekte yüzük 30% Fire Resistance düşürüyor, biraz önce kopyalanan çizme onu geri getiriyor. Sağdaki açık kart, iki değişimden sonra ne kadar vuruşa dayanacağını gösteriyor. Görseller İngilizce, uygulama Türkçe de çalışır.
 
+## İki görünüm
+
+Affixary OLED ekranlar için siyah açılır. 2000'lerin sonundaki parlak cam havasını özlediysen **Ayarlar → Genel → Tema** bölümünden **Aero**'yu seç. Sayfalar ve düğmeler aynı yerde kalır, oyundaki kart da onunla değişir.
+
+![Aynı karar Aero görünümünde, mavi gökyüzü, çimen, baloncuklar ve cam Dock ile](docs/images/aero.png)
+
 ## Başlarken
 
 Windows 10 veya 11 (64 bit) ve ücretsiz [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (**Desktop Runtime**, **x64**) gerekir.
