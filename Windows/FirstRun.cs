@@ -17,6 +17,7 @@ internal sealed class FirstRun : Form
         Text = "Affixary"; BackColor = Black; ForeColor = White; AutoScaleMode = AutoScaleMode.None;
         AutoScroll = true; StartPosition = FormStartPosition.CenterScreen; MaximizeBox = false;
         FormBorderStyle = FormBorderStyle.FixedDialog;
+        DarkScroll(this);
         Load += (_, _) => { Dark(this); LayoutForm(); };
         DpiChanged += (_, _) => BeginInvoke(LayoutForm);
     }

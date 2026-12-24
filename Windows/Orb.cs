@@ -315,7 +315,9 @@ internal static partial class Orb
         lock (kept)
         {
             if (kept.TryGetValue(key, out var old)) { kept[key] = (old.Image, ++clock); return old.Image; }
-            var image = make();
+            // A piece can be needed for the first time in the middle of a frame. Its light belongs into its own picture then.
+            var canvas = direct; direct = null; Bitmap image;
+            try { image = make(); } finally { direct = canvas; }
             pixels += image.Width * image.Height;
             kept[key] = (image, ++clock);
             // Eight million pixels are a full page in four sizes.

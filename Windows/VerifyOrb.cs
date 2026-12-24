@@ -113,6 +113,15 @@ internal static class VerifyOrb
         check(VerifyPolish.Glow(a) > 5 && Equal(a, b), "a resting orb is one still picture");
         Draw(c, tell, OrbShow.Contact - 40); Draw(b, tell, tell.Tail);
         check(!Equal(b, c), "the orb moves before it rests");
+        // A piece that is made in the middle of a frame leaves nothing in the frame.
+        using (var frame = new Canvas(64, 64)) { Orb.Direct = frame; Orb.Crest(47); Orb.Skull(21); Orb.Direct = null; bool clean = true; for (int y = 0; y < 64; y++) foreach (uint p in frame.Row(y)) clean &= (p & 0xFFFFFF) == 0; check(clean, "a piece made during a frame does not light up its corner"); }
+        // The logo is forged from the gold of the ring. It is not the flat white one of the menu.
+        foreach (int px in new[] { 26, 52, 124 })
+        {
+            var logo = Orb.Crest(px); int solid = 0, warm = 0, edge = 0;
+            for (int y = 0; y < px; y++) for (int x = 0; x < px; x++) { var p = logo.GetPixel(x, y); if (p.A < 250) continue; if (x < 2 || y < 2 || x >= px - 2 || y >= px - 2) edge++; if (p.R + p.G + p.B < 150) continue; solid++; if (p.R > p.B + 12) warm++; }
+            check(solid > px * px / 9 && warm > solid * .8 && edge == 0, $"the logo in the orb is golden and complete at {px}: {warm} of {solid}, {edge} at the edge");
+        }
         // Two panels can ask for the same glass at once. Making the picture may not depend on nobody else using it.
         var glass = Orb.Of(36); bool free = true;
         var used = glass.Image.LockBits(new(0, 0, glass.N, glass.N), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
@@ -173,6 +182,8 @@ internal static class VerifyOrb
         app.Window = home; home.Show();
         check(VerifyPolish.Until(() => home.TestBody?.Globe != null, 3000), "the home page has its orb");
         check(VerifyPolish.Until(() => !MotionClock.Active, 9000), "the orb comes to rest and nothing runs");
+        home.TestBody.Globe!.Stir(1.6f);
+        check(home.TestOrb is { } orb && Math.Abs(orb.Shown.X - orb.Real.X) < 1 && Math.Abs(orb.Shown.Y - orb.Real.Y) < 1 && orb.Real.X > 100, "an orb that was touched leaves from where it stands " + home.TestOrb);
         home.Go(4);
         foreach (string look in new[] { Aero.Id, Orb.Id, Aero.Plain, Orb.Id })
         {

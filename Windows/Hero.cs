@@ -343,29 +343,11 @@ internal sealed partial class Home
     }
 
     // Moves the page to a section with one even glide. A wheel turn or a new page takes over at once.
-    Action<double>? glide;
-    double glideFrom, glideTo;
-    FrameTime glideTime;
-    void StopGlide() { if (glide == null) return; MotionClock.Unsubscribe(glide); glide = null; }
+    void StopGlide() => host?.Glide?.Stop();
     void GlideTo(int y)
     {
-        StopGlide();
         if (host == null || !IsHandleCreated) return;
-        int target = Math.Clamp(D(y), 0, Math.Max(0, host.DisplayRectangle.Height - host.ClientSize.Height));
-        if (!ActionButton.Motion || !Visible) { host.AutoScrollPosition = new Point(0, target); host.Invalidate(true); return; }
-        glideFrom = -host.AutoScrollPosition.Y; glideTo = target; glideTime.Reset();
-        if (Math.Abs(glideFrom - glideTo) < 2) return;
-        int last = (int)glideFrom;
-        glide = now =>
-        {
-            if (IsDisposed || host.IsDisposed || Math.Abs(-host.AutoScrollPosition.Y - last) > 2) { StopGlide(); return; }
-            float t = (float)Math.Clamp(glideTime.Step(now) / 340, 0, 1);
-            last = (int)Math.Round(glideFrom + (glideTo - glideFrom) * FluidSpring.Ease(t));
-            host.AutoScrollPosition = new Point(0, last);
-            host.Invalidate(true);
-            if (t >= 1) StopGlide();
-        };
-        MotionClock.Subscribe(glide);
+        host.Glide!.To(D(y), 340);
     }
 }
 

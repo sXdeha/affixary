@@ -33,8 +33,9 @@ internal static class VerifyPolish {
             int cx=globe.Width/2,cy=globe.Height/2,part=globe.Width/6;
             for(int y=cy-part;y<cy+part;y++)for(int x=cx-part;x<cx+part;x++){
                 var p=shot.GetPixel(x,y);int top=Math.Max(p.R,Math.Max(p.G,p.B)),low=Math.Min(p.R,Math.Min(p.G,p.B));
-                if(top<190)continue;
-                lit++;if(top-low>40)return false;
+                if(top<150)continue;
+                // Gold like the ring. A warning would turn it red.
+                lit++;if(p.B!=low || p.R!=top || p.G<p.R*.6)return false;
             }
             return lit>200;
         }
@@ -323,7 +324,7 @@ internal static class VerifyPolish {
             app.SaveCredential("google",DecisionModel.Id,"synthetic-test-token",false);app.LoadRoute();home.RefreshPage();
             check(Button(home,Words.TurnOnSending).Kind=="primary","home then asks to turn on sending "+lang);
             app.AskWarning=true;app.LastDiagnosticCode="rate_limited";home.RefreshPage();
-            check(WhiteMark(home.TestBody),"the mark on the empty page stays white after a warning "+lang);
+            check(WhiteMark(home.TestBody),"the mark on the empty page keeps its color after a warning "+lang);
             app.AskWarning=false;
             Button(home,Words.TurnOnSending).Exercise();home.RefreshPage();
             check(!app.AsksFirst,"the decision model is turned on without a question "+lang);
@@ -478,6 +479,8 @@ internal static class VerifyPolish {
                 pop.TestRest();
                 using var rest=pop.CaptureLiveComposite();
                 Blank(pop,end,rest);
+                int step=0;for(int x=60;x<rest.Width-60;x+=7)for(int y=0;y<5;y++){var p=end.GetPixel(x,y);var q=rest.GetPixel(x,y);step=Math.Max(step,Math.Max(Math.Abs(p.R-q.R),Math.Max(Math.Abs(p.G-q.G),Math.Abs(p.B-q.B))));}
+                check(step<=6,$"the line around the panel stays as it is when the movement ends {step}");
                 check(pop.TestShow==null && Far(end,rest,new(0,0,rest.Width,rest.Height-14))<=3,"the last moment is the finished picture");
                 pop.Turn(1);pop.TestHold();
                 show=pop.TestShow!;word=Rectangle.Union(word,show.Word);

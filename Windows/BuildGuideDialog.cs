@@ -101,7 +101,7 @@ internal sealed class BuildGuideDialog : Form
         int w = (int)Math.Round(dialogW * 96d / dpi) - pad * 2 - 18;
         w = Math.Max(460, w);
 
-        scrollHost = new Panel
+        scrollHost = new PageHost
         {
             AutoScroll = true,
             BackColor = Black,

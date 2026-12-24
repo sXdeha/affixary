@@ -36,6 +36,34 @@ internal static class VerifyFrame
             check(tall == "", "the first pages fit without scrolling " + where + tall);
             check(wide == "", "no page lies under its scroll bar " + where + wide);
 
+            // The page glides over the light. The picture of it is the page, and the page itself is already where it will stand.
+            var page5 = (PageHost)host; var glide = page5.Glide!;
+            home.Go(5); VerifyPolish.Until(() => home.TestStage is { IsAnimating: true }, 400);
+            check(!home.TestDock.Visible || !home.TestStage.Visible || home.Controls.GetChildIndex(home.TestStage) > home.Controls.GetChildIndex(home.TestDock), "a page change stays under the dock " + where);
+            VerifyPolish.Until(() => !home.TestStage.IsAnimating && !MotionClock.Active, 4000);
+            check(Has(host, 0x00200000), "the long page scrolls " + where);
+            glide.To(70, PageScroll.Wheel);
+            check(glide.Active && glide.Goal == 70 && page5.AutoScrollPosition.Y == -70 && glide.TestAt < 70, $"a turn of the wheel starts a glide {where} {glide.TestAt}");
+            // Windows can ask the window to paint while its page is printed. It gets its own light then.
+            using (var calm = new Bitmap(60, 40)) using (var busy = new Bitmap(60, 40))
+            {
+                using (var g = Graphics.FromImage(calm)) Backdrop.Under(g, home.TestDock, Color.Black);
+                Backdrop.Flat = (home.TestBody, Color.White);
+                try { using var g = Graphics.FromImage(busy); Backdrop.Under(g, home.TestDock, Color.Black); } finally { Backdrop.Flat = null; }
+                bool same = true; for (int y = 0; y < 40; y += 3) for (int x = 0; x < 60; x += 3) same &= calm.GetPixel(x, y) == busy.GetPixel(x, y);
+                check(same, "only the printed page loses its light " + where);
+            }
+            glide.To(130, 0);
+            var lens = glide.Bounds;
+            using (var shown = glide.TestFrame()) using (var real = home.TestStage.Shoot(host, lens, home.Light, live: false, tall: true))
+            {
+                int most = 0; long sum = 0; for (int y = 0; y < shown.Height; y += 3) for (int x = 0; x < shown.Width; x += 3) { var p = shown.GetPixel(x, y); var q = real!.Image.GetPixel(x, y); int d = Math.Max(Math.Abs(p.R - q.R), Math.Max(Math.Abs(p.G - q.G), Math.Abs(p.B - q.B))); most = Math.Max(most, d); sum += d; }
+                double mean = sum / (shown.Width * shown.Height / 9d);
+                check(most <= 48 && mean < .8, $"the gliding page is the real page {where} {most} {mean:0.00}");
+            }
+            check(VerifyPolish.Until(() => !glide.Active, 2000) && page5.AutoScrollPosition.Y == -130 && !glide.Visible, "the glide ends at its goal " + where);
+            home.Go(0); VerifyPolish.Until(() => !home.TestStage.IsAnimating, 2500);
+
             var dock = home.TestDock; string cut = "";
             for (int i = 0; i < 10; i++)
             {
@@ -43,6 +71,35 @@ internal static class VerifyFrame
                 var (room, need) = dock.TestName; if (need > room) cut += $" {i}:{need:0.0}>{room:0.0}";
             }
             check(cut == "", "the name above a tile is never cut " + where + cut);
+        }
+        // What is opaque stays, what is empty shows the light, also in the few pixels beside the wide steps.
+        {
+            uint[] row = new uint[37], sky = new uint[37], black = new uint[37], white = new uint[37];
+            for (int i = 0; i < 37; i++) { sky[i] = 0xFF204060u + (uint)i; black[i] = i % 2 == 0 ? 0xFFAA5511u : 0xFF000000u; white[i] = i % 2 == 0 ? 0xFFAA5511u : 0xFFFFFFFFu; }
+            PageScroll.Lay(row, sky, black, white); bool right = true;
+            for (int i = 0; i < 37; i++) right &= row[i] == (i % 2 == 0 ? black[i] : sky[i]);
+            check(right, "a page is laid over the light exactly");
+        }
+        // The window may be painted while its next light is still being made.
+        using (var light = new Backdrop()) using (var face = new Bitmap(300, 200))
+        {
+            light.Set(Color.FromArgb(40, 30, 10), 96, new(150, 100), 300, 200, new(300, 200)); int asked = 0; bool whole = true;
+            Backdrop.TestMaking = b => { asked++; try { using var g = Graphics.FromImage(face); b.Paint(g, Point.Empty, true); } catch (ArgumentException) { whole = false; } };
+            try { light.Set(Color.FromArgb(10, 30, 40), 96, new(160, 120), 320, 240, new(320, 240)); light.Set(Color.FromArgb(10, 60, 40), 96, new(160, 120), 320, 240, new(320, 240)); } finally { Backdrop.TestMaking = null; }
+            check(whole && asked == 2, $"the light stays whole while the next one is made {look} {asked}");
+        }
+        // A dialog has one light from edge to edge.
+        {
+            var state = new State { UiLanguage = "en", ReplyLanguage = "en", Theme = look }; Words.Apply(state); Obsidian.Dress(state);
+            using var app = new Session(new Store(Path.Combine(root, "frame-guide-" + look)), state, () => "") { TestBridge = true };
+            using var guide = new BuildGuideDialog(app, null, false) { StartPosition = FormStartPosition.Manual, Location = new(-6000, 100), ShowInTaskbar = false };
+            guide.Show(); guide.Location = new(-6000, 100); Application.DoEvents();
+            using var shot = new Bitmap(guide.ClientSize.Width, guide.ClientSize.Height);
+            var panel = guide.Controls.OfType<PageHost>().Single(); panel.DrawToBitmap(shot, panel.Bounds);
+            var page = panel.Controls[0]; int jump = 0;
+            for (int y = page.Bottom - 14; y < page.Bottom - 2; y += 2) { var p = shot.GetPixel(page.Left - 2, y); var q = shot.GetPixel(page.Left + 1, y); jump = Math.Max(jump, Math.Max(Math.Abs(p.R - q.R), Math.Max(Math.Abs(p.G - q.G), Math.Abs(p.B - q.B)))); }
+            check(jump <= 6, $"the light of a dialog has no edge {look} {jump}");
+            guide.Close();
         }
         // Low letters keep their tails in a line that is a little too short for them.
         using (var tight = new Bitmap(200, 60)) using (var roomy = new Bitmap(200, 60)) using (var face = Obsidian.CreateFont(13))

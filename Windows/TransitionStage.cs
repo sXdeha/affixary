@@ -74,7 +74,7 @@ internal sealed class TransitionStage : Control
     }
 
     // The picture on screen: the running change, or the page with the light around it.
-    internal Canvas? Shoot(Control page, Rectangle region, Backdrop light, bool live)
+    internal Canvas? Shoot(Control page, Rectangle region, Backdrop light, bool live, bool tall = false)
     {
         if (page.IsDisposed || !page.IsHandleCreated || region.Width <= 0 || region.Height <= 0) return null;
         if (live && active && frame != null && Bounds == region) return Plain();
@@ -90,7 +90,7 @@ internal sealed class TransitionStage : Control
         {
             // Only the page itself is drawn. Around it lies nothing but the light, which is already there.
             bool bar = page is ScrollableControl { VerticalScroll.Visible: true } && region.Right > page.Right - SystemInformation.VerticalScrollBarWidth;
-            if (!bar && page.Controls.Count == 1 && page.Controls[0] is var sheet && sheet.Height <= region.Height * 3 / 2)
+            if (!bar && page.Controls.Count == 1 && page.Controls[0] is var sheet && (tall || sheet.Height <= region.Height * 3 / 2))
             {
                 var at = sheet.Bounds; at.Offset(page.Left - region.X, page.Top - region.Y);
                 shot.Print(sheet, at.Location);
@@ -126,9 +126,10 @@ internal sealed class TransitionStage : Control
     // Keeps the old picture in place while the next one is being made, one step per frame.
     internal void Hold(Rectangle region, Canvas before, (OrbShow Show, float Ms)? shown = null)
     {
-        Stop();
+        // A change that is still running goes over into the picture without showing what lies behind it.
+        Stop(keep: true);
         frame = before;
-        Bounds = region;
+        if (Bounds != region) Bounds = region;
         active = held = true;
         if (shown is { } now)
         {
@@ -137,10 +138,17 @@ internal sealed class TransitionStage : Control
             time.Reset(); DrawOrb(0);
             MotionClock.Subscribe(tickHandler);
         }
-        Step?.Invoke(0);
+        Raise();
         Visible = true;
-        BringToFront();
         Invalidate();
+        Update();
+    }
+    // The dock floats above every change, also in the first picture of it.
+    internal Control? Above;
+    void Raise()
+    {
+        if (Above is { IsDisposed: false, Visible: true } top && top.Parent is { } window && window == Parent && window.Controls.GetChildIndex(top) == 0) { if (window.Controls.GetChildIndex(this) != 1) window.Controls.SetChildIndex(this, 1); }
+        else BringToFront();
     }
     bool held;
     internal void Start(Rectangle region, Canvas? before, Canvas after, Canvas empty, IEnumerable<Beat> parts, bool soft, Telling? news = null, (OrbShow Show, float Ms)? act = null)
@@ -150,7 +158,7 @@ internal sealed class TransitionStage : Control
             if (bare != null) { frame?.Dispose(); MotionClock.Unsubscribe(tickHandler); }
             before = bare ?? frame; frame = bare = null; orb = null; held = active = false;
         }
-        else Stop();
+        else Stop(keep: true);
         from = before; to = after; ground = empty;
         reduced = soft || !ActionButton.Motion;
         beats = reduced ? [new(new(0, 0, region.Width, region.Height), 0, 0, 0, 1, true)] : [.. parts];
@@ -166,7 +174,7 @@ internal sealed class TransitionStage : Control
         active = true;
         Compose(0);
         Visible = true;
-        BringToFront();
+        Raise();
         Invalidate();
         MotionClock.Subscribe(tickHandler);
     }
@@ -188,12 +196,12 @@ internal sealed class TransitionStage : Control
         Invalidate();
     }
 
-    void Stop()
+    void Stop(bool keep = false)
     {
         bool ran = active;
         active = held = false;
         MotionClock.Unsubscribe(tickHandler);
-        Visible = false;
+        if (!keep) Visible = false;
         from?.Dispose(); to?.Dispose(); ground?.Dispose(); frame?.Dispose();
         bare?.Dispose();
         from = to = ground = frame = bare = null;

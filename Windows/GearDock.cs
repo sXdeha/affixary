@@ -197,11 +197,12 @@ internal sealed class GearDock : Control
             label.Step(dt, 30, 1); labelX.Step(dt, 32, 1); labelW.Step(dt, 32, 1);
             for (int i = 0; i < pick.Length; i++) pick[i].Step(dt, 19, .58);
         }
-        bool rests = gain.Rests(.002) && rise.Rests(.002) && press.Rests(.004) && label.Rests(.004) &&
-            labelX.Rests(.1) && labelW.Rests(.1) && Math.Abs(mouse - pointer) < .1;
+        // The last step has to stay below what an eye can see on a sharp edge, a few hundredths of a pixel.
+        bool rests = gain.Rests(.0005) && rise.Rests(.0004) && press.Rests(.002) && label.Rests(.004) &&
+            labelX.Rests(.04) && labelW.Rests(.04) && Math.Abs(mouse - pointer) < .04;
         for (int i = 0; i < pick.Length; i++)
         {
-            rests &= pick[i].Rests(.003);
+            rests &= pick[i].Rests(.001);
             if (lands[i] >= 0) { if (time - lands[i] >= RingMs) lands[i] = -1; else rests = false; }
             if (hop[i] < 0) continue;
             rests = false;

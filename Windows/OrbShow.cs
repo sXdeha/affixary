@@ -41,6 +41,9 @@ internal sealed class OrbShow
         smoke = Orb.Smoke(Scene.Ink); old = from?.Smoke ?? smoke; begin = from?.Time ?? 3;
     }
 
+    /// <summary>The same movement at another place. An orb on a page does not know where in the window it stands.</summary>
+    internal OrbShow At(OrbPlace place) => new(act, Scene, place, was is { } w ? w with { Place = place } : null, hit, skull, force, ringed);
+
     /// <summary>How long it needs the room around the orb, and how long the smoke takes to come to rest after that.</summary>
     internal float Length => act switch { Act.Tell => hit + 820, Act.Move => 440, Act.Appear => 420, Act.Leave => 180, _ => 0 };
     internal float Tail => Scene.Waiting && act != Act.Leave ? float.PositiveInfinity : act switch { Act.Tell => hit + 2500, Act.Move or Act.Appear => 1500, Act.Stir => 1700, Act.Leave => 180, _ => 0 };
@@ -71,6 +74,9 @@ internal sealed class OrbShow
         return first * left * left * left + bump * act switch { Act.Move => 1.5f, Act.Appear => 1.9f, Act.Stir => 2.1f * force, _ => 0 };
     }
     float Mix(float ms) => act switch { Act.Tell => Smooth((ms - hit + 24) / 340), Act.Move or Act.Appear or Act.Stir => ReferenceEquals(old, smoke) ? 1 : Smooth((ms - 30) / 420), Act.Leave => 1, _ => 1 };
+    // The logo grows hot under a touch and breathes with the embers while the app waits for an answer.
+    float Warmth(float ms) => act == Act.Stir ? Math.Min(1, .42f * force) * Smooth(ms / 160) * Die(Math.Max(0, ms - 160), 420) * Smooth(Left(ms) * 3)
+        : Scene.Waiting && act != Act.Leave ? (.20f + .16f * MathF.Sin(ms / 830)) * Smooth(ms / 600) : 0;
     float Flash(float ms) => act switch
     {
         Act.Tell => ms < hit ? .34f * MathF.Pow(ms / hit, 3) : 1.25f * Die(ms - hit, 115),
@@ -153,9 +159,9 @@ internal sealed class OrbShow
             Act.Move or Act.Appear when !Keeps => Smooth((ms - 108) / 200),
             Act.Leave => alpha * was!.Value.Content,
             _ => alpha
-        }, act == Act.Tell ? ms - hit : -1);
+        }, act == Act.Tell ? ms - hit : -1, Warmth(ms));
     }
-    void Content(Graphics g, OrbScene s, float cx, float cy, float r, float size, float show, float after)
+    void Content(Graphics g, OrbScene s, float cx, float cy, float r, float size, float show, float after, float warm = 0)
     {
         bool tell = act == Act.Tell && after != -1;
         if (show <= .004f) return;
@@ -175,6 +181,7 @@ internal sealed class OrbShow
         var image = Orb.Emblem(s, r);
         if (part > .01f) { Orb.Split(g, image, cx, cy + dy, grow, seen, part * r * .13f, 7 * part, turn); return; }
         Orb.Lay(g, image, cx - image.Width / 2f, cy - image.Height / 2f + dy, seen, grow);
+        if (warm > .01f && s.Slot == "" && s.Cue == 0) Orb.Lay(g, Orb.Glowing(image), cx - image.Width / 2f, cy - image.Height / 2f, seen * warm, grow);
         if (tell && after > 0) { float hot = .85f * Die(after, 190); if (hot > .02f) Orb.Lay(g, Orb.Glowing(image), cx - image.Width / 2f, cy - image.Height / 2f + dy, seen * hot, grow); }
     }
     static void Letters(Graphics g, OrbScene s, float cx, float cy, float r, float size, float show, float after, bool tell)
@@ -332,13 +339,34 @@ internal static partial class Orb
         int px = Math.Max(12, (int)MathF.Round(r * 1.18f));
         if (Picture(s.Slot) is { } picture) return Gear(picture, px, s.Cue > 0 ? s.Ink : null);
         if (s.Cue > 0) return Keep(("cue", s.Cue, s.Ink.ToArgb(), px), () => Relief(px, px, Math.Max(.5f, px / 60f), g => new LensCue(s.Cue, "", Color.White).Draw(g, px / 2f, px / 2f, px / 36f, 1), Metal(s.Ink), new Cut(.9f, .5f, .7f, 1.8f, 1.1f, .05f, .42f, .66f, .4f)));
-        return Keep(("logo", px), () =>
-        {
-            var image = new Bitmap(px, px, PixelFormat.Format32bppPArgb);
-            using var g = Graphics.FromImage(image); Smooth(g);
-            int side = (int)(px * .66f); BrandMark.Draw(g, new((px - side) / 2, (px - side) / 2, side, side), Color.White);
-            return image;
-        });
+        return Crest(px);
+    }
+    /// <summary>The logo is forged like the equipment, from the same gold as the ring, with the warmth of the embers behind it.</summary>
+    internal static Bitmap Crest(int px) => Keep(("logo", px), () =>
+    {
+        // Forged three times as large and made smaller, so its slanted edges are smooth.
+        using var large = Forged(px * 3, px >= 34);
+        var image = new Bitmap(px, px, PixelFormat.Format32bppPArgb);
+        using var g = Graphics.FromImage(image); g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality; g.CompositingMode = CompositingMode.SourceCopy;
+        using var edge = new ImageAttributes(); edge.SetWrapMode(WrapMode.TileFlipXY);
+        g.DrawImage(large, new(0, 0, px, px), 0, 0, large.Width, large.Height, GraphicsUnit.Pixel, edge);
+        return image;
+    });
+    static Bitmap Forged(int px, bool framed)
+    {
+        var image = new Bitmap(px, px, PixelFormat.Format32bppPArgb);
+        using var g = Graphics.FromImage(image); Smooth(g);
+        float side = px * .86f, s = side / 420f, u = Math.Max(1, px / 124f);
+        using var mark = BrandMark.Ribbon(Math.Max(20, BrandMark.Fold(side / 3)));
+        void Place(Graphics t) { t.TranslateTransform(px / 2f, px * .475f); t.ScaleTransform(s, s); t.TranslateTransform(-767, -271.5f); }
+        void Under(float wide, Color ink) { var state = g.Save(); Place(g); using var pen = new Pen(ink, wide * u / s) { LineJoin = LineJoin.Round }; g.DrawPath(pen, mark); g.Restore(state); }
+        Light(g, px / 2f, px * .52f, px * .5f, px * .46f, Hot.At(.35f), 60);
+        Under(8, Color.FromArgb(50, 0, 0, 0)); Under(5.5f, Color.FromArgb(90, 0, 0, 0)); Under(3.2f, Color.FromArgb(170, 0, 0, 0));
+        using (var body = Relief(px, px, u, t => { Place(t); using var white = new SolidBrush(Color.White); t.FillPath(white, mark); }, Gilt, new Cut(1.25f, 1.2f, .5f, 5, 1.7f, .13f, .40f, .68f, .55f, 14))) g.DrawImageUnscaled(body, 0, 0);
+        // Small logos have no room for a frame.
+        if (framed)
+            using (var trim = Relief(px, px, u, t => { Place(t); t.SetClip(mark); using var pen = new Pen(Color.White, 2 * Math.Max(2.1f * u, 2.4f) / s) { LineJoin = LineJoin.Miter }; t.DrawPath(pen, mark); }, Gilt, new Cut(1.15f, 1, .6f, 2.4f, 1, .05f, .46f, .74f, .62f, 14))) g.DrawImageUnscaled(trim, 0, 0);
+        return image;
     }
     /// <summary>The same picture white from the heat.</summary>
     internal static Bitmap Glowing(Bitmap of) => Keep(("glowing", of), () =>
@@ -471,7 +499,7 @@ internal sealed class OrbView : Control
         Ms = Math.Min(next, Show.Tail);
         Invalidate(); Sync();
     }
-    void Stir(float force)
+    internal void Stir(float force)
     {
         if (!Moves || Scene.Waiting || Ms < Show.Tail && !(Ms > Show.Length + 400)) return;
         var state = Show.At(Ms);

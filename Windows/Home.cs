@@ -7,7 +7,7 @@ internal sealed partial class Home : Form
     State S => app.S;
     Profile P => app.P;
     Sheet nav = null!, body = null!;
-    Panel host = null!;
+    PageHost host = null!;
     TransitionStage? stage;
     GearDock dock = null!;
     internal Backdrop Light { get; } = new();
@@ -714,7 +714,7 @@ internal sealed partial class Home : Form
     TransitionStage Stage()
     {
         if (stage is { IsDisposed: false }) return stage;
-        stage = new TransitionStage();
+        stage = new TransitionStage { Above = dock };
         stage.Step = t =>
         {
             if (IsDisposed || Disposing) return;
@@ -749,12 +749,15 @@ internal sealed partial class Home : Form
         try { return Stage().Shoot(host, region, Light, live); }
         finally { OrbView.Hidden = false; }
     }
+    #if VERIFY_UI
+    internal (OrbPlace Shown, OrbPlace Real)? TestOrb => OrbNow() is { } now ? (now.Show.At(now.Ms).Place, now.State.Place) : null;
+    #endif
     // Where the orb is and what it shows right now, on the stage or on the page.
     (OrbShow Show, float Ms, OrbShow.State State)? OrbNow()
     {
         if (!Orb.On || !ActionButton.Motion) return null;
         if (stage is { IsDisposed: false, IsAnimating: true, Orbit: { } turn }) return turn.Show.Leaves ? null : (turn.Show, turn.Ms, turn.Show.At(turn.Ms));
-        return body is { IsDisposed: false, Globe: { IsDisposed: false, Visible: true, IsHandleCreated: true } globe } ? (globe.Show, globe.Ms, globe.Now(this)) : null;
+        return body is { IsDisposed: false, Globe: { IsDisposed: false, Visible: true, IsHandleCreated: true } globe } && globe.Now(this) is var now ? (globe.Show.At(now.Place), globe.Ms, now) : null;
     }
     // How the orb gets from the old page to the new one.
     (OrbShow Show, float Ms)? OrbTurn((OrbShow Show, float Ms, OrbShow.State State)? old, bool news, bool play)
@@ -832,7 +835,10 @@ internal sealed partial class Home : Form
         var orbWas = OrbNow();
         prepared?.Dispose(); prepared = null;
         MotionClock.Mark("old picture");
-        stage.Cancel();
+        // The old picture stands in front before anything behind it is taken apart. No half built page can be seen.
+        bool covered = before != null && Visible;
+        if (covered) stage.Hold(region, before!, orbWas is { } was ? (was.Show, was.Ms) : null);
+        else stage.Cancel();
         dockSlot = ""; dockInk = null; still = 0; unseen = Page != 0;
 
         SuspendLayout();
@@ -851,6 +857,8 @@ internal sealed partial class Home : Form
             host = new PageHost { AutoScroll = true, BackColor = Black, Bounds = hostBounds };
             DarkScroll(host);
             Controls.Add(host);
+            host.Glide = new PageScroll(host, room => Stage().Shoot(host, room, Light, live: false, tall: true), room => TransitionStage.Ground(room, Light), dock);
+            Controls.Add(host.Glide);
         }
         else if (host.Bounds != hostBounds)
         {
@@ -908,7 +916,7 @@ internal sealed partial class Home : Form
             if (!complete)
             {
                 if (body != oldBody) { host.Controls.Remove(body); body!.Dispose(); body = oldBody!; }
-                before?.Dispose();
+                if (covered) stage.Cancel(); else before?.Dispose();
             }
             MotionClock.SetRedraw(host, true);
             ResumeLayout(true);
@@ -941,7 +949,7 @@ internal sealed partial class Home : Form
             if (Visible && ActionButton.Motion)
             {
                 // The new picture and the start of the change get a frame each, so the dock never waits for them.
-                stage.Hold(region, before, orbWas is { } was ? (was.Show, was.Ms) : null);
+                stage.Step?.Invoke(0);
                 dock.BringToFront();
                 stageStarted = true;
                 bool rested = false, cast = false;
@@ -964,7 +972,8 @@ internal sealed partial class Home : Form
                     var picture = arriving; arriving = null;
                     var empty = arrivingGround!; arrivingGround = null;
                     StopArrival();
-                    stage.Start(region, null, picture, empty, parts, soft, told, OrbTurn(orbWas, news, true));
+                    // The orb has gone on moving meanwhile, the change starts from where it is now.
+                    stage.Start(region, null, picture, empty, parts, soft, told, OrbTurn(orbWas == null ? null : OrbNow(), news, true));
                     dock.BringToFront();
                 };
                 MotionClock.Subscribe(arrive);
@@ -973,11 +982,11 @@ internal sealed partial class Home : Form
             {
                 var (parts, told) = Cut(after);
                 var empty = arrivingGround!; arrivingGround = null;
-                stage.Start(region, before, after, empty, parts, soft, told, OrbTurn(orbWas, news, true));
+                stage.Start(region, covered ? null : before, after, empty, parts, soft, told, OrbTurn(orbWas, news, true));
                 stageStarted = true;
                 dock.BringToFront();
             }
-            else before.Dispose();
+            else if (covered) stage.Cancel(); else before.Dispose();
         }
         if (!stageStarted && body.Globe is { } calm && OrbTurn(orbWas, false, false) is { } on) calm.Play(on.Show, on.Ms);
         if (!stageStarted) { Light.Blend(1); nav!.Invalidate(true); dock.Invalidate(); }
@@ -990,7 +999,8 @@ internal sealed partial class Home : Form
         lastPage = Page;
         lastItemSig = CurrentHomeItemSig();
         lastDetail = DetailSig();
-        lastSubject = subject;
+        // The equipment page picks its slot while it is built.
+        lastSubject = SubjectSig();
         navFromKeyboard = false;
         pendingReveal = null;
     }

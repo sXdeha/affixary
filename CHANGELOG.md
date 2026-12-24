@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.18.2
+
+- **The logo inside the orb is now worked gold**, made of the same metal as the ring around it. It warms up when you touch the orb and glows softly while you wait for an answer.
+- Pages scroll smoothly with the mouse wheel. The background stays still, before it moved along with the page and jumped back.
+- Changing the page no longer shows parts for a moment that do not belong there: the orb in the upper left corner, a grey scroll bar, or a half built page.
+- The glow around the panel in the game ends smoothly. The line around it used to jump in the last moment of the animation.
+- In Aero, the Build Guide window has one background from edge to edge, and the background no longer drops out for a moment while the window changes.
+- The equipment page no longer plays its animation again when nothing has changed.
+- The API key, preview and first start windows scroll cleanly on small screens.
+
 ## 1.18.1
 
 - A grey scroll bar no longer pops up at the lower edge of the page, most often seen in the compact view.

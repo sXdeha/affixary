@@ -27,7 +27,7 @@ namespace Lens
             g.Restore(state);
         }
 
-        static GraphicsPath Ribbon(float fold)
+        internal static GraphicsPath Ribbon(float fold)
         {
             // Wider folds are taken equally from both sides.
             float half = (fold - 12f) / 2f, side = half / 0.864f;

@@ -220,9 +220,12 @@ internal sealed partial class Popup
     {
         float mid = (w - plain!.Width) / 2;
         g.Clear(Black); g.DrawImageUnscaled(plain, (int)mid, 0);
+        // The orb draws between the pixels. The edge of the panel has to stay on them, or its line gets wider for a moment.
+        var saved = g.Save();
         orb!.Lines(g, mid, 0, 1);
         if (orb.Word != "") orb.Spell(g, mid, 0, orbMs - OrbCard.Hit, 0, orb.Show.Tells);
         orb.Show.Paint(g, orbMs, mid, 0, orb.At);
+        g.Restore(saved);
         if (IsLoading) StatusLine(g, w);
         Outline(g, w, h);
     }

@@ -136,7 +136,10 @@ internal sealed class Backdrop : IDisposable
     internal Point Center { get; private set; }
     internal Color Ink => key.Ink;
     float mix = 1;
-    bool moved;
+    bool moved, making;
+    #if VERIFY_UI
+    internal static Action<Backdrop>? TestMaking;
+    #endif
 
     internal static Color Shade(Color ink, float strength) => Color.FromArgb(
         (int)(ink.R * strength), (int)(ink.G * strength), (int)(ink.B * strength));
@@ -147,17 +150,33 @@ internal sealed class Backdrop : IDisposable
         if (!Aero.On) view = Aero.View.Quiet;
         var scene = !Aero.On ? Size.Empty : window.IsEmpty ? new(dpi * width / 96, dpi * height / 96) : window;
         var middle = Aero.On ? new(scene.Width / 2, scene.Height / 2) : center;
+        if (key == (ink, dpi, scene, view) && now != null)
+        {
+            if (Orb.On && middle != Center) moved = true;
+            Center = middle; return false;
+        }
+        float wideOf = dpi * width / 96f, highOf = dpi * height / 96f;
+        // Several cores draw the sky. While they do, Windows may ask the window to paint, so the light on screen stays whole until the new one is there.
+        if (making) return false;
+        Canvas made; making = true;
+        try
+        {
+            made = Aero.On ? Aero.Ground(scene, dpi, ink, center, new(wideOf, highOf), view) : Light(ink, dpi * width / 96, dpi * height / 96);
+            #if VERIFY_UI
+            TestMaking?.Invoke(this);
+            #endif
+        }
+        finally { making = false; }
         // In the orb look the light stands behind the orb, wherever the page has put it.
         if (Orb.On && now != null && middle != Center) moved = true;
         Center = middle;
-        if (key == (ink, dpi, scene, view) && now != null) return false;
         bool blend = now != null && key.Dpi == dpi && key.Scene == scene;
         old?.Dispose(); old = blend ? now : null;
         mixed = -1;
         if (!blend) now?.Dispose();
         key = (ink, dpi, scene, view);
-        spreadW = dpi * width / 96f; spreadH = dpi * height / 96f;
-        now = Aero.On ? Aero.Ground(scene, dpi, ink, center, new(spreadW, spreadH), view) : Light(ink, dpi * width / 96, dpi * height / 96);
+        spreadW = wideOf; spreadH = highOf;
+        now = made;
         mix = 1;
         return blend;
     }
@@ -204,6 +223,9 @@ internal sealed class Backdrop : IDisposable
         return c;
     }
 
+    // While this is set the light under one page is a plain color, so that page can be printed without it. Everything else keeps
+    // its light: Windows may ask any other part of the window to paint in the middle of the printing.
+    internal static (Control Page, Color Ink)? Flat;
     // The finished light copied into an empty picture whose corner stands at the given place.
     internal void Fill(Canvas into, Point at)
     {
@@ -258,8 +280,9 @@ internal sealed class Backdrop : IDisposable
         bool page = false;
         for (Control? p = c; p != null; p = p.Parent)
         {
+            if (Flat is { } plain && plain.Page == p) { g.Clear(plain.Ink); return; }
             page |= p is PageHost;
-            if (p is Form) { if (p is Home { Light: { } light }) { light.Paint(g, new(x, y), !page); return; } break; }
+            if (p is Form) { if (p is Home { Light: { } light }) { light.Paint(g, new(x, y), !page); return; } if (p is Form box && dialogs.TryGetValue(box, out var now) && now is { IsDisposed: false, Light: { } lit }) { lit.Paint(g, new(x, y)); return; } break; }
             if (p is Sheet { Light: { } own } s) { var at = s.Parent == null ? s.Origin : s.Location; own.Paint(g, new(x + at.X, y + at.Y)); return; }
             x += p.Left; y += p.Top;
         }
@@ -281,7 +304,15 @@ internal sealed class PageHost : Panel
     }
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr window, int index);
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int SetWindowLongW(IntPtr window, int index, int value);
-    // The light stays still while the page moves over it.
+    // The light stays still while the page moves over it, whoever has moved the page.
+    internal PageScroll? Glide;
+    protected override void OnControlAdded(ControlEventArgs e) { base.OnControlAdded(e); if (e.Control is { } c) c.LocationChanged += (_, _) => { if (Glide is not { Active: true }) Invalidate(true); }; }
+    protected override void OnSizeChanged(EventArgs e) { Glide?.Stop(); base.OnSizeChanged(e); }
     protected override void OnScroll(ScrollEventArgs e) { base.OnScroll(e); Invalidate(true); }
-    protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); Invalidate(true); }
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        if (Glide == null || !VerticalScroll.Visible) { base.OnMouseWheel(e); Invalidate(true); return; }
+        if (e is HandledMouseEventArgs seen) seen.Handled = true;
+        Glide.To(Glide.Goal - e.Delta, PageScroll.Wheel);
+    }
 }

@@ -18,6 +18,7 @@ internal sealed class DraftReview : Form
         StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
         AutoScroll = true; KeyPreview = true;
+        DarkScroll(this);
         Load += (_, _) => { Dark(this); LayoutView(); };
         DpiChanged += (_, _) => BeginInvoke(LayoutView);
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };

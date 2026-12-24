@@ -14,6 +14,9 @@ internal sealed class GlassBar : Control
     static bool Shown => Aero.On || Orb.On;
     readonly Control page;
     Info now;
+    // While the page glides the bar goes along with it.
+    int? shown;
+    internal void Lean(int? place) { if (shown == place) return; shown = place; Invalidate(); }
     bool hot;
     int grab = -1;
 
@@ -47,7 +50,14 @@ internal sealed class GlassBar : Control
         void Drop() { var bar = Bar; Bar = null; bar?.Dispose(); }
         protected override void WndProc(ref Message m)
         {
+            // A dialog that is taller than the screen: one finished picture for each turn of the wheel.
+            if (m.Msg == 0x020A && page is ScrollableControl { VerticalScroll.Visible: true } area and not PageHost { Glide: not null })
+            {
+                PageScroll.Jump(area, -area.AutoScrollPosition.Y - (short)((long)m.WParam >> 16));
+                m.Result = 0; Sync(); return;
+            }
             base.WndProc(ref m);
+            if (m.Msg == 0x0115 && page is ScrollableControl) page.Invalidate(true);
             if (Shown && m.Msg is 0x0003 or 0x0005 or 0x000C or 0x000F or 0x0085 or 0x0100 or 0x0115 or 0x020A) Sync();
         }
         internal void Sync()
@@ -85,7 +95,7 @@ internal sealed class GlassBar : Control
         float range = now.Max - now.Min + 1;
         if (range <= 1 || now.Page >= range) return RectangleF.Empty;
         float u = Unit, high = room.Height - 8 * u, size = Math.Max(30 * u, high * now.Page / range), wide = (hot || grab >= 0 ? 8 : 6) * u;
-        return new(room.X + (room.Width - wide) / 2, room.Y + 4 * u + (high - size) * (now.At - now.Min) / Math.Max(1, range - now.Page), wide, size);
+        return new(room.X + (room.Width - wide) / 2, room.Y + 4 * u + (high - size) * ((shown ?? now.At) - now.Min) / Math.Max(1, range - now.Page), wide, size);
     }
     // Also used by the pictures a page change is made of.
     internal void Draw(Graphics g, Rectangle room)
@@ -111,7 +121,8 @@ internal sealed class GlassBar : Control
     {
         int most = Math.Max(now.Min, now.Max - now.Page + 1), goal = Math.Clamp((int)Math.Round(at), now.Min, most);
         if (goal == now.At) return;
-        if (page is ScrollableControl area) { area.AutoScrollPosition = new(-area.AutoScrollPosition.X, goal); area.Invalidate(true); }
+        if (page is PageHost { Glide: { } glide }) glide.To(goal, 0);
+        else if (page is ScrollableControl area) { PageScroll.Jump(area, goal); }
         else SendMessageW(page.Handle, 0x00B6, 0, goal - now.At); // EM_LINESCROLL
         Sync(page);
     }
