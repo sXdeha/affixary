@@ -34,8 +34,38 @@ static class SenseTests {
     internal static void Run(Action<bool,string> check){
         bool english=Words.English;
         Words.Apply(new State{UiLanguage="en",ReplyLanguage="en"});
-        TwoSlots(check);Spirit(check);Classes(check);Upgrade(check);Explain(check);Rating(check);Gaps(check);
+        TwoSlots(check);Gems(check);Spirit(check);Classes(check);Upgrade(check);Explain(check);Rating(check);Gaps(check);
         Words.Apply(new State{UiLanguage=english?"en":"tr",ReplyLanguage=english?"en":"tr"});
+    }
+    // A ring that takes the Intelligence of a skill. The totals are carried over an earlier swap, as they are after every new item.
+    static void Gems(Action<bool,string> check){
+        var grip=Make("Rings","Adds 1 to 16 Lightning Damage to Attacks\n+12 to Intelligence\n+7 to all Attributes","Red Grip");
+        var hold=Make("Rings","+29% to Lightning Resistance\n15.1 Life Regeneration per second","Storm Hold");
+        Profile With(string need,int level,int sheet=53){
+            var p=Hero(54);p.Record("Ring R",grip);p.Record("Ring L",Make("Rings","+30 to maximum Life","Grey Loop"));Seal(p);
+            p.Totals["Int"]=90;p.SheetLevel=sheet;p.SheetDerived=true;p.Skills.Add(new Gem("Despair",level,false,need));return p;
+        }
+        LootReply Put(Profile p)=>Ask(p,hold,Answer(.9,"Ring_R",.9,"Ring_L"),back:.1);
+        var old=Put(With("65 Int",10));
+        check(old is {Verdict:"TAK",Slot:"Ring R",LocalGuard:null} && old.Reason.Contains("74 Intelligence") && old.Reason.Contains("71") && old.Reason.Contains("Despair"),"an old gem record warns about its next level: "+old.Verdict+" "+old.Reason);
+        var fresh=With("65 Int",10);
+        fresh.Observe(Gem.Read("Rarity: Gem\nDespair\n--------\nAoE, Chaos, Duration, Curse\nLevel: 11\n--------\nRequires: Level 41, 74 Int\n--------\nCurses the ground")!,true);
+        check(fresh.CopiedGems.Count==0 && fresh.Skills.Single() is {Level:11,Requirements:"74 Int"},"a copy of a leveled skill updates the record by itself");
+        var stop=Put(fresh);
+        check(stop.LocalGuard?.Contains("Despair needs 74 Intelligence")==true && stop.Verdict!="TAK" || stop is {Verdict:"TAK",Slot:"Ring L"},"a ring that switches off a skill is not put on there: "+stop.Verdict+" "+stop.Slot+" "+stop.LocalGuard+" "+stop.Reason);
+        Console.WriteLine("GEM "+stop.Verdict+" "+stop.Slot+" | "+stop.LocalGuard+" | "+stop.Reason);
+        check(SlotChoice.Obstacle(fresh,hold,"Ring R").Contains("Despair") && SlotChoice.Obstacle(fresh,hold,"Ring L")=="","totals carried over a swap count for skills");
+        var now=With("65 Int",10);now.GemSeen["Despair"]=54;
+        check(Put(now) is {Verdict:"TAK",Slot:"Ring R",Reason:""},"a gem that was just confirmed needs no hint");
+        check(SlotChoice.Obstacle(With("74 Int",11,40),hold,"Ring R")=="","a sheet from many levels ago proves nothing");
+        check(Put(With("92 Int",13)).LocalGuard==null,"a skill that does not work today is not broken by the ring");
+        var bag=With("65 Int",10);bag.Observe(new Gem("Despair",11,false,"74 Int"));
+        check(bag.Skills.Single().Level==10 && bag.CopiedGems.Count==1,"a gem from a trade listing still waits for the player");
+        bag.Observe(new Gem("Despair",7,false,"47 Int"),true);
+        check(bag.Skills.Single().Level==10 && bag.CopiedGems.Single().Level==7 && Gem.Offered("Rarity: Gem\nDespair\n--------\nNote: ~price 1 exalted"),"a lower copy never replaces the record");
+        // The rule against gems that were really copied. Shown levels can be one higher because of the gear.
+        check(GemGrowth.Next(new("a",10,false,"65 Int"),"Int",54).SequenceEqual([74,82,92]) && GemGrowth.Next(new("b",12,false,"41 Dex, 41 Int"),"Int",50).SequenceEqual([46]) &&
+            GemGrowth.Next(new("c",10,false,"37 Str, 37 Dex"),"Dex",41).SequenceEqual([41]) && !GemGrowth.Next(new("d",10,false,"64 Int"),"Int",54).Any(),"requirements of the next levels follow the game");
     }
     static void TwoSlots(Action<bool,string> check){
         // The weaker ring carries the Dexterity that the gloves need, so it cannot leave. The other ring can.
@@ -110,7 +140,7 @@ static class SenseTests {
         var p=Hero(47,"Ranger",1);p.Record("Boots",worn);Seal(p);
         var find=Make("Boots","25% increased Movement Speed\n+31% to Lightning Resistance\n+6 to Strength","Raw Trail",shown:"Evasion Rating: 90");
         var names=ModTiers.Of(find).Select(t=>t.Name+" "+t.Tier+"/"+t.Of+" place "+t.Place(47));
-        var card=Ask(p,find,Answer(.2,trade:.9));
+        var card=Ask(p,find,Answer(.25,trade:.9));
         check(card is {Verdict:"KORU",Out:{Upgrade:true,Trade:false,Title:"Upgradable"}} && card.Out.Note.Contains("Exalted Orb"),"two modifiers this build wants and free places make an item upgradable, not a price check: "+card.Out+" "+string.Join(", ",names)+" gap "+Compare.All(p,find)[0].Gap);
         check(Ask(p,find,Answer(.9)).Out==null,"an item to wear is not something to improve first");
         var caster=Hero(47,"Sorceress",3);caster.Record("Main I",Make("Wands","60% increased Spell Damage\n+40 to maximum Mana","Old Wand"));Seal(caster);
@@ -129,6 +159,17 @@ static class SenseTests {
         var slow=Knife("Slow Gutter",35,65);var fair=Knife("Fair Gutter",52,90);
         check(UpgradePath.For(rogue,slow,"Main I")==null,"a weapon that can never catch up is not to be improved");
         check(UpgradePath.For(rogue,fair,"Main I") is {Upgrade:true} && Compare.All(rogue,slow)[0].Gap>-14,"one that is close still is, and only the damage makes the difference");
+        // Currency only goes into what the hands of this build hold.
+        string good="+29 to maximum Life\n+22% to Cold Resistance\n+27% to Fire Resistance";
+        // The invented builds of DecisionFuzz check the same rule for all the others.
+        void Hands(string cls,int asc,string slot,Item held,Item other,Item same,string what){
+            var h=Hero(53,cls,asc);h.Record(slot,held);Seal(h);
+            check(UpgradePath.For(h,other,slot)==null && UpgradePath.For(h,same,slot) is {Upgrade:true},$"no currency for {what}, the same kind stays possible");
+        }
+        var buckler=Make("Bucklers",good,"Fair Guard",shown:"Evasion Rating: 105");
+        Hands("Monk",0,"Off I",Knife("Second Edge",45,75),buckler,Knife("Third Edge",44,74),"a buckler in the place of a dagger");
+        Hands("Sorceress",3,"Off I",Make("Foci",good,"Old Focus",shown:"Energy Shield: 40"),Make("Shields",good,"Blue Wall",shown:"Armour: 105"),Make("Foci",good,"Next Focus",shown:"Energy Shield: 38"),"a shield in the place of a focus");
+        check(Ask(p,find,Answer(.05,trade:.1)).Out is {Upgrade:false},"an item that was clearly turned down is not to be improved");
         check(UpgradePath.For(p,Make("Boots","+6 to Strength\n+5 to maximum Life",shown:"Evasion Rating: 90"),"Boots")==null,"weak modifiers are not worth a currency");
         check(UpgradePath.Steps(Make("Boots","+6 to Strength","Magic Trail","Magic","Evasion Rating: 90"))[0]=="Orb of Augmentation" &&
             UpgradePath.Steps(Make("Boots","+6 to Strength\n+5 to maximum Life","Magic Trail","Magic","Evasion Rating: 90"))[0]=="Regal Orb","a magic item is filled first and then becomes rare");
@@ -153,6 +194,14 @@ static class SenseTests {
         string Json(string text)=>JsonSerializer.Serialize(new{text});
         check(DecisionModel.ReadExplanation(Json("Life kaybı seni zor durumda bırakır. Bu build için en önemli modifier'lar Energy Shield, Evasion ve Chaos Damage."))=="Life kaybı seni zor durumda bırakır.","the stock sentence about important modifiers is dropped");
         check(DecisionModel.ReadExplanation(Json("You would lose the speed that keeps you alive. The most important modifiers are Life and Evasion."))=="You would lose the speed that keeps you alive.","the stock sentence is dropped in English");
+        // An explanation stays with the two items. Nobody asks a dagger for Energy Shield.
+        Item Blade(string name,string mods)=>Reader.Parse($"Item Class: Daggers\nRarity: Rare\n{name}\n--------\nPhysical Damage: 40-60\nCritical Hit Chance: 15.00%\nAttacks per Second: 2.00\n--------\nItem Level: 50\n--------\n{mods}");
+        Item[] blades=[Blade("New Edge","5% increased Attack Speed\n+10 to Intelligence"),Blade("Old Edge","26% increased Stun Buildup")];
+        string Told(string text)=>DecisionModel.ReadExplanation(Json(text),null,blades);
+        check(Told("Bu karakterin şu an en çok Energy Shield ve Chaos Damage ihtiyacı var ancak bu hançer bunları sağlamıyor. Attack Speed vuruşlarını hızlandırıyor.")=="Attack Speed vuruşlarını hızlandırıyor.","a stat that is on neither item is not talked about");
+        check(Told("Critical Hit Chance aynı kalıyor. Mana biraz artıyor. Stun Buildup azalıyor.")=="Critical Hit Chance aynı kalıyor. Mana biraz artıyor. Stun Buildup azalıyor.","what the items do have stays, Mana through Intelligence too");
+        check(Told("Bu karşılaştırma oldukça manalı.")!="" && Told("Fire Resistance eksik.")=="","a Turkish word is no stat, and an answer about nothing else is not shown");
+        check(DecisionModel.ReadExplanation(Json("Fire Resistance eksik."))!="","without the items nothing is held back");
         const string guard="Red Grip çıkınca 51 Dexterity kalıyor. Old Vise için 55 gerekiyor.";
         check(DecisionModel.ReadExplanation(Json("Red Grip çıkınca Dexterity yetersiz kalıyor. Lightning Resistance açığını kapatabilirdi."),guard)=="Lightning Resistance açığını kapatabilirdi.","the obstacle on the card is not told twice");
     }

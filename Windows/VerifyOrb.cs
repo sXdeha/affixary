@@ -6,7 +6,7 @@ namespace Lens;
 /// <summary>Checks of the Obsidian look: its colors, the orb and the sounds that are made at run time.</summary>
 internal static class VerifyOrb
 {
-    static readonly int[] Verdicts = [.. new[] { 1, 2, 3 }, .. Enumerable.Range(5, 17), 23, 24, 25, 26];
+    static readonly int[] Verdicts = [.. new[] { 1, 2, 3 }, .. Enumerable.Range(5, 17), 23, 24, 25, 26, 27];
     static readonly int[] Hands = [Forge.Page, Forge.Slot, Forge.On, Forge.Off, Forge.Glass];
 
     internal static void Run(string folder, string at, Action<bool, string> check)

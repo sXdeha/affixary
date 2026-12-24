@@ -410,6 +410,7 @@ internal sealed partial class Popup
     {
         get
         {
+            if (Notice is { Plain: true } || Notice?.Context != null) return app.P.Name + " · " + Level(app.P);
             if (Notice != null) return Notice.CharacterName + " · " + Notice.Slot;
             if (Bridge) return app.Service.Label + " · " + app.PendingDrafts.Count;
             if (Demo) return Words.DEMO;
@@ -435,7 +436,7 @@ internal sealed partial class Popup
     internal void TogglePin() { Pinned = !Pinned; Dismiss?.Invalidate(); }
     void RestartClock()
     {
-        total = IsLoading ? 0 : Notice != null ? 3800 : Bridge ? (app.S.ReplySeconds == 0 ? 0 : Math.Max(25, app.S.ReplySeconds) * 1000) : IsAnswer ? app.S.ReplySeconds * 1000 : result == null ? 3500 : app.S.Seconds * 1000;
+        total = IsLoading ? 0 : Notice != null ? Math.Max(3800, 1800 + (Notice.StatusLabel.Length + Notice.Detail.Length) * 45) : Bridge ? (app.S.ReplySeconds == 0 ? 0 : Math.Max(25, app.S.ReplySeconds) * 1000) : IsAnswer ? app.S.ReplySeconds * 1000 : result == null ? 3500 : app.S.Seconds * 1000;
         if(total>0 && HasCards && !Expanded && cards[index].Reason.Length>150)
             total=Math.Max(total,Math.Min(30000,cards[index].Reason.Length*48));
         if(total>0 && Explained is { } told && app.Explanation(told) is { Length: > 0 } text)

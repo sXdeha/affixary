@@ -7,7 +7,7 @@ internal sealed partial class Session {
     internal bool Asking=>activeAsk!=null;
     internal bool AskWarning;
     internal void ClearConversation(){
-        CancelAsk();ClearManual();questions.Clear();explanations.Clear();cachedBuild=null;AutoAsk=false;autoMenu.Checked=false;
+        CancelAsk();ClearManual();questions.Clear();explanations.Clear();subjects.Clear();cachedBuild=null;AutoAsk=false;autoMenu.Checked=false;
         AskWarning=false;
         VendorMode=draftVendor=false;manualOffers.Clear();
         Replies.Clear();BatchDraft="";draftSlot=null;draftSequence=0;
@@ -212,6 +212,7 @@ internal sealed partial class Session {
     // An explanation is a separate request after a click. It never touches the queue, the history or the decision.
     // The question is kept with the card, because gear and replies may change before the player asks.
     readonly Dictionary<(string,int),string> questions=new(),explanations=new();
+    readonly Dictionary<(string,int),Item?[]> subjects=new();
     CancellationTokenSource? explaining;
     internal bool Explaining=>explaining!=null;
     internal LootReply? ExplainFor {get;private set;}
@@ -223,8 +224,9 @@ internal sealed partial class Session {
     void KeepQuestions(){
         foreach(var r in Replies)
             if(r.Certainty!=null && !r.NeedsGear && !questions.ContainsKey(ExplainKey(r)) && ItemForDisplay(r) is Item item){
-                if(questions.Count>=64){questions.Clear();explanations.Clear();}
+                if(questions.Count>=64){questions.Clear();explanations.Clear();subjects.Clear();}
                 questions[ExplainKey(r)]=DecisionModel.ExplainPrompt(P,item,r,S.ReplyLanguage);
+                subjects[ExplainKey(r)]=DecisionModel.About(P,item,r);
             }
     }
     void ShowExplain(){
@@ -248,12 +250,14 @@ internal sealed partial class Session {
         #else
         transport=client.Value;
         #endif
+        // Kept from the moment of the verdict, the gear may have changed since.
+        var about=subjects.GetValueOrDefault(ExplainKey(r),[]);
         string text="",note=Words.ExplainFailed;
         using var job=new CancellationTokenSource(ExplainLimit);
         explaining=job;ShowExplain();
         try{
             var reply=await Service.Send(transport,DecisionModel.Explainer,credentials.Secret,questions[ExplainKey(r)],job.Token,prose:true);
-            if(reply.Error==ApiError.None)text=DecisionModel.ReadExplanation(reply.Text,r.LocalGuard);
+            if(reply.Error==ApiError.None)text=DecisionModel.ReadExplanation(reply.Text,r.LocalGuard,about);
             else note=Words.ExplainFailure(reply.Error);
         }catch(Exception){ }
         // Cancelled by a profile, provider or consent change.

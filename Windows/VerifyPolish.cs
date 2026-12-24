@@ -59,6 +59,7 @@ internal static class VerifyPolish {
     static Item Boots(string name,int life)=>Reader.Parse(Gear.Replace("Old Trail",name).Replace("+10","+"+life));
     internal static void Run(string folder,Action<bool,string> check){
         if(Environment.GetEnvironmentVariable("LENS_ONLY")=="news"){News(folder,check);return;}
+        if(Environment.GetEnvironmentVariable("LENS_ONLY")=="filled"){Filled(folder,check);return;}
         if(Environment.GetEnvironmentVariable("LENS_ONLY")=="looks"){VerifyLooks.Run(folder,check);return;}
         if(Environment.GetEnvironmentVariable("LENS_ONLY")=="card"){Panel(folder,check);return;}
         foreach(string lang in new[]{"tr","en"})Window(folder,check,lang);
@@ -73,6 +74,7 @@ internal static class VerifyPolish {
         Knob(folder,check);
         Frames(folder,check);
         Resize(folder,check);
+        Filled(folder,check);
         VerifyLooks.Run(folder,check);
     }
     internal static double Glow(Bitmap b){
@@ -128,6 +130,80 @@ internal static class VerifyPolish {
                 home.SetCompact(false);Until(()=>home.TestMorph==null,3000);
                 ActionButton.MotionOverride=false;home.SetCompact(true);
                 check(home.TestMorph==null && home.ClientSize.Width<full.Width,"without animation effects the size changes at once");
+                home.Close();
+            }
+        }finally{ActionButton.MotionOverride=old;}
+        if(Directory.Exists(at))Directory.Delete(at,true);
+    }
+    // The button of the window that fills the monitor: the window glides there with its page, turns around on the way and
+    // comes back to the place it had.
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr hwnd,int msg,IntPtr w,IntPtr l);
+    static void Filled(string folder,Action<bool,string> check){
+        var old=ActionButton.MotionOverride;ActionButton.MotionOverride=true;
+        string at=Path.Combine(folder,"filled-"+Guid.NewGuid().ToString("N"));
+        var state=new State{ShowOverlay=false,QuickChecks=false,ReplySound=false};
+        Words.Apply(state);state.Active.Level=state.Active.SheetLevel=48;state.Active.Record("Boots",Reader.Parse(Gear));
+        try{
+            using(var app=new Session(new Store(at),state,()=>throw new Exception("Unexpected clipboard access")){TestBridge=true}){
+                using var home=new Home(app,7){StartPosition=FormStartPosition.Manual,ShowInTaskbar=false,Opacity=.01};
+                app.Window=home;home.Show();Until(()=>home.TestDock.Visible,2000);Until(()=>false,700);
+                home.Location=new(140,90);Until(()=>false,50);
+                var rest=home.Bounds;int small=home.TestBody.ScaleDpi;
+                void Press(int what)=>SendMessageW(home.Handle,0x0112,(IntPtr)what,IntPtr.Zero);
+                Press(0xF030);
+                var morph=home.TestMorph;
+                check(morph is {Moving:true} && home.Bounds==rest && home.WindowState==FormWindowState.Normal,"the window starts to fill the monitor from its own place");
+                if(morph==null)return;
+                int large=home.TestBody.ScaleDpi;var client=home.TestExtent;
+                check(large>=small && (client.Height<1100 || large>small),$"a page that fills the monitor is drawn larger {small} {large}");
+                morph.TestPause();
+                Rectangle last=rest;bool grows=true;double first=0,end=0,least=double.MaxValue,slow=0;
+                using var sheet=new Bitmap(7*640,400);using(var g=Graphics.FromImage(sheet))for(int ms=0;ms<=WindowMorph.Far;ms+=20){
+                    long began=System.Diagnostics.Stopwatch.GetTimestamp();
+                    var (window,picture)=morph.TestAt(ms);double took=System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;if(ms>40)slow=Math.Max(slow,took);
+                    using(picture){double glow=Glow(picture);if(ms==0)first=glow;end=glow;least=Math.Min(least,glow*window.Width*window.Height);if(ms%60==0&&ms<420)g.DrawImage(picture,new Rectangle(ms/60*640+(640-window.Width/4)/2,0,window.Width/4,window.Height/4));}
+                    grows&=window.Width>=last.Width&&window.Height>=last.Height&&window.X<=last.X&&window.Y<=last.Y;last=window;
+                }
+                sheet.Save(Path.Combine(folder,"filled.png"));
+                check(grows && last==morph.Goal,"it grows to every side without a step back");
+                check(least>=first*rest.Width*rest.Height*.85,"the picture never goes dark while it grows");
+                File.WriteAllText(Path.Combine(folder,"filled.txt"),$"slowest picture with a copy {slow:0.0} ms, {client.Width}x{client.Height}, dpi {small} to {large}, light {first:0.0} {end:0.0}");
+                morph.TestResume();
+                check(Until(()=>home.TestMorph==null,3000) && home.WindowState==FormWindowState.Maximized,"Windows takes the window over once it stands");
+                check(home.ClientSize==home.TestExtent && Math.Abs(home.ClientSize.Width-client.Width)<=2 && Math.Abs(home.ClientSize.Height-client.Height)<=2 && home.TestBody.ScaleDpi==large,$"the page fits the finished window {home.ClientSize} {client}");
+                Press(0xF120);
+                check(home.TestMorph is {Moving:true} && home.WindowState==FormWindowState.Normal && home.Width>client.Width-4 && home.TestBody.ScaleDpi==small,"it leaves from the size it had on the monitor");
+                Until(()=>home.Width<client.Width-60,1000);
+                var middle=home.Bounds;Press(0xF030);
+                check(home.TestMorph is {Moving:true} && home.Bounds==middle && home.TestBody.ScaleDpi==large,"a second press turns around from the size on screen");
+                Until(()=>home.TestMorph==null,3000);Press(0xF120);
+                check(Until(()=>home.TestMorph==null,3000) && home.Bounds==rest && home.TestBody.ScaleDpi==small && home.WindowState==FormWindowState.Normal,$"it comes back to its exact place {rest} {home.Bounds}");
+                foreach(int way in new[]{0xF030,0xF120}){
+                    var log=MotionClock.Log=[];double begun=MotionClock.NowMs;
+                    Press(way);double block=MotionClock.NowMs-begun;Until(()=>home.TestMorph==null,3000);double all=MotionClock.NowMs-begun;MotionClock.Log=null;
+                    var frames=log.Where(f=>!f.Start&&f.At-begun<all-20).Select(f=>f.At).Distinct().ToArray();
+                    double gap=frames.Zip(frames.Skip(1)).Select(f=>f.Second-f.First).DefaultIfEmpty(0).Max(),cost=log.Where(f=>!f.Start).Select(f=>(double)f.Cost).DefaultIfEmpty(0).Max();
+                    File.AppendAllText(Path.Combine(folder,"filled.txt"),$"\n{(way==0xF030?"fills":"back")}: block {block:0}, {frames.Length} frames in {all:0} ms, longest gap {gap:0}, dearest {cost:0.0}");
+                    check(frames.Length>12,$"the glide has its frames: {frames.Length} in {all:0} ms");
+                }
+                foreach(int page in new[]{0,4,8,7}){
+                    home.Go(page,fromKeyboard:true);Press(0xF030);Until(()=>home.TestMorph==null,3000);
+                    using(var shot=new Bitmap(home.ClientSize.Width,home.ClientSize.Height)){home.DrawToBitmap(shot,new(0,0,shot.Width,shot.Height));shot.Save(Path.Combine(folder,$"filled-{page}.png"));}
+                    check(home.WindowState==FormWindowState.Maximized && home.TestBody.ScaleDpi==large,$"page {page} fills the monitor");
+                    Press(0xF120);Until(()=>home.TestMorph==null,3000);
+                    check(home.Bounds==rest && home.TestBody.ScaleDpi==small,$"page {page} comes back");
+                }
+                home.WindowState=FormWindowState.Maximized;Until(()=>false,200);
+                check(home.TestMorph==null && home.TestBody.ScaleDpi==large,"a window that Windows itself has moved shows the finished page");
+                Press(0xF120);Until(()=>home.TestMorph==null,3000);check(home.Bounds==rest,"and it still knows its place");
+                Press(0xF030);home.Go(8);check(home.TestMorph==null && home.WindowState==FormWindowState.Maximized && home.Page==8,"another page on the way lets the window arrive at once");
+                home.SetCompact(true);Until(()=>home.TestMorph==null,3000);
+                check(home.WindowState==FormWindowState.Normal && home.Location==rest.Location && home.TestBody.ScaleDpi<small,"the compact view leaves the full monitor for its earlier place");
+                Press(0xF030);Until(()=>home.TestMorph==null,3000);check(home.WindowState==FormWindowState.Maximized && state.CompactView,"the compact window can fill the monitor too");
+                Press(0xF120);Until(()=>home.TestMorph==null,3000);home.SetCompact(false);Until(()=>home.TestMorph==null,3000);
+                ActionButton.MotionOverride=false;Press(0xF030);
+                check(home.TestMorph==null && home.WindowState==FormWindowState.Maximized && home.TestBody.ScaleDpi==large,"without animation effects the window fills the monitor at once");
+                check(Until(()=>!MotionClock.Active,3000),"nothing runs after the window stands");
                 home.Close();
             }
         }finally{ActionButton.MotionOverride=old;}

@@ -70,9 +70,9 @@ public static partial class Words {
     public static string BuildChanged => English?"Build changed":"Build değişti";
     public static string ConnectedAfterRetries(object? p0) => string.Format(Words.Culture,English?"Connected after {0} retries":"{0} denemeden sonra bağlandı",p0);
     public static string NotResent => English?"Not resent":"Yeniden gönderilmedi";
+    public static string GemUpdated => English?"Gem updated.":"Gem güncellendi.";
     public static string GemAlreadyTracked => English?"Gem already tracked.":"Gem zaten kayıtlı.";
     public static string GemCopiedAddItIn => English?"Gem copied. Add it on the Build page.":"Gem kopyalandı. Build ekranından ekleyebilirsin.";
-    public static string Tracked => English?"   /   Tracked":"   /   Kayıtlı";
     public static string Items => English?" items":" eşya";
     public static string OpenLiveBuild => English?"Open Build":"Build ekranını aç";
     public static string ReturnToGearTracking => English?"Return to gear tracking":"Kapat ve ekipman takibine dön";
@@ -362,8 +362,7 @@ public static partial class Words {
     public static string AlreadyRecorded => English?"Already recorded   /   ":"Zaten kayıtlı   /   ";
     public static string InferredRecord => English?"Inferred record":"Tahmini kayıt";
     public static string SlotVerified => English?"Slot verified":"Slot doğrulandı";
-    public static string Restored => English?"Restored   /   ":"Geri alındı   /   ";
-    public static string DraftReadyCtrlV => English?"Draft ready   /   Ctrl+V":"Taslak hazır   /   Ctrl+V";
+    public static string DraftReadyCtrlV => English?"Draft ready. Paste it with Ctrl+V.":"Taslak hazır. Ctrl+V ile yapıştır.";
     public static string ClipboardBusyCopyTheItem => English?"Clipboard busy. Copy the item again.":"Pano meşgul. Eşyayı tekrar kopyala.";
     public static string CannotReadItemCopyThe => English?"Cannot read item. Copy the full English text.":"Eşya okunamadı. İngilizce metnin tamamını kopyala.";
     public static string UnreadableCopy => English?"Unreadable copy":"Kopya okunamadı";
@@ -372,7 +371,7 @@ public static partial class Words {
     public static string CouldNotCopyDraft => English?"Could not copy draft":"Taslak panoya aktarılamadı";
     public static string VendorItemsCtrlV(object? p0) => string.Format(Words.Culture,English?"Vendor   /   {0} items   /   Ctrl+V   /   ":"Vendor   /   {0} eşya   /   Ctrl+V   /   ",p0);
     public static string DraftReadyCtrlV2 => English?"Draft ready   /   Ctrl+V   /   ":"Taslak hazır   /   Ctrl+V   /   ";
-    public static string Confirmed => English?" confirmed   /   ":" doğrulandı   /   ";
+    public static string Confirmed => English?" confirmed. ":" doğrulandı. ";
     public static string ClipboardBusyCopyTheDraft2 => English?"Clipboard busy. Copy the draft from Affixary.":"Pano meşgul. Taslağı Affixary’den kopyala.";
     public static string EquipSoulStingerInsteadOf => English?"Equip Soul Stinger instead of Brimstone Sever in Off Hand. Weapon DPS rises from 39.1 to 80.":"Off Hand için Brimstone Sever yerine Soul Stinger tak. Weapon DPS 39,1’den 80’e çıkar.";
     public static string KeepMindShelterWrathCoat => English?"Keep Mind Shelter. Wrath Coat costs 76 Life and drops Fire Resistance from 27% to 16%.":"Mind Shelter takılı kalsın. Wrath Coat ile 76 Life kaybedersin ve Fire Resistance %27’den %16’ya düşer.";
@@ -543,7 +542,6 @@ public static partial class Words {
     public static string DraftPreserved => English?"Draft preserved":"Taslak korundu";
     public static string WaitingForResume => English?"Waiting for resume":"Devam et bekleniyor";
     public static string Stopped => English?"Stopped":"Durduruldu";
-    public static string ReviewInLiveBuild => English?"   /   Review on the Build page":"   /   Build ekranında incele";
     public static string Session => English?"Session   ":"Oturum   ";
     public static string Draft => English?"Draft":"Taslak";
     public static string PriceUnknown => English?"Price unknown":"Fiyat bilinmiyor";

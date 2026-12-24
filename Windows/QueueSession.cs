@@ -146,7 +146,7 @@ internal static class Chime {
     /// <summary>The sounds that are heard most are made before they are needed.</summary>
     internal static void Prepare(int volume){
         if(!Orb.On||volume<=0)return;
-        foreach(int id in new[]{Forge.Slot,Forge.Page,5,1,3,14,24,Forge.Glass})
+        foreach(int id in new[]{Forge.Slot,Forge.Page,5,1,3,14,24,LensCue.Skill,Forge.Glass})
             try{Player(id,volume);}catch(Exception e) when(e is InvalidOperationException or IOException or System.Runtime.InteropServices.ExternalException){return;}
     }
     static long touched;

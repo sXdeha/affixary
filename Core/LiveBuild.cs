@@ -18,13 +18,17 @@ public sealed partial class Profile {
     public Dictionary<string,DateTimeOffset> SeenAt {get;set;}=new();
     public List<Gem> Skills {get;set;}=[];
     public List<Gem> CopiedGems {get;set;}=[];
-    public void Observe(Gem skill){
+    // The character level at which a tracked gem was last copied. Without one it may be an old record.
+    public Dictionary<string,int> GemSeen {get;set;}=new(StringComparer.OrdinalIgnoreCase);
+    // own: the player copied it in the game, not from a trade listing. A tracked gem is then brought up to date, never down.
+    public void Observe(Gem skill,bool own=false){
         if(!skill.Valid)throw new ArgumentException("Invalid skill");
+        if(own && Skills.Any(s=>s.Name.Equals(skill.Name,StringComparison.OrdinalIgnoreCase) && s.Level<=skill.Level)){Track(skill);return;}
         CopiedGems.RemoveAll(s=>s.Name.Equals(skill.Name,StringComparison.OrdinalIgnoreCase));
-        if(Skills.Contains(skill))return;
+        if(Skills.Contains(skill)){GemSeen[skill.Name]=EffectiveLevel;return;}
         // The same tracked gem, recorded before tags were read. Only its tags are new.
         int known=Skills.FindIndex(s=>s.Tags==null && s with{Tags=skill.Tags}==skill);
-        if(known>=0){Skills[known]=skill;return;}
+        if(known>=0){Skills[known]=skill;GemSeen[skill.Name]=EffectiveLevel;return;}
         CopiedGems.Insert(0,skill);
         if(CopiedGems.Count>16)CopiedGems.RemoveAt(16);
     }
@@ -39,6 +43,7 @@ public sealed partial class Profile {
         if(!skill.Valid)throw new ArgumentException("Invalid skill");
         int index=Skills.FindIndex(s=>s.Name.Equals(skill.Name,StringComparison.OrdinalIgnoreCase));
         if(index<0)Skills.Add(skill);else Skills[index]=skill;
+        GemSeen[skill.Name]=EffectiveLevel;
         CopiedGems.RemoveAll(s=>s.Name.Equals(skill.Name,StringComparison.OrdinalIgnoreCase));
     }
     [JsonIgnore] public bool Estimated=>SheetDerived || SheetLevel!=EffectiveLevel || SheetAt==null ||
@@ -76,9 +81,11 @@ public sealed record Gem(string Name,int Level=0,bool Support=false,string Requi
         var n=parsedNeeds.GetValue(this,static g=>new(g));
         return key switch{"Str"=>n.Str,"Dex"=>n.Dex,"Int"=>n.Int,_=>0};
     }
+    // Something offered for trade carries a note with its price.
+    public static bool Offered(string raw)=>raw.Contains("\nNote:",StringComparison.Ordinal);
     // A copied gem may be in the bag or at a vendor. It can be suggested, never silently equipped.
     public static Gem? Read(string? raw){
-        // The skill panel copies a gem without its class line.
+        // Some places in the game copy a gem without its class line.
         if(raw!=null && raw.StartsWith("Rarity: Gem",StringComparison.Ordinal))raw="Item Class: Gems\n"+raw;
         if(raw==null || raw.Length>16384 || !raw.StartsWith("Item Class: ",StringComparison.Ordinal))return null;
         var lines=raw.ReplaceLineEndings("\n").Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);

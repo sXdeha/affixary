@@ -107,6 +107,14 @@ internal static partial class Orb
             P(Stuff.Trim, "M 50 51 L 63 64 L 50 85 L 37 64 Z"),
             P(Stuff.Gem, "M 50 55.5 L 59 64.5 L 50 79 L 41 64.5 Z"),
             P(Stuff.Trim, Discs((50f, 43f, 4f)))], 0),
+        // A cut stone in four claws.
+        ["gem"] = ([
+            P(Stuff.Dark, "M 22 50 L 50 94 L 78 50 L 74 76 L 50 99 L 26 76 Z"),
+            P(Stuff.Gem, "M 50 3 L 77 23 L 81 50 L 50 90 L 19 50 L 23 23 Z", 0, false, 1.5f),
+            P(Stuff.Gem, "M 50 17 L 66 29 L 68 48 L 50 71 L 32 48 L 34 29 Z", 0, false, 1.3f),
+            P(Stuff.Trim, "M 50 100 C 30 92 15 76 10 50 L 20 41 L 24 54 C 28 68 38 80 50 86 Z", 0, true, 1.3f),
+            P(Stuff.Trim, "M 17 13 L 32 14 L 28 25 L 21 34 L 14 27 Z", 0, true, 1.2f),
+            P(Stuff.Trim, "M 50 80 L 56 90 L 50 100 L 44 90 Z", 0, false, 1.4f)], 0),
         ["ring-left"] = (Ring(), -20), ["ring-right"] = (Ring(), 20),
         ["main-hand"] = ([
             P(Stuff.Plate, "M 50 -14 L 57.5 0 L 56.5 58 L 43.5 58 L 42.5 0 Z"),
@@ -133,8 +141,19 @@ internal static partial class Orb
         P(Stuff.Trim, "M 31 20 L 38 38 M 69 20 L 62 38 M 40 41 L 60 41", 4),
         P(Stuff.Gem, "M 40 5 L 60 5 L 69 18 L 50 38 L 31 18 Z", 0, false, 1.5f)];
 
+    // A skill gem is no slot, but it lies in the glass like a piece of equipment. The last letter is what it asks for most.
+    const string GemMark = "Gem:";
+    internal static string GemSlot(string needs)
+    {
+        char most = 'N'; int high = 0;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(needs, @"(\d{1,4}) (Str|Dex|Int)", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1)))
+            if (int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) is var n && n > high) { high = n; most = m.Groups[2].Value[0]; }
+        return GemMark + most;
+    }
+    static Color Stone(string slot) => slot[^1] switch { 'S' => Color.FromArgb(226, 74, 58), 'D' => Color.FromArgb(92, 200, 104), 'I' => Color.FromArgb(92, 148, 246), _ => Color.FromArgb(214, 214, 224) };
     internal static string? Picture(string slot) => slot switch
     {
+        _ when slot.StartsWith(GemMark, StringComparison.Ordinal) => "gem",
         "Gloves" => "gloves", "Boots" => "boots", "Helmet" => "helmet", "Body" => "body", "Belt" => "belt", "Amulet" => "amulet",
         "Ring L" => "ring-left", "Ring R" => "ring-right",
         _ when slot.StartsWith("Main", StringComparison.Ordinal) => "main-hand",
@@ -142,9 +161,9 @@ internal static partial class Orb
         _ => null
     };
     /// <summary>One piece of equipment. With an ink the metal takes on its color, the way glass does with what lies in it.</summary>
-    internal static Bitmap Gear(string name, int px, Color? ink = null)
+    internal static Bitmap Gear(string name, int px, Color? ink = null, Color? stone = null)
     {
-        var gem = ink ?? Obsidian.ItemGold;
+        var gem = stone ?? ink ?? Obsidian.ItemGold;
         return Keep(("gear", name, px, ink?.ToArgb() ?? 0, gem.ToArgb()), () => Forge(name, px, ink, gem));
     }
     static Bitmap Forge(string name, int px, Color? ink, Color gem)

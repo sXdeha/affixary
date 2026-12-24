@@ -443,7 +443,7 @@ internal sealed partial class Session : ApplicationContext
         bool saved=Save();
         if(saved){Run?.Undone(change);LinkProgress();}
         if(Window?.Page is 0 or 1 or 2 or 5 or 6 or 7 or 8 or 9)Window.RefreshPage();
-        if(saved&&S.ShowOverlay)ShowResult(null,Words.Restored+slot);
+        if(saved&&S.ShowOverlay)ShowGearNotice(new(slot,P.At(slot)?.Name??slot,null,P.Name,Words.RestoredTitle,Words.GearContextUpdated,false,false,false){Cue=24});
     }
     internal void Inspect(bool global)
     {

@@ -33,7 +33,11 @@ internal sealed partial class Home : Form
     int BaseDpi => DeviceDpi;
     #endif
     // Compact view draws every page at nine tenths. The smallest text stays at 11 pixels on a normal display.
-    int UiDpi => Compact ? (int)Math.Round(BaseDpi * .9) : BaseDpi;
+    int UiDpi => (int)Math.Round(PlainDpi * (Filled ? Growth(Extent) : 1));
+    int PlainDpi => Compact ? (int)Math.Round(BaseDpi * .9) : BaseDpi;
+    // A window that fills the monitor shows the same page larger instead of the same page with more black around it.
+    bool Filled => fills ?? WindowState == FormWindowState.Maximized;
+    double Growth(Size size) => Math.Round(Math.Clamp(Math.Min(size.Width * 96d / PlainDpi / 1300, size.Height * 96d / PlainDpi / 850), 1, 1.5) * 20) / 20;
     bool Compact => S.CompactView;
     int D(int n) => (int)Math.Round(n * UiDpi / 96d);
     int Logical(int px) => (int)Math.Round(px * 96d / UiDpi);
@@ -121,7 +125,7 @@ internal sealed partial class Home : Form
             FitWindow(area);
             CenterToScreen(); ready = true; RefreshPage();
         };
-        ResizeEnd += (_, _) => ResizeContent(true);
+        ResizeEnd += (_, _) => { if (morph == null && WindowState == FormWindowState.Normal) resting = Bounds; ResizeContent(true); };
         bool minimized = false;
         SizeChanged += (_, _) =>
         {
@@ -129,7 +133,10 @@ internal sealed partial class Home : Form
             if (WindowState == FormWindowState.Minimized) { minimized = true; return; }
             if (minimized && Page == 0) { minimized = false; RefreshPage(); return; }
             bool jumped = WindowState != lastWindowState; lastWindowState = WindowState;
-            minimized = false; ResizeContent(jumped);
+            if (WindowState == FormWindowState.Normal) resting = Bounds; else if (jumped) resting = RestoreBounds;
+            minimized = false;
+            if (jumped && Visible) { Settled(); return; }
+            ResizeContent(jumped);
         };
         DpiChanged += (_, _) => { if (ready) BeginInvoke(() => { FitWindow(Screen.FromControl(this).WorkingArea, minimumOnly: true); Rebuild(); }); };
     }
@@ -142,10 +149,11 @@ internal sealed partial class Home : Form
         if (minimumOnly) return;
         ClientSize = Fitting(area, size);
     }
-    Size Smallest(Rectangle area) => new(Math.Min(D(Compact ? 660 : 800), area.Width), Math.Min(D(Compact ? 430 : 520), area.Height));
+    int Plain(int n) => (int)Math.Round(n * PlainDpi / 96d);
+    Size Smallest(Rectangle area) => new(Math.Min(Plain(Compact ? 660 : 800), area.Width), Math.Min(Plain(Compact ? 430 : 520), area.Height));
     Size Fitting(Rectangle area, Size? size)
     {
-        var wanted = size ?? new Size(D(Compact ? 700 : 928), D(Compact ? 540 : 624));
+        var wanted = size ?? new Size(Plain(Compact ? 700 : 928), Plain(Compact ? 540 : 624));
         int Edge(int n) => (int)Math.Round(n * BaseDpi / 96d);
         return new Size(Math.Min(wanted.Width, area.Width - Edge(40)), Math.Min(wanted.Height, area.Height - Edge(68)));
     }
@@ -308,6 +316,7 @@ internal sealed partial class Home : Form
     internal TransitionStage TestStage => Stage();
     internal void TestStep(int n) { pendingStageKind = StageTransitionKind.ItemTurn; pendingStageDir = Math.Sign(n); replyIndex += n; RefreshPage(); }
     internal WindowMorph? TestMorph => morph;
+    internal Size TestExtent => Extent;
     internal void TestPalette() => new CommandPalette(app, this) { StartPosition = FormStartPosition.Manual, Location = new(-3800, 200) }.Show(this);
     internal void TestGlide(int y) => GlideTo(y);
     internal void TestPressSwitch() => askToggle!.TestPress();
@@ -448,6 +457,7 @@ internal sealed partial class Home : Form
     void ResizeContent(bool settled = false)
     {
         if (!ready || host == null) return;
+        if (navState.Dpi != UiDpi) { Rebuild(); return; }
         if (Page is 3 or 4 or 11)
         {
             // Keep in-progress fields alive while the frame changes width.

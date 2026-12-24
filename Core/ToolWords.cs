@@ -53,6 +53,21 @@ public static partial class Words
     public static string HandFalls(string name) => English ? $"It needs both hands, so {name} comes off too." : $"İki elle tutuluyor, Off Hand'deki {name} çıkar.";
     public static string HandNeeds(string name, int need, string stat, double left) => string.Format(Culture, English
         ? "{0} needs {1} {2}, {3:0} would be left." : "{0} için {1} {2} gerekiyor, {3:0} kalır.", name, need, stat, left);
+    // The small panel after a gem was copied.
+    public static string GemContext(int level) => level > 0 ? "Skill  ·  Level " + level : "Skill";
+    public static string GemUpdatedTitle => English ? "Updated" : "Güncellendi";
+    public static string GemKnownTitle => English ? "Up to date" : "Kayıt güncel";
+    public static string GemCopiedTitle => English ? "Copied" : "Kopyalandı";
+    public static string GemUpdatedDetail(string needs) => needs == "" ? English ? "Verdicts now count with this gem." : "Kararlar artık bu gem'e göre verilecek." :
+        English ? $"It needs {needs}. Verdicts now count with that." : $"{needs} istiyor. Kararlar artık buna göre verilecek.";
+    public static string GemKnownDetail(string needs) => needs == "" ? English ? "This skill is part of your build." : "Bu skill build'inde kayıtlı." :
+        English ? $"It needs {needs}." : $"{needs} istiyor.";
+    public static string GemNewDetail => English ? "It is not part of your build. If you use it, add it on the Build page." : "Build'inde kayıtlı değil. Kullanıyorsan Build sayfasından ekle.";
+    public static string GemLowerDetail(int level) => English ? $"Your record stays at Level {level}. You can change it on the Build page." : $"Kaydın Level {level} olarak kalıyor. Build sayfasından değiştirebilirsin.";
+    public static string RestoredTitle => English ? "Restored" : "Geri alındı";
+    public static string GemMayNeed(string name, int need, string stat, double left) => string.Format(Culture, English
+        ? "If you have leveled {0}, it may need {1} {2} and {3:0} would be left. Copy the gem to be sure."
+        : "{0} seviye atladıysa {1} {2} isteyebilir, {3:0} kalır. Emin olmak için gem'i kopyala.", name, need, stat, left);
     public static string HandIsTaken(string main, string next) => English ? $"{main} leaves no free hand for {next}." : $"{main} iki elle tutuluyor, yanına {next} takılamaz.";
     public static string NoBetterLine(bool same) => same
         ? English ? "It has the same values as the one you wear." : "Değerleri üzerindekiyle aynı."

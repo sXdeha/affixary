@@ -338,7 +338,7 @@ internal static partial class Orb
     internal static Bitmap Emblem(OrbScene s, float r)
     {
         int px = Math.Max(12, (int)MathF.Round(r * 1.18f));
-        if (Picture(s.Slot) is { } picture) return Gear(picture, px, s.Cue > 0 ? s.Ink : null);
+        if (Picture(s.Slot) is { } picture) return s.Slot.StartsWith(GemMark) ? Gear(picture, px, null, Stone(s.Slot)) : Gear(picture, px, s.Cue > 0 ? s.Ink : null);
         if (s.Cue > 0) return Keep(("cue", s.Cue, s.Ink.ToArgb(), px), () => Relief(px, px, Math.Max(.5f, px / 60f), g => new LensCue(s.Cue, "", Color.White).Draw(g, px / 2f, px / 2f, px / 36f, 1), Metal(s.Ink), new Cut(.9f, .5f, .7f, 1.8f, 1.1f, .05f, .42f, .66f, .4f)));
         return Crest(px);
     }

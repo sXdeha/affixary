@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.18.5
+
+- An item that would switch off one of your skills by taking away its Strength, Dexterity or Intelligence is no longer a plain "Wear it". The app looks at the other ring slot too, and says which skill needs what.
+- If a skill may have been leveled since you copied it, the card says what its next level could need. Copy the gem in the game and the app updates it by itself.
+- Copying a gem, undoing a record and every other short message now use the same card as the verdicts, in all three looks.
+- Filling the screen is one smooth movement now, and the page grows with the window instead of staying small in the middle.
+- In the Obsidian look a copied skill gem has its own picture, cut in the color of the attribute it needs, and its own sound.
+- "Upgradable" no longer shows up for things your build does not use, such as a buckler when you fight with two daggers. An item the model clearly turned down is not suggested for currency either.
+- Explanations stay with the two items being compared. A dagger is no longer told off for having no Energy Shield.
+- Items you have already checked are judged again once.
+
 ## 1.18.4
 
 - The app no longer tells you to improve a weapon that cannot catch up with the one you wear. It works out the damage the weapon could still reach before it suggests spending currency on it.

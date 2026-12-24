@@ -14,6 +14,7 @@ internal static class VerifyTools {
                 app.S.UiLanguage=app.S.ReplyLanguage=lang;Words.Apply(app.S);
                 var p=app.P;
                 Search(folder,app,check,lang);
+                Notes(folder,app,check,lang);
                 var gloves=Reader.Parse(Gear("Gloves","Ember Grip","Evasion Rating: 120","+44% to Fire Resistance\n+4% to Cold Resistance\n+31 to maximum Life"));
                 var junk=Reader.Parse(Gear("Rings","Lost Loop","Quality: +0%","+44% to Fire Resistance\n+43% to Lightning Resistance\n+9 to Strength"));
                 LootReply Card(Item item,string slot,string verdict,int at)=>new(item.Name,verdict,"","+44% Fire Resistance, +31 Life","10% Attack Speed"){Slot=slot,Candidate=at,RequestId=Guid.NewGuid().ToString("N"),Route=app.Route,Milliseconds=500,Certainty=.86};
@@ -270,6 +271,36 @@ internal static class VerifyTools {
         }
         using(var home=new Home(app,0)){if(app.Replies[0]!=two)app.Replies.Reverse();home.Preview(Path.Combine(folder,$"tools-guard-plain-{lang}.png"),1010,680,0,0);}
         p.Plan=plan;p.Gear=gear;p.Totals=totals;
+    }
+    // 1.18.5. Every short message is drawn by the same card as a verdict.
+    static void Notes(string folder,Session app,Action<bool,string> check,string lang){
+        var p=app.P;var skills=p.Skills;var copied=p.CopiedGems;p.Skills=[new("Despair",10,false,"65 Int")];p.CopiedGems=[];
+        string Raw(string name,int level,string needs,string more="")=>$"Item Class: Skill Gems\nRarity: Gem\n{name}\n--------\nSpell, Chaos\nLevel: {level}\n--------\nRequires: Level 41, {needs}\n--------\nText{more}";
+        void Shown(string name,string title,string part){
+            var pop=app.Overlay!;
+            pop.TestPicture(96).Dispose();
+            using var shot=pop.TestPicture(144);shot.Save(Path.Combine(folder,$"tools-note-{name}-{lang}.png"),ImageFormat.Png);
+            check(pop.Notice!=null && pop.TestPainted.Any(t=>t==title || t.Equals(title,StringComparison.CurrentCultureIgnoreCase)) && (part=="" || pop.TestPainted.Any(t=>t.Contains(part))),$"the short message {name} uses the card of the verdicts {lang}: "+string.Join(" | ",pop.TestPainted));
+            check(!pop.TestPainted.Any(t=>t.Contains(" / ")),$"the short message {name} has no slashes {lang}");
+            app.Overlay?.Close();
+        }
+        app.ObserveGem(Raw("Despair",11,"74 Int"));
+        check(p.Skills.Single() is {Level:11,Requirements:"74 Int"} && p.CopiedGems.Count==0,"copying a leveled skill updates its record "+lang);
+        check(app.Overlay!.SoundId==0 || app.Overlay.SoundId==(Orb.On?LensCue.Skill:24),"a copied gem has a sign of its own in Obsidian only "+lang);
+        check(Orb.GemSlot("41 Dex, 41 Int")=="Gem:D" && Orb.GemSlot("20 Str, 65 Int")=="Gem:I" && Orb.GemSlot("")=="Gem:N","the stone takes the color of the attribute it asks for most "+lang);
+        Shown("gem-updated",Words.GemUpdatedTitle,"74 Int");
+        app.ObserveGem(Raw("Despair",11,"74 Int"));Shown("gem-known",Words.GemKnownTitle,"74 Int");
+        app.ObserveGem(Raw("Despair",7,"47 Int"));check(p.Skills.Single().Level==11,"a lower gem leaves the record alone "+lang);Shown("gem-lower",Words.GemCopiedTitle,"11");
+        app.ObserveGem(Raw("Despair",13,"92 Int","\n--------\nNote: ~price 1 exalted"));check(p.Skills.Single().Level==11,"a gem that is offered for trade leaves the record alone "+lang);app.Overlay?.Close();
+        app.ObserveGem(Raw("Grim Bargain",12,"46 Dex, 46 Int"));Shown("gem-new",Words.GemCopiedTitle,"Build");
+        app.ObserveGem(Raw("Sunder",9,"61 Str"));Shown("gem-red",Words.GemCopiedTitle,"Build");
+        app.ObserveGem(Raw("Persistence",0,""));app.Overlay?.Close();
+        app.ShowResult(null,Words.CopiedPrompt);Shown("draft",Words.CopiedPrompt.Split('.')[0],Words.CopiedPrompt.Split(". ")[1]);
+        app.ShowResult(null,Words.SaveFailed);using(var shot=app.Overlay!.TestPicture(144))shot.Save(Path.Combine(folder,$"tools-note-warning-{lang}.png"),ImageFormat.Png);
+        check(app.Overlay!.Notice is {IsWarning:true},"a failed save is a warning "+lang);app.Overlay.Close();
+        app.ShowResult(null,Words.GearContextUpdated);using(var shot=app.Overlay!.TestPicture(144))shot.Save(Path.Combine(folder,$"tools-note-long-{lang}.png"),ImageFormat.Png);
+        app.Overlay!.Close();
+        p.Skills=skills;p.CopiedGems=copied;p.GemSeen.Clear();app.SaveSkills();
     }
     // 1.15.0. An item worth improving, Spirit, a ring that cannot leave, and what the rating means.
     static void Sense(string folder,Session app,Action<bool,string> check,string lang){

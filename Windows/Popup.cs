@@ -3,7 +3,25 @@ using static Lens.Theme;
 
 namespace Lens;
 
-internal sealed record GearNotice(string Slot, string ItemName, string? PreviousName, string CharacterName, string StatusLabel, string Detail, bool IsError, bool IsWarning, bool IsNoChange);
+internal sealed record GearNotice(string Slot, string ItemName, string? PreviousName, string CharacterName, string StatusLabel, string Detail, bool IsError, bool IsWarning, bool IsNoChange)
+{
+    // What stands above the name when it is not a slot, and an icon of its own.
+    internal string? Context { get; init; }
+    internal int Cue { get; init; }
+    // What a copied gem asks for. The Obsidian look cuts its stone in that color and gives it a sound of its own.
+    internal string? Stone { get; init; }
+    // A short message of the application. It has no item, its first sentence is the headline.
+    internal bool Plain { get; init; }
+    internal static GearNotice Say(string text, bool warn)
+    {
+        text = text.Trim();
+        var parts = System.Text.RegularExpressions.Regex.Split(text, @"(?<=[.!?])\s+", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1));
+        string head = parts[0].TrimEnd('.'), rest = string.Join(" ", parts.Skip(1));
+        // A whole sentence is no headline. It is read under the icon.
+        bool titled = head.Length is > 0 and <= 30;
+        return new("", "", null, "", titled ? head : "", titled ? rest : text, false, warn, false) { Plain = true, Cue = warn ? 19 : 14 };
+    }
+}
 
 internal sealed partial class Popup : Form
 {
@@ -100,8 +118,17 @@ internal sealed partial class Popup : Form
         timer.Tick += (_, _) => Pulse();
     }
 
+    // Everything that is no answer, no wait and no draft speaks through the same card.
+    void Settle()
+    {
+        if (Notice != null || HasCards || IsLoading || IsAnswer || Bridge || result != null || message == "") return;
+        Notice = GearNotice.Say(message, app.AskWarning && Session.FriendlyStatus(app.AskStatus) == message || app.Error == message ||
+            message.StartsWith(Words.ClipboardBusy) || message.StartsWith(Words.Inferred) || message.StartsWith(Words.SaveFailed));
+        timer.Interval = 33;
+    }
     public void Display()
     {
+        Settle();
         Point mouse = Cursor.Position;
         var primary = Screen.PrimaryScreen;
         if (primary == null) { Close(); return; }
@@ -141,6 +168,7 @@ internal sealed partial class Popup : Form
     internal Bitmap TestPicture(int dpi)
     {
         area = new Rectangle(0, 0, 4096, 4096);
+        Settle();
         return RenderPanel(dpi);
     }
     #endif
@@ -217,14 +245,15 @@ internal sealed partial class Popup : Form
     int Hero(Sheet s, string context, string name, string action, Color ink, Item? item, bool doctor = false)
     {
         // Without a line above it the name moves up, with one everything keeps clear of the toolbar.
-        int w = s.W, cx = w / 2, top = context == "" ? 45 : 61, word = top + 30;
+        int w = s.W, cx = w / 2, top = context == "" ? 45 : 61, word = top + (name == "" ? 0 : 30);
         if (Orb.On) return OrbHero(s, context, name, action, ink, item, doctor);
         s.Center(Theme.Short(context, 64), 0, 41, w, 20, 13, Obsidian.InkMuted);
-        if (doctor) s.Center(name, 0, top, w, 28, Odak.Compact, White, true); else s.CenterItem(name, cx, top, w, 19, 28, item);
-        int icon = cue.Id == 0 ? 0 : 36, gap = icon == 0 ? 0 : 12;
-        var (size, high) = s.FitWord(action, w - icon - gap - 6, 48, 19);
-        int text = Math.Min(w - icon - gap, s.Wide(action, size)), left = cx - (icon + gap + text) / 2;
-        s.Word(action, left + icon + gap + text / 2, word + (58 - high) / 2, size, ink, text + 6);
+        if (doctor) s.Center(name, 0, top, w, 28, Odak.Compact, White, true); else if (name != "") s.CenterItem(name, cx, top, w, 19, 28, item);
+        int icon = cue.Id == 0 ? 0 : 36, gap = icon == 0 || action == "" ? 0 : 12;
+        // A short message keeps its headline smaller than a verdict.
+        var (size, high) = action == "" ? (19, 0) : s.FitWord(action, w - icon - gap - 6, name == "" ? 34 : 48, 19);
+        int text = action == "" ? 0 : Math.Min(w - icon - gap, s.Wide(action, size)), left = cx - (icon + gap + text) / 2;
+        if (action != "") s.Word(action, left + icon + gap + text / 2, word + (58 - high) / 2, size, ink, text + 6);
         airy = s.Pad / (s.ScaleDpi / 96f) + left > 78;
         float u = s.ScaleDpi / 96f;
         cueUnit = u * icon / 32f;
@@ -270,9 +299,14 @@ internal sealed partial class Popup : Form
     {
         int w = s.W, cx = w / 2, y = OrbY + (int)MathF.Ceiling(OrbR * Orb.Reach);
         if (context != "") { s.Center(Theme.Short(context, 64), 0, y - 1, w, 18, 13, Obsidian.InkMuted); y += 18; } else y += 3;
-        if (doctor) s.Center(name, 0, y, w, 26, Odak.Compact, White, true); else s.CenterItem(name, cx, y, w, 20, 26, item);
-        y += 27;
-        var (size, high) = s.FitWord(action, w - 10, 50, 21);
+        if (doctor) s.Center(name, 0, y, w, 26, Odak.Compact, White, true); else if (name != "") s.CenterItem(name, cx, y, w, 20, 26, item);
+        if (name != "") y += 27;
+        if (action == "")
+        {
+            orb = Card(s, new("", cue.Id, cue.Ink, orbSlot)); airy = false; cueUnit = s.ScaleDpi / 96f; cueAt = orb.At;
+            return y + 5;
+        }
+        var (size, high) = s.FitWord(action, w - 10, name == "" ? 34 : 50, 21);
         int room = Math.Max(34, Math.Min(high, size + 1));
         #if VERIFY_UI
         s.Painted.Add(action);
@@ -361,11 +395,12 @@ internal sealed partial class Popup : Form
 
     int NoticePanel(Sheet s, GearNotice n)
     {
-        cue = LensCue.Gear(n); orbSlot = n.Slot;
+        cue = LensCue.Gear(n); orbSlot = n.Stone != null ? Orb.GemSlot(n.Stone) : n.Slot;
         var known = n.IsError || n.IsWarning ? null : app.P.At(n.Slot);
-        int y = Hero(s, n.Slot, n.ItemName, n.StatusLabel, EdgeAccent, known?.Name == n.ItemName ? known : null);
+        int y = Hero(s, n.Context ?? n.Slot, n.ItemName, n.StatusLabel, EdgeAccent, known?.Name == n.ItemName ? known : null);
+        if (n.Detail == "") return y + 12;
         var names = new[] { n.ItemName, n.PreviousName ?? "" }.Where(ItemHighlight.IsValidItemName).ToArray();
-        return s.CenterText(n.Detail, s.W / 2, y, s.W - 6, Odak.Note, n.IsError ? Bad : Soft, names) + 18;
+        return s.CenterText(n.Detail, s.W / 2, y, s.W - 6, n.StatusLabel == "" ? Odak.Body : Odak.Note, n.IsError ? Bad : n.StatusLabel == "" ? White : Soft, names) + 18;
     }
     int BridgePanel(Sheet s)
     {
@@ -422,9 +457,8 @@ internal sealed partial class Popup : Form
         }
         else
         {
+            // Only a panel without any text ends here.
             s.Rule(38);
-            bool warn = appWarning || message.StartsWith(Words.ClipboardBusy) || message.StartsWith(Words.Inferred) || message.StartsWith(Words.SaveFailed);
-            s.CenterText(message, s.W / 2, 50, s.W - 12, Odak.Body, warn ? Warn : Good);
         }
     }
 

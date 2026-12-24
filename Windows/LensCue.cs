@@ -6,13 +6,15 @@ internal readonly record struct LensCue(int Id,string Text,Color Ink)
 {
     // Already worn, already saved or already being judged.
     internal const int Known=14;
+    // A skill gem was copied. Only the Obsidian look has this sign and its sound.
+    internal const int Skill=27;
     static Color Mint=>Orb.On?Obsidian.Equip:Aero.On?Color.FromArgb(189,248,166):Color.FromArgb(146,212,175);
     static Color Coral=>Orb.On?Obsidian.Sell:Aero.On?Color.FromArgb(255,198,184):Color.FromArgb(238,148,137);
     static Color Ice=>Orb.On?Obsidian.Info:Aero.On?Color.FromArgb(196,240,255):Color.FromArgb(172,210,242);
     // Not worn today, but worth a currency. Warmer than the information blue and calmer than a warning.
     static Color Amber=>Orb.On?Obsidian.Brass:Aero.On?Color.FromArgb(255,229,162):Color.FromArgb(240,204,138);
-    internal static LensCue Gear(GearNotice n)=>new(n.IsError?21:n.IsWarning?23:n.IsNoChange?14:n.PreviousName!=null?24:5,
-        n.StatusLabel,n.IsError?Coral:Ice);
+    internal static LensCue Gear(GearNotice n)=>new(n.Stone!=null&&Orb.On?Skill:n.Cue>0?n.Cue:n.IsError?21:n.IsWarning?23:n.IsNoChange?14:n.PreviousName!=null?24:5,
+        n.StatusLabel,n.IsError?Coral:n.Plain && n.IsWarning?Amber:Ice);
     internal static LensCue For(LootReply r,Item? item,string gap,string? local=null)
     {
         string T(string tr,string en)=>Words.English?en:tr;
@@ -79,9 +81,10 @@ internal readonly record struct LensCue(int Id,string Text,Color Ink)
         [23]=[[new(6,27),new(6,6),new(16,3),new(26,6),new(26,27),new(16,23),new(6,27)],[new(11,14),new(21,14)],[new(16,9),new(16,19)]],
         [24]=[[new(4,11),new(26,11),new(20,5)],[new(28,21),new(6,21),new(12,27)]],
         [25]=[[new(5,26),new(5,15)],[new(16,26),new(16,5)],[new(27,26),new(27,10)]],
+        [27]=[[new(16,3),new(26,11),new(16,29),new(6,11),new(16,3)],[new(6,11),new(12,13),new(20,13),new(26,11)]],
         [26]=[[new(7,14),new(16,5),new(25,14)],[new(7,22),new(16,13),new(25,22)],[new(9,28),new(23,28)]]};
     // Worth wearing or buying, or a record that was made. Sparks rise from these.
-    internal bool Rises => Id is 1 or 5 or 10 or 11 or 24 or 26;
+    internal bool Rises => Id is 1 or 5 or 10 or 11 or 24 or 26 or Skill;
     // The item is taken apart.
     internal bool Breaks => Id is 6 or 7;
     // Centered on a point. The caller owns the background.

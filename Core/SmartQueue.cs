@@ -186,6 +186,8 @@ public static class BatchPrompt {
         // A decision model gives a two sided verdict. Only a known obstacle may turn it around, a missing total may not.
         // Requirements that could not be checked are written on the card, see ItemFacts.Unchecked.
         bool firm=row.Certainty!=null;
+        // Totals carried over a confirmed swap are counted, not guessed. They were skipped here, so a ring could switch off a skill.
+        if(firm && attrUnverified && Item.Attr.Any(k=>ResistanceRisk.Known(p,k)))attrUnverified=false;
         foreach(string key in Item.Attr){
             var delta=item[key]-current[key];
             int need=item.Needs.GetValueOrDefault(key);

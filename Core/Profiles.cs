@@ -289,7 +289,7 @@ public class Store(string folder)
             if(!Profile.Focuses.Contains(p.Focus) || p.PrimarySkill is null or {Length:>64} || p.Act==null)throw new InvalidDataException(Words.InvalidBuildPreference);
             if(!Profile.Kinds.Contains(p.PlanKind))p.PlanKind="";
             if(p.Carried==null || p.Carried.Values.Any(v=>v<0))p.Carried=new();
-            if(p.LastLogLevel is <0 or >100 || p.Skills==null || p.CopiedGems==null || p.SeenAt==null || p.Skills.Concat(p.CopiedGems).Any(g=>g==null || !g.Valid))throw new InvalidDataException();
+            if(p.LastLogLevel is <0 or >100 || p.Skills==null || p.CopiedGems==null || p.GemSeen==null || p.SeenAt==null || p.Skills.Concat(p.CopiedGems).Any(g=>g==null || !g.Valid))throw new InvalidDataException();
             if(string.IsNullOrWhiteSpace(p.Plan) || p.Plan.Length>80 || p.Plan.Any(char.IsControl) || p.Set is not ("I" or "II") || p.Level is <0 or >100 || p.Totals==null || p.Changes==null || string.IsNullOrWhiteSpace(p.Name))throw new InvalidDataException();
             if(p.Undo==null || p.Sources==null || p.Undo.Count>12)throw new InvalidDataException();
             if(!strict)SetAside(state,p);

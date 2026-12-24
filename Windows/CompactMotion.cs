@@ -14,11 +14,92 @@ internal sealed partial class Home
     Size Extent => plan ?? ClientSize;
     WindowMorph? morph;
     bool morphing;
+    // Whether the page is laid out for a window that fills the monitor. While the window is on its way there, or back, Windows does not know yet.
+    bool? fills;
+    // Where the window stands when it does not fill the monitor.
+    Rectangle resting;
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x0112) // WM_SYSCOMMAND
+        {
+            int what = (int)(m.WParam.ToInt64() & 0xFFF0);
+            bool on = morph != null ? fills == true : WindowState == FormWindowState.Maximized;
+            // The buttons of the window and a double click on its title. A second press on the way turns around.
+            if (what == 0xF030 && WindowState != FormWindowState.Minimized && Fill(!on)) return;
+            if (what == 0xF120 && WindowState == FormWindowState.Maximized && Fill(false)) return;
+            if (what is 0xF020 or 0xF010 or 0xF000 && fills != null) EndMorph();
+        }
+        base.WndProc(ref m);
+    }
+
+    // Windows would stretch a picture of the old page while the new one is still being drawn. The window glides itself instead,
+    // with its page growing along, and is handed to Windows once it stands.
+    bool Fill(bool on)
+    {
+        bool play = ready && Visible && IsHandleCreated && ActionButton.Motion && body is { IsDisposed: false };
+        if (!play || morph != null && fills == null) return false;
+        keepForm?.Invoke();
+        bool turning = morph != null;
+        var before = morph?.Now() ?? Portrait();
+        var from = Bounds;
+        if (!turning && on) resting = from;
+        var chrome = Size - ClientSize;
+        morphing = true;
+        try
+        {
+            var stage = morph ??= new WindowMorph(this);
+            stage.Cover(before);
+            MinimumSize = Size.Empty;
+            // The outer edge of a window that fills the monitor lies just outside of it, so nothing moves when Windows takes over.
+            var goal = on ? Whole() : resting.IsEmpty ? RestoreBounds : resting;
+            if (!turning && !on) Place(false, from);
+            fills = on; plan = goal.Size - chrome;
+            navFromKeyboard = true;
+            RefreshPage();
+            stage.Play(Portrait(), Bounds, goal, chrome, EndMorph, length: WindowMorph.Far);
+        }
+        catch { morphing = false; EndMorph(); throw; }
+        finally { morphing = false; }
+        return true;
+    }
+    Rectangle Whole()
+    {
+        var at = Screen.FromControl(this).WorkingArea;
+        int edge = GetSystemMetricsForDpi(32, DeviceDpi) + GetSystemMetricsForDpi(92, DeviceDpi);
+        at.Inflate(edge, edge);
+        return at;
+    }
+    // One step for Windows: the state of the window together with the place it returns to, without a movement of its own.
+    void Place(bool filled, Rectangle rest)
+    {
+        // Windows counts this place from the corner of the free area.
+        var screen = Screen.FromControl(this);
+        rest.Offset(screen.Bounds.X - screen.WorkingArea.X, screen.Bounds.Y - screen.WorkingArea.Y);
+        var to = new Placement { Length = Marshal.SizeOf<Placement>(), Show = filled ? 3 : 1, Left = rest.Left, Top = rest.Top, Right = rest.Right, Bottom = rest.Bottom, MaxX = -1, MaxY = -1, MinX = -1, MinY = -1 };
+        int off = 1, back = 0;
+        DwmSetWindowAttribute(Handle, 3, ref off, 4);
+        SetWindowPlacement(Handle, ref to);
+        DwmSetWindowAttribute(Handle, 3, ref back, 4);
+    }
+    // Windows has moved the window on its own, for example to the edge of the monitor. The page is finished before the next picture.
+    void Settled()
+    {
+        navFromKeyboard = true;
+        ResizeContent(true);
+        PaintNow();
+    }
+    void PaintNow() => RedrawWindow(Handle, IntPtr.Zero, IntPtr.Zero, 0x0180); // UPDATENOW | ALLCHILDREN
+    struct Placement { public int Length, Flags, Show, MinX, MinY, MaxX, MaxY, Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern bool SetWindowPlacement(IntPtr hwnd, ref Placement placement);
+    [DllImport("user32.dll")] static extern int GetSystemMetricsForDpi(int index, int dpi);
+    [DllImport("user32.dll")] static extern bool RedrawWindow(IntPtr hwnd, IntPtr area, IntPtr region, uint flags);
 
     // The whole window, not only the bar: size, spacing and text of every page. The choice is saved.
     internal void SetCompact(bool on)
     {
         if (on == Compact) return;
+        if (fills != null) EndMorph();
         bool shown = ready;
         var size = Extent;
         bool play = ready && Visible && IsHandleCreated && ActionButton.Motion && WindowState != FormWindowState.Minimized && body is { IsDisposed: false };
@@ -32,7 +113,7 @@ internal sealed partial class Home
         if (on && !wide) fullSize = size;
         var area = Screen.FromControl(this).WorkingArea;
         var from = Bounds;
-        var place = wide ? RestoreBounds.Location : from.Location;
+        var place = wide ? (resting.IsEmpty ? RestoreBounds : resting).Location : from.Location;
         if (before == null)
         {
             ready = false;
@@ -118,11 +199,15 @@ internal sealed partial class Home
         bool was = ready; ready = false;
         if (!IsDisposed && !Disposing)
         {
-            if (stage.Goal is Rectangle goal && Bounds != goal) Bounds = goal;
+            if (fills == true) Place(true, resting);
+            else if (stage.Goal is Rectangle goal && Bounds != goal) Bounds = goal;
             MinimumSize = Smallest(Screen.FromControl(this).WorkingArea);
         }
-        plan = null;
+        // A bar of Windows that hides itself can take a line from the window.
+        bool other = fills != null && plan is { } meant && meant != ClientSize;
+        plan = null; fills = null; lastWindowState = WindowState;
         ready = was;
+        if (other && !morphing && !IsDisposed && !Disposing) { navFromKeyboard = true; ResizeContent(true); }
         stage.Dispose();
     }
 
@@ -153,7 +238,10 @@ internal sealed record Portrait(Canvas Picture, int Nav, int Bar, int Content);
 
 internal sealed class WindowMorph : Control
 {
-    internal const float Length = 420;
+    internal const float Length = 420, Far = 620;
+    // The way to the edges of the monitor is longer and takes its time, so the eye can follow it.
+    float span = Length;
+    internal float Span => span;
     readonly Home home;
     readonly Action<double> tick;
     Portrait? from, to;
@@ -199,14 +287,14 @@ internal sealed class WindowMorph : Control
         Visible = true; BringToFront(); Update();
     }
     float fade = .26f;
-    internal void Play(Portrait after, Rectangle start, Rectangle goal, Size border, Action finished, float passes = .26f)
+    internal void Play(Portrait after, Rectangle start, Rectangle goal, Size border, Action finished, float passes = .26f, float length = Length)
     {
-        fade = passes;
+        fade = passes; span = length;
         to = after; Goal = goal; chrome = border; done = finished;
-        x.Aim(start.X, goal.X, Length, moving); y.Aim(start.Y, goal.Y, Length, moving);
-        w.Aim(start.Width, goal.Width, Length, moving); h.Aim(start.Height, goal.Height, Length, moving);
-        content.Aim(from!.Content, after.Content, Length, moving);
-        bar.Aim(from.Bar, after.Bar, Length, moving);
+        x.Aim(start.X, goal.X, span, moving); y.Aim(start.Y, goal.Y, span, moving);
+        w.Aim(start.Width, goal.Width, span, moving); h.Aim(start.Height, goal.Height, span, moving);
+        content.Aim(from!.Content, after.Content, span, moving);
+        bar.Aim(from.Bar, after.Bar, span, moving);
         frame.Dispose();
         frame = new Canvas(Math.Max(start.Width, goal.Width), Math.Max(start.Height, goal.Height));
         time.Reset(); part = 0;
@@ -220,8 +308,8 @@ internal sealed class WindowMorph : Control
     {
         if (IsDisposed || home.IsDisposed) { MotionClock.Unsubscribe(tick); return; }
         double ms = time.Step(now);
-        if (ms >= Length) { MotionClock.Unsubscribe(tick); moving = false; done?.Invoke(); return; }
-        part = (float)(ms / Length);
+        if (ms >= span) { MotionClock.Unsubscribe(tick); moving = false; done?.Invoke(); return; }
+        part = (float)(ms / span);
         int nx = (int)Math.Round(x.At(ms)), ny = (int)Math.Round(y.At(ms)), nw = (int)Math.Round(w.At(ms)), nh = (int)Math.Round(h.At(ms));
         content.At(ms); bar.At(ms);
         // The picture for the new size is ready before the window takes it.
@@ -312,7 +400,7 @@ internal sealed class WindowMorph : Control
     // One moment of the change as it would stand on the desktop.
     internal (Rectangle Window, Bitmap Picture) TestAt(double ms)
     {
-        part = (float)(ms / Length); bool end = ms >= Length;
+        part = (float)(ms / span); bool end = ms >= span;
         var at = new Rectangle((int)Math.Round(x.At(ms, end)), (int)Math.Round(y.At(ms, end)), (int)Math.Round(w.At(ms, end)), (int)Math.Round(h.At(ms, end)));
         content.At(ms, end); bar.At(ms, end);
         Compose(at.Width - chrome.Width, at.Height - chrome.Height);

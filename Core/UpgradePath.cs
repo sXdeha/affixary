@@ -24,10 +24,18 @@ public static class UpgradePath {
         var row=Compare.All(p,item).FirstOrDefault(r=>r.Slot==slot);
         // Currency does not bring the attributes. A few missing points can come from a passive, more cannot.
         if(item.Needs.Any(n=>p.Totals.TryGetValue(n.Key,out int total) && n.Value-(total-(p.ReadSlot(slot)?[n.Key]??0))>Near))return null;
+        if(row?.Current is Item held && !Fits(p,item,held,slot))return null;
+        // Without a free place only the defences grow a little. That closes no real gap.
+        if(!item.Weapon && Open(item)==0 && row is {Gap:<Small})return null;
         // Leech or a bonus may look good in points while the weapon itself can never hit as hard as the worn one.
         if(!p.Casting && item.Weapon && row?.Current is {Weapon:true,Rate:>0} worn && item.Rate>0 && Best(item)<worn.Rate*Enough)return null;
         return row is {Current:not null,Gap:>=Reach}?new("UPGRADE",string.Join(", ",steps),false):null;
     }
+    const double Small=-4;
+    // A hand holds what the build fights with. Currency on a shield does not replace a dagger, and a sword does not become a bow.
+    // Another kind only counts when the plan names it and the worn weapon is not of it yet.
+    static bool Fits(Profile p,Item item,Item worn,string slot)=>Slots.Shared(slot) || item.Kind==worn.Kind ||
+        item.Weapon && !BuildFit.Matches(p,worn);
     const double Enough=.9;
     // The damage per second that is left to reach: full Quality, which multiplies the Physical Damage, a rune in the first socket
     // and a little for every free place. The next modifier is random and often adds no damage.

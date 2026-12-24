@@ -10,7 +10,7 @@ internal static class Forge
     /// <summary>The smoke is drawn in for this long before the blow falls.</summary>
     internal const int Lead = 70;
     /// <summary>Only a verdict that is revealed has smoke to draw in. A record answers the key at once.</summary>
-    internal static int LeadOf(int id) => id is 5 or 13 or 14 or 20 or 21 or 23 or 24 or 25 or > 100 ? 0 : Lead;
+    internal static int LeadOf(int id) => id is 5 or 13 or 14 or 20 or 21 or 23 or 24 or 25 or 27 or > 100 ? 0 : Lead;
     const int Rate = 48000;
     const double Hit = Lead / 1000d;
 
@@ -76,6 +76,11 @@ internal static class Forge
             case 24:
                 s = new(id, 1.35); s.Plate(.0, 1180, .05, .15, -.35); s.Stone(.004, .07, 2600, 800, .08); s.Drum(.115, 118, 52, .36); s.Plate(.115, 640, .12, .32, .1); s.Click(.115, .26); s.Bell(.118, 293.66, .85, .22); s.Bell(.178, 440, .75, .15, .25); s.Embers(.24, .35, 5, .024);
                 return s.Finish(.26, .110);
+            // A gem slides into its socket and lights up.
+            case 27:
+                s = new(id, 1.8); s.Plate(.004, 1560, .03, .09, -.25); s.Drum(.075, 128, 60, .24); s.Plate(.075, 760, .06, .18); s.Click(.075, .20);
+                s.Glass(.080, 587.33, .60, .13, -.2); s.Glass(.150, 880, .58, .11, .2); s.Glass(.225, 1174.7, .55, .08, -.1); s.Glass(.30, 1760, .5, .05, .1); s.Pad(.08, 220, .55, .08); s.Embers(.20, .4, 6, .022);
+                return s.Finish(.32, .100);
             // Already worn: two fingers on the buckle.
             case 14:
                 s = new(id, .70); s.Plate(.004, 610, .045, .22, -.15); s.Plate(.092, 720, .045, .17, .15); s.Wood(.004, 170, .14);

@@ -131,10 +131,11 @@ public static class HandSwap {
     // What speaks against the swap once both hands are counted. Empty when nothing known does.
     public static string Guard(Profile p,Item next,string slot){
         if(Taken(p,next,slot) is {Length:>0} taken)return taken;
-        if(Falls(p,next,slot) is not Item other || p.ReadSlot(slot) is not Item worn || p.Estimated)return "";
+        if(Falls(p,next,slot) is not Item other || p.ReadSlot(slot) is not Item worn)return "";
         string why="";
         foreach(string key in Item.Attr){
-            if(!p.Totals.TryGetValue(key,out int total))continue;
+            if(!ResistanceRisk.Known(p,key))continue;
+            int total=p.Totals[key];
             double after=total+next[key]-worn[key]-other[key];
             if(after>=total && next.Needs.GetValueOrDefault(key)<=after-next[key])continue;
             string stat=ChatDraft.StatName(key);
@@ -144,7 +145,7 @@ public static class HandSwap {
                 .FirstOrDefault(i=>i.Needs.GetValueOrDefault(key)>0 && i.Needs[key]>after-i[key]) is Item left)why=Words.HandNeeds(left.Name,left.Needs[key],stat,after-left[key]);
             if(why!="")break;
         }
-        if(why=="")foreach(string key in Item.Res)
+        if(why=="" && !p.Estimated)foreach(string key in Item.Res)
             if(p.Totals.TryGetValue(key,out int total) && (int)Math.Floor(total+next[key]-worn[key]-other[key]) is var after && ResistanceRisk.Loses(p,total,after) && !ResistanceRisk.Shifted(p,key,k=>next[k]-worn[k]-other[k])){
                 why=ResistanceRisk.Describe(p,key,total,after);break;
             }

@@ -131,7 +131,8 @@ static class DecisionFuzz {
         bool falls=hand!=null && second!=null && (hand.Kind is "Staff" or "Quarterstaff" or "Crossbow" || hand.Kind=="Bow"!=(second.Kind=="Quiver") || hand.Kind=="Great mace" && p.At("Main "+p.Set)!.Kind!="Great mace");
         if(falls && swaps.ContainsKey("Main "+p.Set) && p.At("Main "+p.Set) is {} held && (held.Kind is "Staff" or "Quarterstaff" or "Crossbow" || held.Kind=="Bow"!=(second!.Kind=="Quiver")) && !swaps.ContainsKey(offhand))falls=false;
         if(falls && swaps.ContainsKey(offhand))return "no free hand";
-        if(p.Estimated)return null;
+        // Attributes carried over a swap are counted. Without a sheet, or with a guessed item, nothing is known.
+        if(p.SheetAt==null || p.EffectiveLevel<p.SheetLevel || p.EffectiveLevel-p.SheetLevel>5 || LiveBuild.SlotsFor(p).Any(s=>p.Sources.GetValueOrDefault(s)==AutoGear.Drop))return null;
         double Lost(string k)=>falls && swaps.ContainsKey("Main "+p.Set)?p.At(offhand)?[k]??0:0;
         var after=LiveBuild.SlotsFor(p).Where(s=>!falls || s!=offhand || !swaps.ContainsKey("Main "+p.Set)).Select(s=>swaps.GetValueOrDefault(s)??p.At(s)).OfType<Item>().ToArray();
         foreach(string k in Item.Attr){
@@ -141,6 +142,7 @@ static class DecisionFuzz {
             foreach(var i in after)if(i.Needs.TryGetValue(k,out int n) && now-i[k]<n && !(before.Any(b=>b.Raw==i.Raw) && total-i[k]<n))return $"{i.Name} needs {n} {k}, {now-i[k]} left";
             foreach(var g in p.Skills)if(g.Required(k)>now && g.Required(k)<=total)return $"{g.Name} needs {g.Required(k)} {k}, {now} left";
         }
+        if(p.Estimated)return null;
         foreach(string k in Item.Res){
             if(!p.Totals.TryGetValue(k,out int total))continue;
             double now=total-Lost(k)+swaps.Sum(x=>x.Value[k]-(p.At(x.Key)?[k]??0));
@@ -336,6 +338,8 @@ static class DecisionFuzz {
                     if(row.Out!=null && (row.Verdict!="KORU" || row.LocalGuard!=null || item.Vendor || row.Worn))Bad("a disposal for an item that is not simply left",info);
                     if(row.Verdict=="KORU" && row.Out==null && row.LocalGuard==null && !row.Worn && !item.Vendor && row.Reason=="")Bad("left without a next step or a reason",info);
                     if(row.Out is {Upgrade:true} up && (item.Corrupt || item.Rarity is not ("Magic" or "Rare") || UpgradePath.Wanted(p,item,row.Slot).Length<2 || up.Detail==""))Bad("a wrong upgrade",info);
+                    if(row.Out is {Upgrade:true} && (row.Certainty>=.8 || !Slots.Shared(row.Slot) && p.At(row.Slot) is Item hand && hand.Kind!=item.Kind &&
+                        !(p.Bow && item.Kind=="Bow" || p.Blade && item.Kind=="Dagger")))Bad("currency for something this build does not hold",info);
                     // Strictly better or worse, with every line read on both sides.
                     if(known && !item.Unidentified && item.Unknown.Count+old!.Unknown.Count+item.Grants.Count+old.Grants.Count==0 && item.Rarity!="Unique" && old.Rarity!="Unique" && item.Kind==old.Kind){
                         var keys=item.Stats.Keys.Union(old.Stats.Keys).ToArray();

@@ -8,13 +8,17 @@ internal sealed partial class Session {
     internal bool ObserveGem(string text){
         if(!S.AutoTrack || Gem.Read(text) is not Gem gem)return false;
         Capture.Cancel();
-        P.Observe(gem);
+        bool held=P.Skills.Contains(gem);
+        P.Observe(gem,!Gem.Offered(text));
         bool tracked=P.Skills.Contains(gem);
         if(!PersistMemory())return true;
-        Status(tracked?Words.GemAlreadyTracked:Words.GemCopiedAddItIn,false);
+        Status(tracked?held?Words.GemAlreadyTracked:Words.GemUpdated:Words.GemCopiedAddItIn,false);
         if(Window?.Page==7)Window.RefreshPage();
         if(S.ShowOverlay && Overlay is not ({IsAnswer:true} or {IsLoading:true}))
-            ShowResult(null,"Build   /   "+gem.Name+(tracked?Words.Tracked:Words.ReviewInLiveBuild));
+            ShowGearNotice(new("",gem.Name,null,P.Name,tracked?held?Words.GemKnownTitle:Words.GemUpdatedTitle:Words.GemCopiedTitle,
+                tracked?held?Words.GemKnownDetail(gem.Requirements):Words.GemUpdatedDetail(gem.Requirements):
+                    P.Skills.Find(s=>s.Name.Equals(gem.Name,StringComparison.OrdinalIgnoreCase)) is Gem kept?Words.GemLowerDetail(kept.Level):Words.GemNewDetail,
+                false,false,held){Context=Words.GemContext(gem.Level),Cue=tracked?held?14:24:16,Stone=gem.Requirements});
         return true;
     }
     internal void CheckMemory(){
