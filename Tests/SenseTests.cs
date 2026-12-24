@@ -121,6 +121,14 @@ static class SenseTests {
         var near=Hero(47,"Ranger",1);near.Record("Boots",worn);Seal(near);near.Totals["Str"]=20;
         Item Heavy(int need)=>Reader.Parse(find.Raw.Replace("Item Level: 60",$"Requires: Level 40, {need} Str\n--------\nItem Level: 60"));
         check(UpgradePath.For(near,Heavy(90),"Boots")==null && UpgradePath.For(near,Heavy(25),"Boots")!=null,"no currency for an item the character is far from being able to wear");
+        // A dagger that stays far behind in damage is not worth a single Whetstone, however good its other lines are.
+        Item Knife(string name,int low,int high,int quality=0)=>Reader.Parse($"Item Class: Daggers\nRarity: Rare\n{name}\nMail Breaker\n--------\nQuality: +{quality}%\nPhysical Damage: {low}-{high}\nCritical Hit Chance: 15.00%\nAttacks per Second: 2.00\n--------\nSockets: S\n--------\nItem Level: 50\n--------\n"+
+            "54% increased Elemental Damage with Attacks\nLeeches 5.47% of Physical Damage as Mana\n+26% to Critical Damage Bonus\n19% increased Attack Speed\n+90 to Accuracy Rating\n26% increased Stun Buildup");
+        check(Math.Abs(UpgradePath.Best(Knife("Low",40,60))-120)<.01 && Math.Abs(UpgradePath.Best(Knife("Full",40,60,20))-100)<.01,"Quality that is still missing counts, Quality that is there does not");
+        var rogue=Hero(53,"Monk",0);rogue.Record("Main I",Knife("Worn Edge",60,100,20));Seal(rogue);
+        var slow=Knife("Slow Gutter",35,65);var fair=Knife("Fair Gutter",52,90);
+        check(UpgradePath.For(rogue,slow,"Main I")==null,"a weapon that can never catch up is not to be improved");
+        check(UpgradePath.For(rogue,fair,"Main I") is {Upgrade:true} && Compare.All(rogue,slow)[0].Gap>-14,"one that is close still is, and only the damage makes the difference");
         check(UpgradePath.For(p,Make("Boots","+6 to Strength\n+5 to maximum Life",shown:"Evasion Rating: 90"),"Boots")==null,"weak modifiers are not worth a currency");
         check(UpgradePath.Steps(Make("Boots","+6 to Strength","Magic Trail","Magic","Evasion Rating: 90"))[0]=="Orb of Augmentation" &&
             UpgradePath.Steps(Make("Boots","+6 to Strength\n+5 to maximum Life","Magic Trail","Magic","Evasion Rating: 90"))[0]=="Regal Orb","a magic item is filled first and then becomes rare");

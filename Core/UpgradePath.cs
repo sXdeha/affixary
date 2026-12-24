@@ -24,7 +24,16 @@ public static class UpgradePath {
         var row=Compare.All(p,item).FirstOrDefault(r=>r.Slot==slot);
         // Currency does not bring the attributes. A few missing points can come from a passive, more cannot.
         if(item.Needs.Any(n=>p.Totals.TryGetValue(n.Key,out int total) && n.Value-(total-(p.ReadSlot(slot)?[n.Key]??0))>Near))return null;
+        // Leech or a bonus may look good in points while the weapon itself can never hit as hard as the worn one.
+        if(!p.Casting && item.Weapon && row?.Current is {Weapon:true,Rate:>0} worn && item.Rate>0 && Best(item)<worn.Rate*Enough)return null;
         return row is {Current:not null,Gap:>=Reach}?new("UPGRADE",string.Join(", ",steps),false):null;
+    }
+    const double Enough=.9;
+    // The damage per second that is left to reach: full Quality, which multiplies the Physical Damage, a rune in the first socket
+    // and a little for every free place. The next modifier is random and often adds no damage.
+    public static double Best(Item item){
+        double physical=item["Physical"]*Math.Max(1,1.2/(1+item.Quality/100d))*(item.Sockets==0?1.16:1);
+        return (physical+item.Hit-item["Physical"])*item["APS"]*(1+.05*Math.Min(2,Open(item)));
     }
     // Cheap steps first, at most two. Each one only when the item has room for it.
     public static string[] Steps(Item item){

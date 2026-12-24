@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.18.4
+
+- The app no longer tells you to improve a weapon that cannot catch up with the one you wear. It works out the damage the weapon could still reach before it suggests spending currency on it.
+- Items you have already checked are judged again once.
+
 ## 1.18.3
 
 - Pages stay where you scroll them. A page with a focused button, such as "Show panel" on the Build page, jumped back up right after scrolling.
