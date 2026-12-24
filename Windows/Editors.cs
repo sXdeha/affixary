@@ -564,14 +564,23 @@ internal sealed partial class Home
                     });
                 });
 
-                int lookW = Math.Min(270, paneW - 180);
+                int lookW = Math.Min(190, paneW - 180);
                 y = Row(y, Words.ThemeTitle, Words.DescTheme, lookW, (cx, ry, rh) =>
                 {
-                    Segmented(cx, ry + (rh - 32) / 2, lookW, [Words.ThemeOrb, Words.ThemeBlack, "Aero"], Orb.On ? 0 : Aero.On ? 2 : 1, i =>
+                    Segmented(cx, ry + (rh - 32) / 2, lookW, [Words.ThemeOrb, Words.ThemeBlack], Orb.On ? 0 : 1, i =>
                     {
-                        string next = i switch { 0 => Orb.Id, 1 => Aero.Plain, _ => Aero.Id };
+                        string next = i == 0 ? Orb.Id : Orb.BlackId;
                         // The bar that was pressed is part of the page that changes, so its click ends first.
                         if (IsHandleCreated && Visible) BeginInvoke(() => SetTheme(next)); else SetTheme(next);
+                    });
+                });
+
+                y = Row(y, Words.FontTitle, Words.DescFont, lookW, (cx, ry, rh) =>
+                {
+                    Segmented(cx, ry + (rh - 32) / 2, lookW, [Words.ThemeOrb, Words.ThemeBlack], Obsidian.Booked ? 0 : 1, i =>
+                    {
+                        string next = i == 0 ? "book" : "sans";
+                        if (IsHandleCreated && Visible) BeginInvoke(() => SetFace(next)); else SetFace(next);
                     });
                 });
 
@@ -587,9 +596,7 @@ internal sealed partial class Home
                         var sw = body.Add(new AccentSwatch(preset.Primary, isCur, name, () =>
                         {
                             if (isCur) return;
-                            string prev = Obsidian.AccentId;
-                            void Take(string id) { if (Aero.On) S.AeroAccent = id; else if (Orb.On) S.OrbAccent = id; else S.Accent = id; Obsidian.ApplyAccent(id); }
-                            AutoSave(() => Take(preset.Id), () => Take(prev), refresh: true);
+                            if (IsHandleCreated && Visible) BeginInvoke(() => SetAccent(preset.Id)); else SetAccent(preset.Id);
                         }), cx + i * 32, sy, 26, 26);
                         hints.SetToolTip(sw, name);
                     }

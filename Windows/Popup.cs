@@ -177,8 +177,7 @@ internal sealed partial class Popup : Form
         using var sample = new Popup(session, null, "", Session.DemoCards()) { Demo = true };
         sample.area = new Rectangle(0, 0, 4096, 4096);
         var image = sample.RenderPanel(dpi);
-        // The sky behind the buttons has to be the part of the sky they stand on.
-        if (Aero.On) sample.ClientSize = image.Size;
+        sample.still = (Bitmap)image.Clone();
         using var tools = new OverlayClose(sample);
         int D(int n) => (int)Math.Round(n * sample.PanelDpi / 96d);
         int tw = Math.Max(1, image.Width - D(20)), th = Math.Max(1, D(30));
@@ -187,6 +186,7 @@ internal sealed partial class Popup : Form
         using (var bg = Graphics.FromImage(bar)) tools.RenderTools(bg);
         using var g = Graphics.FromImage(image);
         g.DrawImageUnscaled(bar, D(10), D(4));
+        sample.still.Dispose(); sample.still = null;
         sample.Outline(g, image.Width, image.Height);
         var cut = new Bitmap(image.Width, image.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
         using (var paint = Graphics.FromImage(cut))
@@ -215,13 +215,15 @@ internal sealed partial class Popup : Form
         g.Clear(Black);
         if (orb != null) { using var halo = Backdrop.Light(Backdrop.Shade(IsLoading ? Gold : cue.Ink, .22f), w, 300 * dpi / 96); g.DrawImageUnscaled(halo.Image, (w - halo.W) / 2, (int)orb.At.Y - halo.H / 2); return image; }
         var tone = Backdrop.Shade(IsLoading || Bridge ? Gold : cue.Id != 0 ? cue.Ink : EdgeAccent, .19f);
-        if (Aero.On) { using var scene = Aero.Ground(new(w, h), dpi, tone, new(w / 2f, 100 * dpi / 96f), new(w * 5 / 4, 330 * dpi / 96), airy ? Aero.View.Card : Aero.View.Plain); g.DrawImageUnscaled(scene.Image, 0, 0); return image; }
         using var light = Backdrop.Light(tone, w * 5 / 4, 330 * dpi / 96);
         g.DrawImageUnscaled(light.Image, (w - light.W) / 2, 100 * dpi / 96 - light.H / 2);
         return image;
     }
+    // A finished picture of the panel, for buttons that are drawn on it without a window.
+    Bitmap? still;
     internal void PaintGround(Graphics g, Point at, bool whole = true)
     {
+        if (still != null) { g.DrawImageUnscaled(still, -at.X, -at.Y); return; }
         g.Clear(Black);
         // While the light changes the toolbar shows the same moment as the panel behind it.
         if (show != null && shownMs >= 0) g.DrawImageUnscaled(show.Ground.Image, -at.X, -at.Y);
@@ -236,7 +238,7 @@ internal sealed partial class Popup : Form
         var saved = g.Save();
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         using var path = Theme.Round(new RectangleF(.5f, .5f, Math.Max(1, w - 1.5f), Math.Max(1, h - 1.5f)), 8 * DeviceDpi / 96f);
-        using var pen = new Pen(Aero.On ? Obsidian.Mix(Color.FromArgb(150, 214, 240), EdgeAccent, .4f) : Obsidian.Mix(Obsidian.Line, EdgeAccent, .22f));
+        using var pen = new Pen(Obsidian.Mix(Obsidian.Line, EdgeAccent, .22f));
         g.DrawPath(pen, path);
         g.Restore(saved);
     }
@@ -380,12 +382,6 @@ internal sealed partial class Popup : Form
         int w = s.Px(PanelWidth), height = IsAnswer ? ReplyPanel(s, message, false) : s.Px(result == null ? 108 : 364);
         s.SetBounds(s.Px(Inset), 1, s.Px(Inner), height - 2);
         using var bg = new Panel { BackColor = Black, Bounds = new Rectangle(0, 0, w, height) };
-        using var behind = Aero.On ? new Backdrop() : null;
-        if (behind != null)
-        {
-            behind.Set(Backdrop.Shade(EdgeAccent, .19f), dpi, new(w / 2, 100 * dpi / 96), window: new(w, height), view: Aero.View.Plain);
-            s.Light = behind; bg.Paint += (_, e) => behind.Paint(e.Graphics, Point.Empty);
-        }
         bg.Controls.Add(s);
         Fill(s, result, message, app.Logo, app.P, null, app.TrackingNote, app.KeyError == "" ? app.S.Confirm : "", app.Results, app.AskWarning && Session.FriendlyStatus(app.AskStatus) == message);
         var image2 = new Bitmap(w, height);

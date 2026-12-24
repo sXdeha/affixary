@@ -52,7 +52,7 @@ internal static class Theme
     // Windows 11 cuts the corners of a frameless window. Older versions ignore the request.
     internal static void RoundCorners(Control form)
     {
-        int round = Orb.On ? 1 : 2, rim = 90 | 72 << 8 | 46 << 16; _ = DwmSetWindowAttribute(form.Handle, 33, ref round, 4);
+        int round = Orb.On ? 1 : 2; int rim = ColorTranslator.ToWin32(Orb.Dye(Color.FromArgb(90, 72, 46))); _ = DwmSetWindowAttribute(form.Handle, 33, ref round, 4);
         if (Orb.On) _ = DwmSetWindowAttribute(form.Handle, 34, ref rim, 4);
     }
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window, int attr, ref int value, int size);
@@ -73,10 +73,10 @@ internal static class Theme
     public static void Dark(Form f)
     {
         // The title bar continues the upper edge of the page.
-        int yes = 1, edge = Aero.On ? 6 | 44 << 8 | 104 << 16 : 0;
+        int yes = 1, edge = 0;
         DwmSetWindowAttribute(f.Handle, 20, ref yes, 4); DwmSetWindowAttribute(f.Handle, 35, ref edge, 4);
-        // A thin bronze line around the whole window. The other looks keep the one Windows draws.
-        int rim = Orb.On ? 74 | 58 << 8 | 36 << 16 : -1;
+        // A thin line of the metal around the whole window. The black look keeps the one Windows draws.
+        int rim = Orb.On ? ColorTranslator.ToWin32(Orb.Dye(Color.FromArgb(74, 58, 36))) : -1;
         DwmSetWindowAttribute(f.Handle, 34, ref rim, 4);
     }
     internal static Font Face(int size, bool strong = false, string? family = null) =>
@@ -85,7 +85,7 @@ internal static class Theme
     {
         if (Orb.On && text.Length == 1 && text[0] >= '\uE700' && Orb.Sign(g, text, rect, color)) return;
         // The book face is taller than the line made for it. Its tails may reach a little out of the line, they are never cut.
-        if (Orb.On && font.Height > rect.Height && rect.Height > 0) { int more = (font.Height - rect.Height + 1) / 2; rect = new(rect.X, rect.Y - more, rect.Width, rect.Height + 2 * more); }
+        if (Obsidian.Booked && font.Height > rect.Height && rect.Height > 0) { int more = (font.Height - rect.Height + 1) / 2; rect = new(rect.X, rect.Y - more, rect.Width, rect.Height + 2 * more); }
         TextRenderer.DrawText(g, text, font, rect, color, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis |
             TextFormatFlags.VerticalCenter | TextFormatFlags.PreserveGraphicsTranslateTransform | (right ? TextFormatFlags.Right : center ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left));
     }
@@ -113,12 +113,7 @@ internal static class Theme
         Color off = Obsidian.Mix(Obsidian.SwitchOff, Obsidian.LineBright, hover * .35f), lit = Obsidian.Mix(Obsidian.ItemGold, Obsidian.AccentLight, hover * .3f);
         Color fill = Obsidian.Mix(off, lit, on);
         if (!enabled) fill = Obsidian.Mix(Obsidian.Surface, fill, .45f);
-        if (Aero.On)
-        {
-            Aero.Groove(g, r, r.Height / 2, u);
-            if (on > .01f) Aero.Jelly(g, r, r.Height / 2, u, Obsidian.Mix(Obsidian.AccentDark, Color.FromArgb(0, 120, 200), .28f), hover, 0, on * (enabled ? 1 : .45f));
-        }
-        else using (var track = Round(r, r.Height / 2))
+        using (var track = Round(r, r.Height / 2))
         using (var body = new SolidBrush(fill)) g.FillPath(body, track);
         float size = 22 * u, wide = size + 5 * u * held, travel = r.Width - 4 * u - wide;
         var knob = new RectangleF(r.X + 2 * u + travel * on, r.Y + 2 * u, wide, size);
@@ -126,8 +121,7 @@ internal static class Theme
         for (int i = 2; i > 0; i--)
             using (var shade = Round(new RectangleF(knob.X - i * .5f * u, knob.Y + i * .7f * u, knob.Width + i * u, knob.Height), size / 2))
             using (var dark = new SolidBrush(Color.FromArgb(26, 0, 0, 0))) g.FillPath(dark, shade);
-        if (Aero.On) Aero.Knob(g, knob, u, enabled);
-        else using (var shape = Round(knob, size / 2))
+        using (var shape = Round(knob, size / 2))
         using (var white = new SolidBrush(enabled ? Color.White : Obsidian.InkGhost)) g.FillPath(white, shape);
         if (focus)
         {
@@ -251,8 +245,27 @@ internal class ActionButton : Button
         lightTime.Reset();
         if (!animating) { animating = true; MotionClock.Subscribe(tickHandler); }
     }
-    // A tab that is left behind loses its light slowly.
-    internal void Dim() { light = 1; Animate(); Invalidate(); }
+    // The light of the open page passes from one name to the next. Both take the same time, so it never gets darker in between.
+    FluidSpring pass;
+    FrameTime passTime;
+    float passed;
+    bool passing;
+    float Open => passing ? passed : Kind == "navOn" ? 1 : 0;
+    internal const float PassMs = 420;
+    internal void Pass(bool open)
+    {
+        if (Kind == (open ? "navOn" : "nav")) return;
+        float was = Open;
+        Kind = open ? "navOn" : "nav";
+        if (!Motion || !Visible || IsDisposed || !IsHandleCreated) { passing = false; Invalidate(); return; }
+        pass.Aim(was, open ? 1 : 0, PassMs, passing);
+        passed = was; passTime.Reset(); passing = true;
+        if (!animating) { lightTime.Reset(); from = light; target = light; pressFrom = pressTarget = pressAmt; animating = true; MotionClock.Subscribe(tickHandler); }
+        Invalidate();
+    }
+    #if VERIFY_UI
+    internal float TestOpen => Open;
+    #endif
     FluidSpring thumb;
     void OnMotionFrame(double nowMs)
     {
@@ -270,10 +283,16 @@ internal class ActionButton : Button
             knob = Math.Clamp((float)thumb.At(ms, ms >= Obsidian.DurSwitchMs), 0, 1);
             if (ms >= Obsidian.DurSwitchMs) Land();
         }
-        if (tLight >= 1f && tPress >= 1f && !sliding) StopMotion();
+        if (passing)
+        {
+            double ms = passTime.Step(nowMs);
+            passed = Math.Clamp((float)pass.At(ms, ms >= PassMs), 0, 1);
+            if (ms >= PassMs) passing = false;
+        }
+        if (tLight >= 1f && tPress >= 1f && !sliding && !passing) StopMotion();
         Invalidate();
     }
-    void StopMotion() { Land(); if (!animating) return; animating = false; MotionClock.Unsubscribe(tickHandler); }
+    void StopMotion() { Land(); passing = false; if (!animating) return; animating = false; MotionClock.Unsubscribe(tickHandler); }
     protected override void Dispose(bool disposing) { if (disposing) StopMotion(); base.Dispose(disposing); }
     #if VERIFY_UI
     internal float TestKnob => sliding ? knob : KnobGoal;
@@ -355,14 +374,13 @@ internal class ActionButton : Button
 
         if (nav || Kind is "brand" or "who" || Kind == "offer" || Kind == "offerOn" || Kind == "cat" || Kind == "catOn")
         {
-            var ink = selected || Kind is "brand" or "catOn" ? White : Mix(Obsidian.InkGhost, White, light);
+            var ink = Kind is "brand" or "catOn" ? White : Mix(Mix(Obsidian.InkGhost, Obsidian.InkSoft, light), White, Open);
             if (Kind.StartsWith("cat"))
             {
                 bool activeCat = Kind == "catOn";
                 using var path = Box(new Rectangle(0, 0, Width - 1, Height - 1), D(Obsidian.RadiusSharp));
                 using var bg = new SolidBrush(activeCat ? Obsidian.Well : Mix(ground, Obsidian.Surface, light));
-                if (Aero.On) Aero.Glass(g, new(0, 0, Width - 1, Height - 1), D(Obsidian.RadiusSharp), dpi / 96f, light, 0, activeCat ? 1 : light, activeCat ? Gold : null);
-                else if (Orb.On) Orb.Plate(g, new(0, 0, Width - 1, Height - 1), D(Obsidian.RadiusSharp), dpi / 96f, light, 0, activeCat ? 1 : light, activeCat ? Gold : null);
+                if (Orb.On) Orb.Plate(g, new(0, 0, Width - 1, Height - 1), D(Obsidian.RadiusSharp), dpi / 96f, light, 0, activeCat ? 1 : light, activeCat ? Gold : null);
                 else g.FillPath(bg, path);
                 Color fgCat = !Enabled ? Obsidian.InkGhost : activeCat ? Gold : Mix(Obsidian.InkMuted, White, light);
                 int tx = D(12);
@@ -379,8 +397,7 @@ internal class ActionButton : Button
                 bool activeOffer = Kind == "offerOn";
                 using var path = Box(new Rectangle(0, 0, Width - 1, Height - 1), D(14));
                 using var bg = new SolidBrush(activeOffer ? Obsidian.Pill : Color.FromArgb((int)(150 * light), Obsidian.Pill));
-                if (Aero.On) Aero.Glass(g, new(0, 0, Width - 1, Height - 1), D(14), dpi / 96f, light, pressAmt, activeOffer ? 1 : light);
-                else if (Orb.On) Orb.Plate(g, new(0, 0, Width - 1, Height - 1), D(14), dpi / 96f, light, pressAmt, activeOffer ? 1 : light, activeOffer ? OfferColor : null);
+                if (Orb.On) Orb.Plate(g, new(0, 0, Width - 1, Height - 1), D(14), dpi / 96f, light, pressAmt, activeOffer ? 1 : light, activeOffer ? OfferColor : null);
                 else { g.FillPath(bg, path); PaintSpotlight(g, path, Gold, 22); }
                 if (activeOffer && !Orb.On)
                 {
@@ -447,7 +464,7 @@ internal class ActionButton : Button
                     }
                 }
             }
-            else if (Orb.On) Orb.Tab(g, Text, Font, ClientRectangle, selected ? Obsidian.AccentLight : Mix(Obsidian.InkMuted, Obsidian.Ink, light), selected);
+            else if (Orb.On) Orb.Tab(g, Text, Font, ClientRectangle, Mix(Mix(Obsidian.InkMuted, Obsidian.Ink, light), Obsidian.AccentLight, Open), true);
             else Draw(g, Text, Font, ClientRectangle, ink, false, true);
             if (focus)
             {
@@ -503,8 +520,7 @@ internal class ActionButton : Button
             using var path = Box(segRect, segRect.Height / 2);
             using var bg = new SolidBrush(fill);
             if (Orb.On) { if (Enabled) Orb.Plate(g, segRect, segRect.Height / 2f, dpi / 96f, light, pressAmt, activeSeg ? Bare ? 0 : 1 : light * .8f, activeSeg ? Gold : null); }
-            else if (!Aero.On) { g.FillPath(bg, path); PaintSpotlight(g, path, Gold, 18); }
-            else if (Enabled) Aero.Glass(g, segRect, segRect.Height / 2f, dpi / 96f, light, pressAmt, activeSeg ? Bare ? 0 : 1 : light * .8f, activeSeg ? Gold : null);
+            else { g.FillPath(bg, path); PaintSpotlight(g, path, Gold, 18); }
             if (focus)
             {
                 using var pen = new Pen(Gold, Math.Max(1f, 1.5f * dpi / 96f));
@@ -568,13 +584,7 @@ internal class ActionButton : Button
         using (var path = Round(bounds, rad))
         using (var bg = new SolidBrush(quiet ? Color.FromArgb((int)(230 * Math.Max(light, pressAmt)), face) : face))
         {
-            if (Aero.On)
-            {
-                float u = dpi / 96f, seen = quiet ? Math.Max(light, pressAmt) : Enabled ? 1 : .5f;
-                if (primary && Enabled) Aero.Jelly(g, bounds, rad, u, Gold, light, pressAmt);
-                else Aero.Glass(g, bounds, rad, u, light, pressAmt, seen, on ? Gold : null);
-            }
-            else if (Orb.On)
+            if (Orb.On)
             {
                 float u = dpi / 96f;
                 if (primary) Orb.Seal(g, bounds, u, Gold, light, pressAmt, Enabled ? 1 : .5f);
@@ -582,7 +592,7 @@ internal class ActionButton : Button
             }
             else g.FillPath(bg, path);
             if (Enabled && primary) PaintSheen(g, path);
-            else if (Enabled && !quiet && !Aero.On && !Orb.On) PaintSpotlight(g, path, on ? Gold : White, on ? 22 : 16);
+            else if (Enabled && !quiet && !Orb.On) PaintSpotlight(g, path, on ? Gold : White, on ? 22 : 16);
             if (focus && primary && Enabled)
             {
                 using var outer = new Pen(Obsidian.Ink);
@@ -596,7 +606,7 @@ internal class ActionButton : Button
                 using var pen = new Pen(Gold, Math.Max(1f, 1.5f * dpi / 96f));
                 g.DrawPath(pen, path);
             }
-            else if (Enabled && !primary && !quiet && !Aero.On && !Orb.On)
+            else if (Enabled && !primary && !quiet && !Orb.On)
             {
                 // A light caught by the upper edge, so a dark pill still reads as something to press.
                 using var rim = new LinearGradientBrush(RectangleF.Inflate(bounds, 1, 1), Color.FromArgb(26 + (int)(20 * light), 255, 255, 255), Color.FromArgb(4, 255, 255, 255), 90f);
@@ -624,7 +634,7 @@ internal sealed class UiFonts : IDisposable
     readonly Dictionary<(int, bool, bool, int), Font> pool = new();
     internal Font? Get(int px, bool bold, bool display, bool item = false)
     {
-        var key = (item ? -px : px, bold, display, Orb.On ? 2 : Aero.On ? 1 : 0);
+        var key = (item ? -px : px, bold, display, Obsidian.Booked ? 2 : 0);
         if (pool.TryGetValue(key, out var face)) return face;
         if (pool.Count >= 72) return null;
         return pool[key] = item ? Obsidian.ItemFace(px) : Obsidian.CreateFont(px, bold, false, display);
@@ -638,6 +648,13 @@ internal sealed class UiFonts : IDisposable
 
 internal sealed partial class Sheet : Panel
 {
+    // The menu of the window: where it is empty, the window itself is under the pointer.
+    internal bool Bar;
+    protected override void WndProc(ref Message m)
+    {
+        if (Bar && m.Msg == 0x0084) { m.Result = (IntPtr)(-1); return; }
+        base.WndProc(ref m);
+    }
     public readonly int ScaleDpi;
     public int Px(int x) => (int)Math.Round(x * ScaleDpi / 96d);
     public int W = 0;
@@ -965,11 +982,11 @@ internal sealed partial class Sheet : Panel
             g.SmoothingMode = prev;
         });
     }
+    internal void Fielded(Graphics g, Rectangle rect, bool focused) { rect.X += Pad; PaintField(g, rect, focused); }
     void PaintField(Graphics g, Rectangle rect, bool focused)
     {
         var prev = g.SmoothingMode;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        if (Aero.On) { Aero.Well(g, rect, Px(Obsidian.RadiusSharp), ScaleDpi / 96f, focused); g.SmoothingMode = prev; return; }
         if (Orb.On) { Orb.Field(g, rect, ScaleDpi / 96f, focused); g.SmoothingMode = prev; return; }
         using var path = Box(rect, Px(Obsidian.RadiusSharp));
         using var fill = new SolidBrush(Obsidian.Surface);
@@ -1061,30 +1078,17 @@ internal sealed class LensMenuRenderer : ToolStripProfessionalRenderer
         if (Orb.On) { Orb.Line(e.Graphics, rect, e.Item.Owner!.DeviceDpi / 96f, e.Item.Selected && e.Item.Enabled); return; }
         if (e.Item.Selected && e.Item.Enabled)
         {
-            if (!Aero.On) e.Graphics.Clear(Obsidian.Surface);
+            e.Graphics.Clear(Obsidian.Surface);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using var bg = new SolidBrush(Aero.On ? Color.FromArgb(110, 120, 208, 255) : Obsidian.PillHover);
+            using var bg = new SolidBrush(Obsidian.PillHover);
             // In a menu of our own every line fills the panel between its even borders.
             bool even = e.Item.Owner is AnimatedMenu;
             using var pill = Theme.Round(even ? new RectangleF(0, 0, rect.Width - 1, rect.Height - 1) : new RectangleF(4, 1, rect.Width - 9, rect.Height - 2), 8 * e.Item.Owner!.DeviceDpi / 96f);
             e.Graphics.FillPath(bg, pill);
-            if (Aero.On) { using var rim = new Pen(Color.FromArgb(150, 206, 242, 255)); e.Graphics.DrawPath(rim, pill); }
             return;
         }
-        if (Aero.On) return;
         using var fill = new SolidBrush(Obsidian.Surface);
         e.Graphics.FillRectangle(fill, rect);
-    }
-    // A menu in Aero is one pane of glass, its lines only lie on it.
-    protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
-    {
-        if (!Aero.On) { base.OnRenderToolStripBackground(e); return; }
-        var all = new Rectangle(Point.Empty, e.ToolStrip.Size);
-        using var body = new LinearGradientBrush(Rectangle.Inflate(all, 1, 1), Color.FromArgb(24, 98, 168), Color.FromArgb(7, 54, 118), 90f);
-        e.Graphics.FillRectangle(body, all);
-        var top = new Rectangle(0, 0, all.Width, Math.Max(2, Math.Min(all.Height / 2, 26 * e.ToolStrip.DeviceDpi / 96)));
-        using var gloss = new LinearGradientBrush(Rectangle.Inflate(top, 0, 1), Color.FromArgb(74, 190, 236, 255), Color.FromArgb(14, 190, 236, 255), 90f);
-        e.Graphics.FillRectangle(gloss, top);
     }
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {

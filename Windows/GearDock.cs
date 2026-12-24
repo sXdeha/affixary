@@ -123,7 +123,8 @@ internal sealed class GearDock : Control
         for (int i = 0; i < slots.Length; i++) { pick[i].Goal = slots[i].Name == selected ? 1 : 0; if (rebuilt) pick[i].Land(); }
         if (focus >= slots.Length) focus = -1;
         if (wanted != Wanted) { Wanted = wanted; rise.Goal = wanted ? 1 : 0; }
-        if (instant || !Animate) Settle();
+        // Without a movement it leaves at once, otherwise it would stay over the lower end of the page.
+        if (instant || !Animate) { Settle(); if (!Wanted) Visible = false; }
         else Wake();
         Fit();
         Invalidate();
@@ -236,35 +237,34 @@ internal sealed class GearDock : Control
         double total = Gap * (n - 1);
         for (int i = 0; i < n; i++) { sized[i] = Tile + (Chosen - Tile) * pick[i].X; total += sized[i]; }
         double start = (Wide - total) / 2, room = Math.Max(0, Wide - 2 * (Pad + 10) - total), at = start, extra = 0;
-        double range = Reach * (Tile + Gap);
-        var grow = new double[n]; var rest = new double[n];
-        for (int i = 0; i < n; i++)
+        double range = Reach * (Tile + Gap), power = Math.Clamp(gain.X, 0, 1.1);
+        double Lift(int i, double middle, double focus)
         {
-            rest[i] = at;
-            double away = Math.Abs(pointer - (at + sized[i] / 2)) / range;
-            grow[i] = away < 1 ? (Grown + 6 * pick[i].X - sized[i]) * (.5 + .5 * Math.Cos(Math.PI * away)) * Math.Clamp(gain.X, 0, 1.1) : 0;
-            extra += grow[i];
-            at += sized[i] + Gap;
+            double away = Math.Abs(focus - middle) / range;
+            return away < 1 ? (Grown + 6 * pick[i].X - sized[i]) * (.5 + .5 * Math.Cos(Math.PI * away)) * power : 0;
         }
-        double fit = extra > room ? room / extra : 1, x = start, under = 0;
-        bool found = false;
-        for (int i = 0; i < n; i++)
+        // Where a place of the resting row stands while the row is grown around it.
+        double Seen(double focus)
         {
-            double size = sized[i] + grow[i] * fit;
-            if (!found && pointer < rest[i] + sized[i] + (i == n - 1 ? double.MaxValue / 4 : 0))
+            double sum = 0, before = 0, left = start;
+            for (int i = 0; i < n; i++)
             {
-                // The point under the pointer stays under the pointer.
-                double inside = Math.Clamp((pointer - rest[i]) / sized[i], 0, 1);
-                under = pointer <= rest[i] ? pointer - rest[i] + x : x + inside * size + Math.Max(0, pointer - rest[i] - sized[i]);
-                found = true;
+                double more = Lift(i, left + sized[i] / 2, focus);
+                sum += more; before += more * Math.Clamp((focus - left) / sized[i], 0, 1);
+                left += sized[i] + Gap;
             }
-            else if (!found && pointer < rest[i] + sized[i] + Gap) { under = x + size + (pointer - rest[i] - sized[i]); found = true; }
-            lefts[i] = x; sized[i] = size;
-            x += size + Gap;
+            double part = sum > room ? room / sum : 1;
+            return focus + (before - sum / 2) * part;
         }
-        double shift = found && extra > 0 ? pointer - under : 0, end = x - Gap;
-        shift = Math.Clamp(shift, 10 + Pad - start, Math.Max(10 + Pad - start, Wide - 10 - Pad - end));
-        for (int i = 0; i < n; i++) lefts[i] += shift;
+        // The tile under the pointer is the one that grows, although the whole row moves apart around the middle.
+        double low = start - range, high = start + total + range;
+        for (int i = 0; i < 26; i++) { double mid = (low + high) / 2; if (Seen(mid) < pointer) low = mid; else high = mid; }
+        double under = (low + high) / 2;
+        var grow = new double[n];
+        for (int i = 0; i < n; i++) { grow[i] = Lift(i, at + sized[i] / 2, under); extra += grow[i]; at += sized[i] + Gap; }
+        double fit = extra > room ? room / extra : 1, x = start - extra * fit / 2;
+        // The row grows to both sides alike, so the bar under it stays in the middle of the window.
+        for (int i = 0; i < n; i++) { lefts[i] = x; sized[i] += grow[i] * fit; x += sized[i] + Gap; }
     }
 
     int Hit(Point p)
@@ -418,8 +418,7 @@ internal sealed class GearDock : Control
         using (var g = Graphics.FromImage(bmp))
         {
             // On glass a pictogram needs its own small shadow.
-            if (Aero.On) FocusArt.Slot(g, new(0, Math.Max(1, px / 36), px, px), slot, dim ? .22f : .5f, Color.FromArgb(2, 34, 82));
-            FocusArt.Slot(g, new(0, 0, px, px), slot, dim ? Aero.On ? .62f : .42f : 1f);
+            FocusArt.Slot(g, new(0, 0, px, px), slot, dim ? .42f : 1f);
         }
         return icons[key] = bmp;
     }
@@ -442,11 +441,11 @@ internal sealed class GearDock : Control
         g.ScaleTransform(unit, unit);
         float sunk = (float)(1 - rise.X) * (Bar + Foot + 14);
         g.TranslateTransform(0, sunk);
-        float ground = Baseline, top = ground + Pad - Bar;
-        var bar = new RectangleF((float)lefts[0] - Pad, top, (float)(lefts[^1] + sized[^1] - lefts[0]) + 2 * Pad, Bar);
+        // The bar has the same margin on every side of the resting tiles. The open slot and the tile under the pointer rise out of it.
+        float ground = Baseline, high = Tile + 2 * Pad;
+        var bar = new RectangleF((float)lefts[0] - Pad, ground + Pad - high, (float)(lefts[^1] + sized[^1] - lefts[0]) + 2 * Pad, high);
         // Arches stand by themselves and need no shelf.
         if (Orb.On) { }
-        else if (Aero.On) Aero.Shelf(g, bar, 26);
         else using (var shape = Round(bar, 26))
         {
             using var fill = new SolidBrush(Color.FromArgb(236, Obsidian.DockFill));
@@ -479,12 +478,10 @@ internal sealed class GearDock : Control
                 using (var dot = new SolidBrush(slots[i].Held ? Warn : Obsidian.Mix(Obsidian.InkGhost, White, near)))
                     g.FillEllipse(dot, box.X + box.Width / 2 - 1.75f, ground + Pad / 2 - 1.25f, 3.5f, 3.5f);
             using var tile = Round(box, box.Width * .27f);
-            if (Aero.On) Aero.Drop(g, box, near, chosen, tone, slots[i].Worn || slots[i].Held);
-            else using (var face = new LinearGradientBrush(RectangleF.Inflate(box, 1, 1),
+            using (var face = new LinearGradientBrush(RectangleF.Inflate(box, 1, 1),
                 Obsidian.Mix(Obsidian.Mix(Obsidian.Pill, Color.FromArgb(48, 46, 56), near), tone, .24f * chosen), Obsidian.Mix(Obsidian.Mix(Hex(0x17151C), Obsidian.Pill, near), tone, .13f * chosen), 90f))
                 g.FillPath(face, tile);
-            if (Aero.On) { }
-            else if (chosen > .02f)
+            if (chosen > .02f)
             {
                 using var edge = new Pen(Color.FromArgb((int)(255 * chosen), tone), 2);
                 g.DrawPath(edge, tile);
@@ -541,9 +538,8 @@ internal sealed class GearDock : Control
         var saved = g.Save();
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        var back = Orb.On ? Obsidian.Pill : Aero.On ? Color.FromArgb(18, 92, 158) : Hex(0x2B2933);
+        var back = Orb.On ? Obsidian.Pill : Hex(0x2B2933);
         if (Orb.On) Orb.Plate(g, box, box.Height / 2, unit, .25f, 0, show);
-        else if (Aero.On) { using var under = Round(box, box.Height / 2); using var body = new SolidBrush(Color.FromArgb((int)(236 * show), 10, 74, 142)); g.FillPath(body, under); Aero.Glass(g, box, box.Height / 2, unit, 0, 0, show); }
         else using (var shape = Round(box, box.Height / 2))
         using (var fill = new SolidBrush(Color.FromArgb((int)(250 * show), back)))
         using (var rim = new Pen(Color.FromArgb((int)(60 * show), 255, 255, 255)))

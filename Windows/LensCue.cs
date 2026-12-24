@@ -8,11 +8,11 @@ internal readonly record struct LensCue(int Id,string Text,Color Ink)
     internal const int Known=14;
     // A skill gem was copied. Only the Obsidian look has this sign and its sound.
     internal const int Skill=27;
-    static Color Mint=>Orb.On?Obsidian.Equip:Aero.On?Color.FromArgb(189,248,166):Color.FromArgb(146,212,175);
-    static Color Coral=>Orb.On?Obsidian.Sell:Aero.On?Color.FromArgb(255,198,184):Color.FromArgb(238,148,137);
-    static Color Ice=>Orb.On?Obsidian.Info:Aero.On?Color.FromArgb(196,240,255):Color.FromArgb(172,210,242);
+    static Color Mint=>Orb.On?Obsidian.Equip:Color.FromArgb(146,212,175);
+    static Color Coral=>Orb.On?Obsidian.Sell:Color.FromArgb(238,148,137);
+    static Color Ice=>Orb.On?Obsidian.Info:Color.FromArgb(172,210,242);
     // Not worn today, but worth a currency. Warmer than the information blue and calmer than a warning.
-    static Color Amber=>Orb.On?Obsidian.Brass:Aero.On?Color.FromArgb(255,229,162):Color.FromArgb(240,204,138);
+    static Color Amber=>Orb.On?Obsidian.Brass:Color.FromArgb(240,204,138);
     internal static LensCue Gear(GearNotice n)=>new(n.Stone!=null&&Orb.On?Skill:n.Cue>0?n.Cue:n.IsError?21:n.IsWarning?23:n.IsNoChange?14:n.PreviousName!=null?24:5,
         n.StatusLabel,n.IsError?Coral:n.Plain && n.IsWarning?Amber:Ice);
     internal static LensCue For(LootReply r,Item? item,string gap,string? local=null)

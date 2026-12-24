@@ -331,7 +331,7 @@ internal static partial class Orb
     const TextFormatFlags Tight = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsTranslateTransform;
     static readonly Dictionary<(string, int, int), Font> faces = [];
     internal static Font Book(int px, bool strong) { lock (faces) { var key = (Family, px, strong ? 1 : 0); return faces.TryGetValue(key, out var f) ? f : faces[key] = new Font(Family, px, strong ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel); } }
-    internal static string Family => Obsidian.Book;
+    internal static string Family => Obsidian.Serif;
     internal static int CapsWide(string text, Font face, bool name = false)
     {
         int w = 0; var low = Book(Math.Max(8, (int)MathF.Round(face.Size * Small)), face.Bold);

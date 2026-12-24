@@ -173,7 +173,7 @@ internal sealed partial class Home
         y = InCard(y, y =>
         {
             bool first = true;
-            foreach (var item in app.Recent)
+            foreach (var item in app.Recent.Where(i => Named(i.Name)))
             {
                 var all = Compare.All(P, item);
                 var fit = all.FirstOrDefault(r => Slots.Shared(r.Slot) || Slots.Set(r.Slot) == P.Set) ?? all[0];
@@ -182,7 +182,7 @@ internal sealed partial class Home
                 body.SlotArt(fit.Slot, 0, y + 12, 36);
                 body.ItemTitle(item.Name, 54, y + 9, W - 150, 16, 24, item);
                 body.Button(Words.Inspect, W - 82, y + 16, 82, () => app.Recheck(item), "", 28);
-                string summary = Evaluation.Facts(P, item)?.Reason ?? (fit.Current == null ? Words.NoBaseline : fit.Slot + "  ·  " + fit.Gains + "   " + fit.Losses);
+                string summary = Evaluation.Facts(P, item)?.Reason ?? (fit.Current == null ? Words.NoBaseline : string.Join("  ·  ", new[] { fit.Slot, (fit.Gains + "   " + fit.Losses).Trim() }.Where(t => t != "")));
                 body.Txt(summary, 54, y + 33, W - 150, 13, Soft, false, 20);
                 y += 62;
             }

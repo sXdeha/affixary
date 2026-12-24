@@ -4,14 +4,13 @@ using System.Runtime.InteropServices;
 namespace Lens;
 
 /// <summary>
-/// Windows draws its scroll bar on a dark strip. On the sky of Aero that strip would look like a hole, so a thin bar of
-/// glass lies over it and shows the ground behind. It follows the real bar and never keeps a position of its own.
+/// Windows draws its scroll bar on a dark strip. In the orb look a thin bar lies over it and shows the ground behind. It follows the real bar and never keeps a position of its own.
 /// In the black look it does not exist.
 /// </summary>
 internal sealed class GlassBar : Control
 {
     static readonly ConditionalWeakTable<Control, Watch> known = [];
-    static bool Shown => Aero.On || Orb.On;
+    static bool Shown => Orb.On;
     readonly Control page;
     Info now;
     // While the page glides the bar goes along with it.
@@ -104,11 +103,7 @@ internal sealed class GlassBar : Control
         if (thumb.IsEmpty) return;
         var saved = g.Save();
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        using var shape = Theme.Round(thumb, thumb.Width / 2);
-        bool lit = hot || grab >= 0;
-        if (Orb.On) { Orb.Rod(g, thumb, lit ? 1 : 0); g.Restore(saved); return; }
-        using (var glass = new LinearGradientBrush(RectangleF.Inflate(thumb, 1, 1), Color.FromArgb(lit ? 230 : 160, 226, 247, 255), Color.FromArgb(lit ? 190 : 110, 128, 206, 246), 0f)) g.FillPath(glass, shape);
-        using (var rim = new Pen(Color.FromArgb(lit ? 220 : 130, 236, 251, 255))) g.DrawPath(rim, shape);
+        Orb.Rod(g, thumb, hot || grab >= 0 ? 1 : 0);
         g.Restore(saved);
     }
     protected override void OnPaint(PaintEventArgs e)

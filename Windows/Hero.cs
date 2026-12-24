@@ -46,8 +46,7 @@ internal sealed partial class Sheet
     }
 
     // The verdict. As large as the space allows, never on two lines.
-    // The open sans face of Aero is taller around its letters than the serif, so its verdict is set a little smaller in the same room.
-    static double LineRoom => Aero.On ? 1.34 : 1.16;
+    static double LineRoom => 1.16;
     internal (int Size, int Height) FitWord(string text, int maxW, int size, int floor)
     {
         if (Orb.On)
@@ -56,7 +55,6 @@ internal sealed partial class Sheet
             int px = Math.Clamp((int)(maxW / (double)Math.Max(1, Orb.CapsWide(text, Orb.Book(100, true)) * 1.03) * 100), Math.Min(floor, size), size);
             return (px, (int)(px * 1.10));
         }
-        if (Aero.On) { size = size * 7 / 8; floor = floor * 7 / 8; }
         using var probe = new Font(Obsidian.Serif, 100, GraphicsUnit.Pixel);
         double wide = Math.Max(1, Wide(text, probe));
         size = Math.Clamp((int)(maxW / wide * 100 * .985), Math.Min(floor, size), size);
@@ -79,7 +77,6 @@ internal sealed partial class Sheet
         int w = Math.Min(Wide(text, font) + Px(4), Px(maxW)), h = Px((int)(size * LineRoom));
         var box = new Rectangle(Pad + Px(cx) - w / 2, Px(y), w + Px(4), h);
         Told = (box, ink);
-        if (Aero.On) { float u = ScaleDpi / 96f; Later(g => Aero.Lettering(g, text, font, box, ink, u)); return; }
         Later(g => TextRenderer.DrawText(g, text, font, box, ink, Tight | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.PreserveGraphicsTranslateTransform));
     }
     internal void CenterItem(string name, int cx, int y, int maxW, int size, int h, Item? item)

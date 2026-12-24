@@ -129,10 +129,7 @@ internal sealed class Backdrop : IDisposable
     // The light between two colors is mixed once per frame and shared by everything that stands on it.
     Canvas? now, old, mid;
     float mixed = -1;
-    (Color Ink, int Dpi, Size Scene, Aero.View View) key = (Color.Empty, 0, Size.Empty, Aero.View.Quiet);
-    // A dialog can still change its size after its light was made.
-    Form? owner;
-    float spreadW, spreadH;
+    (Color Ink, int Dpi) key = (Color.Empty, 0);
     internal Point Center { get; private set; }
     internal Color Ink => key.Ink;
     float mix = 1;
@@ -144,38 +141,33 @@ internal sealed class Backdrop : IDisposable
     internal static Color Shade(Color ink, float strength) => Color.FromArgb(
         (int)(ink.R * strength), (int)(ink.G * strength), (int)(ink.B * strength));
 
-    // Returns true when the color changed and a blend from the old light is possible. In Aero the picture is the whole window.
-    internal bool Set(Color ink, int dpi, Point center, int width = 1040, int height = 660, Size window = default, Aero.View view = Aero.View.Quiet)
+    // Returns true when the color changed and a blend from the old light is possible.
+    internal bool Set(Color ink, int dpi, Point center, int width = 1040, int height = 660)
     {
-        if (!Aero.On) view = Aero.View.Quiet;
-        var scene = !Aero.On ? Size.Empty : window.IsEmpty ? new(dpi * width / 96, dpi * height / 96) : window;
-        var middle = Aero.On ? new(scene.Width / 2, scene.Height / 2) : center;
-        if (key == (ink, dpi, scene, view) && now != null)
+        if (key == (ink, dpi) && now != null)
         {
-            if (Orb.On && middle != Center) moved = true;
-            Center = middle; return false;
+            if (Orb.On && center != Center) moved = true;
+            Center = center; return false;
         }
-        float wideOf = dpi * width / 96f, highOf = dpi * height / 96f;
-        // Several cores draw the sky. While they do, Windows may ask the window to paint, so the light on screen stays whole until the new one is there.
+        // While it is drawn Windows may ask the window to paint, so the light on screen stays whole until the new one is there.
         if (making) return false;
         Canvas made; making = true;
         try
         {
-            made = Aero.On ? Aero.Ground(scene, dpi, ink, center, new(wideOf, highOf), view) : Light(ink, dpi * width / 96, dpi * height / 96);
+            made = Light(ink, dpi * width / 96, dpi * height / 96);
             #if VERIFY_UI
             TestMaking?.Invoke(this);
             #endif
         }
         finally { making = false; }
         // In the orb look the light stands behind the orb, wherever the page has put it.
-        if (Orb.On && now != null && middle != Center) moved = true;
-        Center = middle;
-        bool blend = now != null && key.Dpi == dpi && key.Scene == scene;
+        if (Orb.On && now != null && center != Center) moved = true;
+        Center = center;
+        bool blend = now != null && key.Dpi == dpi;
         old?.Dispose(); old = blend ? now : null;
         mixed = -1;
         if (!blend) now?.Dispose();
-        key = (ink, dpi, scene, view);
-        spreadW = wideOf; spreadH = highOf;
+        key = (ink, dpi);
         now = made;
         mix = 1;
         return blend;
@@ -238,8 +230,6 @@ internal sealed class Backdrop : IDisposable
     // The menu and the dock follow a change of color. The page itself is always drawn finished, its transition covers it.
     internal void Paint(Graphics g, Point at, bool live = false)
     {
-        if (owner is { IsDisposed: false } form && Aero.On && key.Scene != form.ClientSize && form.ClientSize is { Width: > 0, Height: > 0 } size)
-            Set(key.Ink, key.Dpi, new(size.Width / 2, (int)(60 * key.Dpi / 96f)), (int)(spreadW * 96 / key.Dpi), (int)(spreadH * 96 / key.Dpi), size, Aero.View.Still);
         g.Clear(Black);
         if (now == null) return;
         int x = Center.X - now.W / 2 - at.X, y = Center.Y - now.H / 2 - at.Y;
@@ -250,9 +240,9 @@ internal sealed class Backdrop : IDisposable
     // The same light in a dialog. The form shows the part around its page.
     internal static void Behind(Form form, Sheet page, int y, Color? ink = null)
     {
-        var light = new Backdrop { owner = form };
+        var light = new Backdrop();
         int wide = form.ClientSize.Width * 96 / page.ScaleDpi;
-        light.Set(Shade(ink ?? Gold, .16f), page.ScaleDpi, new(form.ClientSize.Width / 2, page.Px(y)), wide * 5 / 4, 400, form.ClientSize, Aero.View.Still);
+        light.Set(Shade(ink ?? Gold, .16f), page.ScaleDpi, new(form.ClientSize.Width / 2, page.Px(y)), wide * 5 / 4, 400);
         page.Light = light; page.Origin = page.Location;
         page.Disposed += (_, _) => light.Dispose();
         if (!dialogs.TryGetValue(form, out _))

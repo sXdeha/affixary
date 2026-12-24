@@ -19,9 +19,9 @@ internal static class VerifyPolish {
         }
     }
     // The mark is the first thing that is drawn in the middle of the page. Below it stands text, which may warn in its own color.
-    // The colors of the two verdicts. The sky of Aero has more green than red itself, there the ink is told by how little blue it has.
-    static bool Mint(Color p)=>Aero.On?p.G>150 && p.G-p.B>14 && p.G-p.R>14:p.G>85 && p.G-p.R>30;
-    static bool Coral(Color p)=>Aero.On?p.R>150 && p.R-p.G>24:p.R>85 && p.R-p.G>30;
+    // The colors of the two verdicts.
+    static bool Mint(Color p)=>p.G>85 && p.G-p.R>30;
+    static bool Coral(Color p)=>p.R>85 && p.R-p.G>30;
     static bool WhiteMark(Control page){
         using var shot=new Bitmap(page.Width,page.Height);
         page.DrawToBitmap(shot,new(0,0,page.Width,page.Height));
@@ -43,7 +43,7 @@ internal static class VerifyPolish {
             bool any=false;
             for(int x=page.Width/2-60;x<page.Width/2+60;x++){
                 var p=shot.GetPixel(x,y);int top=Math.Max(p.R,Math.Max(p.G,p.B)),low=Math.Min(p.R,Math.Min(p.G,p.B));
-                if(Aero.On?low<205:top<150)continue;
+                if(top<150)continue;
                 any=true;lit++;if(top-low>40)return false;
             }
             if(any)dark=0;else if(lit>0)dark++;
@@ -59,6 +59,7 @@ internal static class VerifyPolish {
     static Item Boots(string name,int life)=>Reader.Parse(Gear.Replace("Old Trail",name).Replace("+10","+"+life));
     internal static void Run(string folder,Action<bool,string> check){
         if(Environment.GetEnvironmentVariable("LENS_ONLY")=="news"){News(folder,check);return;}
+        if(Environment.GetEnvironmentVariable("LENS_ONLY")=="window"){VerifyWindow.Run(folder,check);return;}
         if(Environment.GetEnvironmentVariable("LENS_ONLY")=="filled"){Filled(folder,check);return;}
         if(Environment.GetEnvironmentVariable("LENS_ONLY")=="looks"){VerifyLooks.Run(folder,check);return;}
         if(Environment.GetEnvironmentVariable("LENS_ONLY")=="card"){Panel(folder,check);return;}
@@ -75,6 +76,7 @@ internal static class VerifyPolish {
         Frames(folder,check);
         Resize(folder,check);
         Filled(folder,check);
+        VerifyWindow.Run(folder,check);
         VerifyLooks.Run(folder,check);
     }
     internal static double Glow(Bitmap b){
@@ -426,12 +428,11 @@ internal static class VerifyPolish {
             // A window larger than the screen it stands on comes back as large as that screen allows.
             var room=Screen.FromControl(home).WorkingArea;int margin(int n)=>(int)Math.Round(n*dpi/96d);
             var back=new Size(Math.Min(full.Width,room.Width-margin(40)),Math.Min(full.Height,room.Height-margin(68)));
-            check(!state.CompactView && home.ClientSize==back && home.TestBody.ScaleDpi==scale && home.TestBody.Controls.OfType<TextBox>().Any(b=>b.Text=="typed but not saved "+dpi),
+            check(!state.CompactView && home.ClientSize==back && (back==full?home.TestBody.ScaleDpi==scale:home.TestBody.ScaleDpi<=scale) && home.TestBody.Controls.OfType<TextBox>().Any(b=>b.Text=="typed but not saved "+dpi),
                 "leaving compact view restores size and text at "+dpi+" "+lang+" "+home.ClientSize+" of "+full+" on "+room);
         }
         using(var home=new Home(app,0)){
             home.TestOpen(0);
-            using(var palette=new CommandPalette(app,home)){_=palette.Handle;check(palette.TestReach(),"every command can be reached with the arrow keys "+lang);}
             var before=home.TestBody;
             home.TestFail=true;
             bool thrown=false;

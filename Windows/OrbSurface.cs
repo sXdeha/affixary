@@ -79,7 +79,7 @@ internal static partial class Orb
         if (show <= .01f || r.Width < 3 || r.Height < 3) return;
         using var shape = Notch(r, Math.Clamp(Math.Min(radius, r.Height / 2) * .34f, 2.5f * u, 9 * u));
         float k = 1 - .35f * press;
-        using (var body = Down(r, Color.FromArgb((int)(238 * show), (int)(30 * k + 12 * light), (int)(25 * k + 9 * light), (int)(18 * k + 5 * light)), Color.FromArgb((int)(238 * show), (int)(12 * k), (int)(10 * k), (int)(8 * k)))) g.FillPath(body, shape);
+        using (var body = Down(r, Fade(Warm((int)(30 * k + 12 * light), (int)(25 * k + 9 * light), (int)(18 * k + 5 * light)), 238 * show), Fade(Warm((int)(12 * k), (int)(10 * k), (int)(8 * k)), 238 * show))) g.FillPath(body, shape);
         var ink = tint ?? Gold;
         Glow(g, shape, r.X + r.Width / 2, r.Bottom + r.Height * .15f, r.Width * .56f, r.Height * .95f, ink, ((tint == null ? 0 : 44) + 74 * light - 40 * press) * show);
         Frame(g, shape, r, u, (tint == null ? .12f : .55f) + .55f * light - .2f * press, show * (.62f + .38f * Math.Max(light, tint == null ? 0 : 1)));
@@ -92,7 +92,7 @@ internal static partial class Orb
         r = RectangleF.FromLTRB(r.Left + 4 * u, r.Top + .5f, r.Right - 4 * u, r.Bottom - .5f);
         float cut = Math.Min(7 * u, r.Height * .2f);
         using var shape = Notch(r, cut);
-        using (var body = Down(r, Color.FromArgb((int)(255 * show), Obsidian.Mix(Color.FromArgb(40, 32, 21), ink, .10f + .10f * light)), Color.FromArgb((int)(255 * show), Obsidian.Mix(Color.FromArgb(14, 11, 8), ink, .10f * light)))) g.FillPath(body, shape);
+        using (var body = Down(r, Color.FromArgb((int)(255 * show), Obsidian.Mix(Warm(40, 32, 21), ink, .10f + .10f * light)), Color.FromArgb((int)(255 * show), Obsidian.Mix(Warm(14, 11, 8), ink, .10f * light)))) g.FillPath(body, shape);
         Glow(g, shape, r.X + r.Width / 2, r.Bottom + r.Height * .1f, r.Width * .60f, r.Height * 1.15f, ink, (96 + 84 * light - 60 * press) * show);
         Frame(g, shape, r, u, .62f + .38f * light, show, 1.25f);
         var inside = RectangleF.Inflate(r, -3.2f * u, -3.2f * u);
@@ -114,7 +114,7 @@ internal static partial class Orb
     {
         if (r.Width < 4 || r.Height < 4) return;
         using var shape = Notch(r, Math.Clamp(radius * .42f, 3 * u, 9 * u));
-        using (var body = Down(r, Color.FromArgb(120, 26, 21, 15), Color.FromArgb(120, 10, 8, 6))) g.FillPath(body, shape);
+        using (var body = Down(r, Fade(Warm(26, 21, 15), 120), Fade(Warm(10, 8, 6), 120))) g.FillPath(body, shape);
         if (edge is Color ink) { using var pen = new Pen(Fade(ink, 150), Math.Max(1, u)); g.DrawPath(pen, shape); }
         else Frame(g, shape, r, u, .04f, .62f);
     }
@@ -124,7 +124,7 @@ internal static partial class Orb
     {
         if (r.Width < 3 || r.Height < 3) return;
         using var shape = round ? Plain(r, radius) : Notch(r, Math.Clamp(radius * .34f, 2.5f * u, 8 * u));
-        using (var body = Down(r, Color.FromArgb((int)(255 * show), 4, 3, 2), Color.FromArgb((int)(255 * show), 17, 14, 10))) g.FillPath(body, shape);
+        using (var body = Down(r, Fade(Warm(4, 3, 2), 255 * show), Fade(Warm(17, 14, 10), 255 * show))) g.FillPath(body, shape);
         Frame(g, shape, r, u, 0, .60f * show);
     }
     static GraphicsPath Plain(RectangleF r, float radius)
@@ -193,6 +193,7 @@ internal static partial class Orb
     /// <summary>The name of a page in the menu. The one that is open stands above a stone.</summary>
     internal static void Tab(Graphics g, string text, Font font, Rectangle box, Color ink, bool selected)
     {
+        if (!Obsidian.Booked) { Draw(g, text, font, box, ink, false, true); return; }
         int px = (int)MathF.Round(font.Size * 1.12f);
         while (px > 10 && CapsWide(text, Book(px, selected)) > box.Width) px--;
         Caps(g, text, Book(px, selected), box, ink, center: true);
@@ -213,7 +214,7 @@ internal static partial class Orb
     {
         float show = enabled ? 1 : .45f;
         using var shape = Notch(r, 3 * u);
-        using (var body = Down(r, Color.FromArgb(5, 4, 3), Color.FromArgb(22, 18, 13))) g.FillPath(body, shape);
+        using (var body = Down(r, Warm(5, 4, 3), Warm(22, 18, 13))) g.FillPath(body, shape);
         if (on) Glow(g, shape, r.X + r.Width / 2, r.Y + r.Height / 2, r.Width * .8f, r.Height * .8f, Gold, 90 * show);
         Frame(g, shape, r, u, on ? .7f : hover ? .5f : .1f, show);
         if (focus) { using var pen = new Pen(Obsidian.Ink, u); g.DrawPath(pen, shape); }

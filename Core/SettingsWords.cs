@@ -75,8 +75,8 @@ public static partial class Words
     public static string DescShortcutManualInactive => English ? "Registered only while manual transfer mode is active." : "Yalnız manuel aktarım yönteminde kaydedilir.";
     public static string BuiltInShortcutsTitle => English ? "Built-in shortcuts" : "Yerleşik kısayollar";
     public static string BuiltInShortcutsLine => English
-        ? "F8 Details   ·   Ctrl+K Search   ·   Ctrl+1/2/3 Navigation   ·   Ctrl+L Session   ·   Ctrl+D Diagnostics"
-        : "F8 Detaylar   ·   Ctrl+K Arama   ·   Ctrl+1/2/3 Gezinme   ·   Ctrl+L Oturum   ·   Ctrl+D Tanılama";
+        ? "F8 Details   ·   Ctrl+F Search history   ·   Ctrl+1/2/3 Navigation   ·   Ctrl+L Session   ·   Ctrl+D Diagnostics"
+        : "F8 Detaylar   ·   Ctrl+F Geçmişte ara   ·   Ctrl+1/2/3 Gezinme   ·   Ctrl+L Oturum   ·   Ctrl+D Tanılama";
 
     public static string DescDiagnostics => English ? "Inspect runtime metrics, storage integrity and route status." : "Çalışma metrikleri, veri bütünlüğü ve bağlantı özeti.";
     public static string OpenDiagnostics => English ? "Open diagnostics" : "Tanılamayı aç";

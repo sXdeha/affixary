@@ -36,11 +36,11 @@ Here the ring costs 30% Fire Resistance, and boots copied a little earlier bring
 
 ![The Build page suggesting the amulet as the next upgrade](docs/images/build.png)
 
-## Three looks
+## Two looks
 
-The pictures above show **Obsidian**, the look a new installation starts with. Its sounds of iron, coins and glass are made by the app itself. **Settings → General → Theme** has two more: a plain **Black** for OLED screens, and **Aero** for anyone who misses the glossy late 2000s. The pages and buttons stay in the same place, and the card in the game changes with the look.
+The pictures above show **Obsidian**, the look a new installation starts with. Its sounds of iron, coins and glass are made by the app itself. **Settings → General** also has a plain **Black** look for OLED screens, six accent colors and a choice of two fonts. The pages and buttons stay in the same place, and the card in the game changes with the look.
 
-![The same verdict in the Black look and in the Aero look with blue sky, grass and bubbles](docs/images/looks.png)
+![The same verdict in the Obsidian look and in the Black look](docs/images/looks.png)
 
 ## Getting started
 
@@ -86,7 +86,7 @@ When a new version is out, an **Update** button appears at the top of the window
 | `F8` | Show or hide all stat changes in the panel |
 | `Ctrl+Shift+F8` | Judge the item on the clipboard |
 | `Ctrl+Shift+F9` | Record the suggested item as equipped |
-| `Ctrl+K` | Find any page or action, in the Affixary window |
+| `Ctrl+F` | Search the items in your history, in the Affixary window |
 
 The global ones can be changed in **Settings → Shortcuts**.
 

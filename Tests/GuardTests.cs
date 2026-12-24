@@ -32,11 +32,20 @@ static class GuardTests {
     // Whoever used the app before 1.17.0 keeps the black look and the accent that was chosen.
     static void Look(Action<bool,string> check){
         var old=JsonSerializer.Deserialize<State>("{\"Accent\":\"emerald\",\"Profiles\":[{\"Name\":\"Hero\"}]}")!;
-        check(old.Theme=="black" && old.Accent=="emerald" && old.AeroAccent=="cyan","an older profile stays black with its accent");
+        check(old.Theme=="black" && old.Accent=="emerald","an older profile stays black with its accent");
         check(new State().Theme=="black" && State.Fresh().Theme=="orb","only a new installation starts in Obsidian");
         check(JsonSerializer.Deserialize<State>(JsonSerializer.Serialize(new State{Theme="orb",Accent="emerald"}))! is {Theme:"orb",Accent:"emerald"},"Obsidian is kept with the accent of black");
-        var kept=JsonSerializer.Deserialize<State>(JsonSerializer.Serialize(new State{Theme="aero",AeroAccent="lime",Accent="gold"}))!;
-        check(kept.Theme=="aero" && kept.AeroAccent=="lime" && kept.Accent=="gold","each look keeps its own accent");
+        var kept=JsonSerializer.Deserialize<State>(JsonSerializer.Serialize(new State{Theme="orb",OrbAccent="violet",Accent="gold",Face="sans"}))!;
+        check(kept.OrbAccent=="violet" && kept.Accent=="gold" && kept.Face=="sans" && old.Face=="","each look keeps its own accent, the face is kept");
+        // Aero is gone. Its players get Obsidian, everything else in the record stays.
+        string at=Path.Combine(Path.GetTempPath(),"lens-look-"+Guid.NewGuid().ToString("N"));
+        try{
+            Directory.CreateDirectory(at);
+            var was=new Store(at);was.Load();
+            string sky=JsonSerializer.Serialize(new State{Theme="aero",Accent="rose",Face="odd"}).Replace("\"Theme\":\"aero\"","\"Theme\":\"aero\",\"AeroAccent\":\"lime\"");
+            File.WriteAllText(was.FilePath,sky);
+            check(new Store(at).Load() is {Theme:"orb",Accent:"rose",Face:""},"a record with Aero opens in Obsidian");
+        }finally{if(Directory.Exists(at))Directory.Delete(at,true);}
     }
     static void Offers(Action<bool,string> check){
         var old=Make("Boots","+40% to Cold Resistance","Old Boots",shown:"Armour: 40");

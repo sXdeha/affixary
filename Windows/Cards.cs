@@ -21,7 +21,6 @@ internal sealed partial class Sheet
             var saved = g.Save();
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var box = new RectangleF(pad + Px(x) + .5f, Px(y) + .5f, Px(w) - 1, Px(h) - 1);
-            if (Aero.On) { Aero.Pane(g, box, Px(radius), ScaleDpi / 96f, edge); g.Restore(saved); return; }
             if (Orb.On) { Orb.Pane(g, box, Px(radius), ScaleDpi / 96f, edge); g.Restore(saved); return; }
             using var shape = Theme.Round(box, Px(radius));
             using var glass = new SolidBrush(Color.FromArgb(13, 255, 255, 255));
@@ -93,15 +92,13 @@ internal sealed partial class Sheet
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             float u = ScaleDpi / 96f;
             var box = new RectangleF(pad + Px(x) + .5f, Px(y) + .5f, Px(w) - 1, Px(h) - 1);
-            if (Aero.On) Aero.Groove(g, box, box.Height / 2, u);
-            else if (Orb.On) Orb.Groove(g, box, box.Height / 2, u);
+            if (Orb.On) Orb.Groove(g, box, box.Height / 2, u);
             else using (var track = Theme.Round(box, box.Height / 2))
             using (var fill = new SolidBrush(Color.FromArgb(200, Obsidian.DockFill)))
             using (var pen = new Pen(Color.FromArgb(24, 255, 255, 255))) { g.FillPath(fill, track); g.DrawPath(pen, track); }
             if (marker.W > 0)
             {
                 var pill = new RectangleF(pad + marker.X * u, (y + 3) * u, marker.W * u, (h - 6) * u);
-                if (Aero.On) { Aero.Glass(g, pill, pill.Height / 2, u, enabled ? .55f : 0, 0, enabled ? 1 : .6f, Gold); g.Restore(saved); return; }
                 if (Orb.On) { Orb.Plate(g, pill, pill.Height / 2, u, enabled ? .3f : 0, 0, enabled ? 1 : .6f, Gold); g.Restore(saved); return; }
                 using var shape = Theme.Round(pill, pill.Height / 2);
                 using var face = new LinearGradientBrush(RectangleF.Inflate(pill, 1, 1), Obsidian.Mix(Obsidian.PillHover, Gold, enabled ? .24f : .06f), Obsidian.Mix(Obsidian.PillHover, Gold, enabled ? .12f : .02f), 90f);

@@ -1,12 +1,19 @@
 namespace Lens;
 
 public static partial class Words {
-    public static string FocusCommands => English?"Commands":"Komutlar";
     public static string UnexpectedFault => English?"Something went wrong on screen. Your records are safe, copy the item again.":"Ekranda bir sorun oluştu. Kayıtların güvende, eşyayı yeniden kopyala.";
     public static string FocusCompact => English?"Compact view":"Kompakt görünüm";
     public static string FocusExpand => English?"Expanded view":"Geniş görünüm";
     public static string ThemeTitle => English?"Theme":"Tema";
-    public static string DescTheme => English?"Obsidian with old gold and a glass orb, plain Black, or Aero with sky and water.":"Eski altın ve cam küreyle Obsidyen, sade Siyah ya da gökyüzü ve suyla Aero.";
+    public static string DescTheme => English?"Obsidian with a glass orb and forged metal, or plain Black.":"Cam küre ve dövme metalle Obsidyen ya da sade Siyah.";
+    public static string FontTitle => English?"Font":"Yazı tipi";
+    public static string DescFont => English?"The book letters of Obsidian or the plain letters of Black.":"Obsidyen'in kitap harfleri ya da Siyah'ın sade harfleri.";
+    public static string SearchItems => English?"Search items":"Eşya ara";
+    public static string NoItemNamed => English?"No item with this name":"Bu adda eşya yok";
+    public static string WindowLeast => English?"Minimise":"Küçült";
+    public static string WindowMost => English?"Full screen":"Tam ekran";
+    public static string WindowBack => English?"Back to window":"Pencereye dön";
+    public static string WindowClose => English?"Close":"Kapat";
     public static string ThemeBlack => English?"Black":"Siyah";
     public static string ThemeOrb => English?"Obsidian":"Obsidyen";
     public static string AccentColor => English?"Accent color":"Vurgu rengi";

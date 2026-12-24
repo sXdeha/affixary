@@ -7,13 +7,13 @@ using static Lens.Theme;
 namespace Lens;
 
 /// <summary>
-/// The third look: black glass, old gold and one orb that holds the verdict. The layout rules, the wording and every decision
+/// The look a new installation starts with: black glass, old gold and one orb that holds the verdict. The layout rules, the wording and every decision
 /// stay those of the black look. Metal, smoke and letters are all drawn here from numbers, there is no picture file and
 /// nothing in it was taken from the game.
 /// </summary>
 internal static partial class Orb
 {
-    internal const string Id = "orb";
+    internal const string Id = "orb", BlackId = "black";
     internal static bool On { get; private set; }
     internal static void Apply(string? theme)
     {
@@ -45,15 +45,46 @@ internal static partial class Orb
         }
         internal Color At(float t) { int n = (int)(Math.Clamp(t, 0, 1) * 255); return Color.FromArgb((int)R[n], (int)G[n], (int)B[n]); }
     }
+    // The accent colors the metal. Everything that was drawn as gold keeps its light and takes the hue of the accent.
+    static (float R, float G, float B)? dye;
+    static readonly (float R, float G, float B) gold = Hue(Color.FromArgb(211, 180, 120));
+    static float Bright(float r, float g, float b) => r * .299f + g * .587f + b * .114f;
+    static (float R, float G, float B) Hue(Color c) { float l = Bright(c.R, c.G, c.B); return (c.R - l, c.G - l, c.B - l); }
+    /// <summary>The look takes another accent. Pictures of the old metal are thrown away.</summary>
+    internal static void Tint(string id, Color accent)
+    {
+        (float, float, float)? next = id == "gold" ? null : Hue(accent);
+        if (next == dye) return;
+        dye = next;
+        Mint(); Forget();
+        lock (forms) forms.Clear();
+        lock (words) words.Clear();
+        lock (made) made.Clear();
+    }
+    static (float R, float G, float B) Dye(float r, float g, float b)
+    {
+        if (dye is not { } to) return (r, g, b);
+        // How much gold is in the color. The rest of it, its light, stays.
+        float l = Bright(r, g, b), much = ((r - l) * gold.R + (g - l) * gold.G + (b - l) * gold.B) / (gold.R * gold.R + gold.G * gold.G + gold.B * gold.B);
+        return (Math.Clamp(l + much * to.R, 0, 255), Math.Clamp(l + much * to.G, 0, 255), Math.Clamp(l + much * to.B, 0, 255));
+    }
+    internal static Color Dye(Color c) { if (dye == null) return c; var (r, g, b) = Dye(c.R, c.G, (float)c.B); return Color.FromArgb(c.A, (int)MathF.Round(r), (int)MathF.Round(g), (int)MathF.Round(b)); }
+    static Color Warm(int r, int g, int b) => Dye(Color.FromArgb(r, g, b));
+    static Ramp Cast(params (float At, float R, float G, float B)[] stops) => new([.. stops.Select(s => { var (r, g, b) = Dye(s.R, s.G, s.B); return (s.At, r, g, b); })]);
+    internal static Ramp Gilt = null!, Bronze = null!, Hot = null!;
+    static void Mint()
+    {
+        Gilt = Cast((0, 12, 8, 6), (.25f, 44, 32, 19), (.5f, 106, 79, 43), (.72f, 172, 136, 79), (.88f, 224, 193, 132), (1, 255, 243, 212));
+        Bronze = Cast((0, 9, 7, 5), (.3f, 34, 26, 17), (.55f, 78, 60, 36), (.78f, 132, 105, 65), (.92f, 186, 157, 108), (1, 232, 212, 170));
+        Hot = Cast((0, 120, 52, 16), (.3f, 214, 126, 50), (.55f, 252, 204, 122), (.75f, 255, 238, 190), (1, 255, 255, 246));
+    }
+    static Orb() => Mint();
     internal static readonly Ramp
-        Gilt = new((0, 12, 8, 6), (.25f, 44, 32, 19), (.5f, 106, 79, 43), (.72f, 172, 136, 79), (.88f, 224, 193, 132), (1, 255, 243, 212)),
-        Bronze = new((0, 9, 7, 5), (.3f, 34, 26, 17), (.55f, 78, 60, 36), (.78f, 132, 105, 65), (.92f, 186, 157, 108), (1, 232, 212, 170)),
         Iron = new((0, 5, 6, 7), (.35f, 26, 27, 29), (.6f, 54, 55, 57), (.82f, 98, 97, 95), (1, 188, 184, 176)),
         Steel = new((0, 9, 10, 12), (.3f, 44, 46, 50), (.55f, 96, 98, 102), (.78f, 158, 158, 156), (1, 246, 242, 230)),
         Hide = new((0, 10, 6, 4), (.3f, 40, 26, 17), (.55f, 82, 55, 36), (.8f, 134, 98, 66), (1, 214, 182, 140)),
         Jade = new((0, 14, 30, 18), (.3f, 52, 92, 54), (.55f, 110, 164, 100), (.75f, 170, 216, 146), (.9f, 214, 243, 190), (1, 250, 255, 238)),
         Blood = new((0, 34, 8, 6), (.3f, 104, 26, 20), (.55f, 176, 58, 42), (.75f, 224, 112, 84), (.9f, 248, 180, 148), (1, 255, 240, 226)),
-        Hot = new((0, 120, 52, 16), (.3f, 214, 126, 50), (.55f, 252, 204, 122), (.75f, 255, 238, 190), (1, 255, 255, 246)),
         GreenSmoke = new((0, 2, 9, 7), (.25f, 8, 42, 30), (.5f, 26, 96, 62), (.75f, 92, 176, 104), (1, 214, 246, 176)),
         RedSmoke = new((0, 10, 2, 2), (.25f, 54, 8, 8), (.5f, 122, 22, 16), (.75f, 196, 62, 38), (1, 255, 190, 140));
 

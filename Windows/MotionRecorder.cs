@@ -129,8 +129,6 @@ internal static class MotionRecorder
                     AnimatedMenu? menu = null;
                     Try("menu", () => { var m = new AnimatedMenu { AutoClose = false }; menu = m; m.Items.Add("a"); m.Items.Add("b"); m.Closed += (_, _) => home.BeginInvoke(m.Dispose); m.Show(home, 40, 60); }, 400);
                     menu?.Close();
-                    Try("palette", home.TestPalette, 450);
-                    foreach (var f in Application.OpenForms.OfType<CommandPalette>().ToArray()) f.Close();
                     Try("settings page", () => home.Go(4, fromKeyboard: false));
                     int n = 0;
                     home.ExerciseSettingsFlow((a, _) => Try("settings " + ++n, a));

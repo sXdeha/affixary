@@ -68,16 +68,13 @@ internal static class FocusArt
             float b = (accent.B / 255f) * lift;
             const float wr = 0.299f, wg = 0.587f, wb = 0.114f;
 
-            // On the sky the dark inside of a pictogram would look like a hole. There it becomes light and only its lines stay a little darker.
-            if (Aero.On && accent.R + accent.G + accent.B > 600) { r *= .52f; g *= .42f; b *= .34f; }
-            float raise = Aero.On && accent.R + accent.G + accent.B > 600 ? .66f : 0;
             var matrix = new ColorMatrix(new[]
             {
                 new[] { wr * r, wr * g, wr * b, 0f, 0f },
                 new[] { wg * r, wg * g, wg * b, 0f, 0f },
                 new[] { wb * r, wb * g, wb * b, 0f, 0f },
                 new[] { 0f,     0f,     0f,     alpha, 0f },
-                new[] { raise * .86f, raise * 1.02f, raise * 1.14f, 0f, 1f }
+                new[] { 0f, 0f, 0f, 0f, 1f }
             });
 
             var attrs = new ImageAttributes();

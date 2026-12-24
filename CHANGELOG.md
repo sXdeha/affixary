@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.19.0
+
+- **The window has no title bar anymore.** The app fills it to the top edge and has its own buttons in the corner: forged metal in Obsidian, thin lines in Black. They move when you point at them. Dragging by the menu, snapping and double-click work as before.
+- **Everything grows with the window.** Text, buttons, the orb and the equipment bar follow the size you give the window, not only in full screen.
+- Pulling the window at its edge no longer leaves half-drawn pieces on the page. What you are typing stays where it is.
+- The accent color in Obsidian now reaches everything: frames, lines, gems, the ring of the orb, buttons and glow. Green and red still mean good and bad, and item names keep their rarity color.
+- New setting: **Font**, right under Theme. Use the book letters of Obsidian or the plain letters of Black in either look.
+- The search button is gone. A small field on the History page finds items by name. Ctrl+F takes you there.
+- The light of the menu glides from one page name to the next instead of fading out and in.
+- The bar behind the equipment stays centered while tiles grow and has the same margin on every side.
+- The sample panel in Settings no longer cuts off the top of the orb.
+- Pages without the equipment bar no longer have an empty strip at the bottom when animations are off or you use the keyboard.
+- The Aero look has been removed. If you used it, the app opens in Obsidian.
+
 ## 1.18.5
 
 - An item that would switch off one of your skills by taking away its Strength, Dexterity or Intelligence is no longer a plain "Wear it". The app looks at the other ring slot too, and says which skill needs what.

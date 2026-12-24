@@ -140,10 +140,11 @@ public sealed class State
     public string UiLanguage {get;set;}="tr";
     public string ReplyLanguage {get;set;}="tr";
     public string Accent {get;set;}="gold";
-    // The look of the windows. "black", "aero" or "orb", each with an accent of its own. A record without it is black.
+    // The look of the windows, "black" or "orb", each with an accent of its own. A record without it is black.
     public string Theme {get;set;}="black";
-    public string AeroAccent {get;set;}="cyan";
     public string OrbAccent {get;set;}="gold";
+    // The face of the letters: "sans" or "book". Empty means the one that belongs to the look.
+    public string Face {get;set;}="";
     // Everyone starts in English. Turkish is one press away on the first screen and in Settings.
     public static State Fresh()=>new(){UiLanguage="en",ReplyLanguage="en",ProviderId="google",Theme="orb"};
     [System.Text.Json.Serialization.JsonIgnore] public bool RequiresSave {get;set;}
@@ -279,6 +280,9 @@ public class Store(string folder)
         if(Provider.Find(state.ProviderId)==null){state.ProviderId="openai";state.UseApi=false;}
         if(state.UiLanguage is not ("en" or "tr"))state.UiLanguage="en";
         if(state.ReplyLanguage is not ("en" or "tr"))state.ReplyLanguage=state.UiLanguage;
+        // Aero was taken out in 1.19.0. Whoever used it gets the look new players start with.
+        if(state.Theme=="aero")state.Theme="orb";
+        if(state.Face is not ("" or "sans" or "book"))state.Face="";
         if(state.PanelScale is not (85 or 100 or 115 or 130))state.PanelScale=100;
         if(state.ReplySeconds is <0 or >120)state.ReplySeconds=25;
         var ids=new HashSet<Guid>();

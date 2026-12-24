@@ -6,6 +6,7 @@ namespace Lens;
 internal static class Verify
 {
     [DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr hwnd,out int process);
     [DllImport("user32.dll")]static extern uint GetDpiForWindow(IntPtr hwnd);
     [DllImport("user32.dll")]static extern int GetWindowLong(IntPtr hwnd,int index);
     [DllImport("user32.dll")]static extern bool GetLayeredWindowAttributes(IntPtr hwnd,out uint key,out byte opacity,out uint flags);
@@ -349,6 +350,8 @@ internal static class Verify
             home.Preview(Path.Combine(folder,"chat.png"),1010,707,0,0);
             home.Preview(Path.Combine(folder,"narrow.png"),860,620,0,1);
             var active=GetForegroundWindow();
+            // Other programs may change the front window meanwhile, for example a test that runs beside this one. The panel and its own program may not.
+            bool Calm(){var now=GetForegroundWindow();if(now==active)return true;GetWindowThreadProcessId(now,out int whose);return now!=IntPtr.Zero && whose!=Environment.ProcessId;}
             void Focus(string label){
                 var now=GetForegroundWindow();
                 File.AppendAllText(Path.Combine(folder,"focus.txt"),$"{label} unchanged={active==now} empty={now==IntPtr.Zero} local={Control.FromHandle(now)?.GetType().Name ?? "external"}\n");
@@ -360,7 +363,7 @@ internal static class Verify
                 Check((GetWindowLong(popup.Handle,-20)&0x08080020)==0x08080020,"panel remains transparent to mouse");
                 Check((GetWindowLong(button.Handle,-20)&0x08000020)==0x08000000,"close target accepts mouse without activation");
                 Check(button.Visible && popup.Bounds.Contains(button.Bounds),"button within popup");
-                Check(GetForegroundWindow()==active,"no focus change");
+                Check(Calm(),"no focus change");
                 button.TestClick(false);
                 Check(!popup.IsDisposed,"release outside keeps popup open");
                 button.TestClick(true);
@@ -554,7 +557,7 @@ internal static class Verify
                 bar.TestClick(true,36);Check(!pop.Pinned,"unpin click");
                 bar.TestClick(true);Check(pop.IsDisposed,"close batch");
                 Focus("after closing");
-                Check(GetForegroundWindow()==active,"toolbar does not activate");
+                Check(Calm(),"toolbar does not activate");
             }
             foreach(int dpi in new[]{96,120,144,192}){
                 int scale=Popup.Scaled(dpi,130,492,2560);

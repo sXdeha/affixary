@@ -30,6 +30,20 @@ internal sealed partial class Home
             if (what == 0xF120 && WindowState == FormWindowState.Maximized && Fill(false)) return;
             if (what is 0xF020 or 0xF010 or 0xF000 && fills != null) EndMorph();
         }
+        if (Framed)
+        {
+            if (m.Msg == 0x0083 && m.WParam != IntPtr.Zero) { Frameless(ref m); return; }
+            if (m.Msg == 0x0084)
+            {
+                base.WndProc(ref m);
+                if (m.Result.ToInt64() == 1) m.Result = HitFrame(PointToClient(new((short)(m.LParam.ToInt64() & 0xFFFF), (short)(m.LParam.ToInt64() >> 16 & 0xFFFF))));
+                return;
+            }
+            if (m.Msg is >= 0x00A0 and <= 0x00A3 or 0x02A2 && FrameMouse(ref m)) return;
+        }
+        if (m.Msg == 0x0231) holding = true; // ENTERSIZEMOVE
+        // Windows would copy the old picture into the new size first.
+        if (m.Msg == 0x0046 && holding) Marshal.WriteInt32(m.LParam, 2 * IntPtr.Size + 16, Marshal.ReadInt32(m.LParam, 2 * IntPtr.Size + 16) | 0x0100);
         base.WndProc(ref m);
     }
 
@@ -66,9 +80,10 @@ internal sealed partial class Home
     Rectangle Whole()
     {
         var at = Screen.FromControl(this).WorkingArea;
-        int edge = GetSystemMetricsForDpi(32, DeviceDpi) + GetSystemMetricsForDpi(92, DeviceDpi);
-        at.Inflate(edge, edge);
-        return at;
+        if (!Framed) return at;
+        // The upper edge has no frame, so the page ends exactly at the edges of the free area.
+        int edge = Edge(DeviceDpi);
+        return new(at.X - edge, at.Y, at.Width + 2 * edge, at.Height + edge);
     }
     // One step for Windows: the state of the window together with the place it returns to, without a movement of its own.
     void Place(bool filled, Rectangle rest)
@@ -159,19 +174,25 @@ internal sealed partial class Home
     static Point Within(Rectangle area, Point at, Size size) => new(
         Math.Clamp(at.X, area.Left, Math.Max(area.Left, area.Right - size.Width)), Math.Clamp(at.Y, area.Top, Math.Max(area.Top, area.Bottom - size.Height)));
 
-    // The other look. The whole window passes from one picture into the other, nothing on it moves.
-    internal bool SetTheme(string theme)
+    internal bool SetTheme(string theme) { string old = S.Theme; return theme == old || Redress(() => S.Theme = theme, () => S.Theme = old); }
+    internal bool SetFace(string face) { string old = S.Face; return face == old || Redress(() => S.Face = face, () => S.Face = old); }
+    internal bool SetAccent(string id)
     {
-        if (theme == S.Theme) return true;
-        string old = S.Theme;
+        string old = Obsidian.AccentId; bool orb = Orb.On;
+        void Take(string to) { if (orb) S.OrbAccent = to; else S.Accent = to; }
+        return id == old || Redress(() => Take(id), () => Take(old));
+    }
+    // Another look, face or accent. The whole window passes from one picture into the other, nothing on it moves.
+    bool Redress(Action change, Action back)
+    {
         bool play = ready && Visible && IsHandleCreated && ActionButton.Motion && WindowState != FormWindowState.Minimized && body is { IsDisposed: false };
         keepForm?.Invoke();
         // A second press turns back from the picture on screen. A window that is changing its size arrives first.
         var shown = play && morph is { Goal: { } goal } && goal == Bounds ? morph.Now() : null;
         if (shown == null) EndMorph();
         var before = play ? shown ?? Portrait() : null;
-        S.Theme = theme;
-        if (!app.Save()) { S.Theme = old; before?.Picture.Dispose(); return false; }
+        change();
+        if (!app.Save()) { back(); before?.Picture.Dispose(); return false; }
         morphing = true;
         try
         {
@@ -196,15 +217,16 @@ internal sealed partial class Home
     {
         if (morph == null) return;
         var stage = morph; morph = null;
+        pause?.Stop();
         bool was = ready; ready = false;
         if (!IsDisposed && !Disposing)
         {
             if (fills == true) Place(true, resting);
-            else if (stage.Goal is Rectangle goal && Bounds != goal) Bounds = goal;
+            else if (!stage.Calm && stage.Goal is Rectangle goal && Bounds != goal) Bounds = goal;
             MinimumSize = Smallest(Screen.FromControl(this).WorkingArea);
         }
         // A bar of Windows that hides itself can take a line from the window.
-        bool other = fills != null && plan is { } meant && meant != ClientSize;
+        bool other = stage.Pulled || fills != null && plan is { } meant && meant != ClientSize;
         plan = null; fills = null; lastWindowState = WindowState;
         ready = was;
         if (other && !morphing && !IsDisposed && !Disposing) { navFromKeyboard = true; ResizeContent(true); }
@@ -220,6 +242,7 @@ internal sealed partial class Home
         using (var page = Stage().Shoot(host, new Rectangle(0, top, size.Width, Math.Max(1, size.Height - top)), Light, live: false))
             if (page != null) for (int y = 0; y < page.H && y + top < picture.H; y++) page.Row(y).CopyTo(picture.Row(y + top));
         picture.Print(nav, nav.Location);
+        foreach (var b in corner) picture.Print(b, b.Location);
         if (dock.Wanted)
         {
             using var shot = new Canvas(dock.Width, dock.Height);
@@ -253,6 +276,31 @@ internal sealed class WindowMorph : Control
     bool moving;
     float part = 0;
     internal Rectangle? Goal { get; private set; }
+    // A picture that follows the hand on the edge of the window, and the short change into the new layout after it.
+    internal bool Pulled, Calm;
+    internal void Halt() { MotionClock.Unsubscribe(tick); moving = false; }
+    internal void Hold(Portrait before)
+    {
+        from?.Picture.Dispose(); from = before;
+        to?.Picture.Dispose(); to = null;
+        part = 0; Calm = true; Goal = null;
+    }
+    internal void Stretch(Size inner, float wide, float dock)
+    {
+        if (frame.W < inner.Width || frame.H < inner.Height) { frame.Dispose(); frame = new Canvas(inner.Width + 160, inner.Height + 120); }
+        content.Aim(wide, wide, 1, false); bar.Aim(from!.Bar * dock, from.Bar * dock, 1, false);
+        Compose(inner.Width, inner.Height);
+        Bounds = new(Point.Empty, inner);
+        if (!Visible) { Visible = true; BringToFront(); }
+        Invalidate(); Update();
+    }
+    internal Portrait Shown()
+    {
+        int wide = Math.Min(frame.W, ClientSize.Width), high = Math.Min(frame.H, ClientSize.Height);
+        var c = new Canvas(wide, high);
+        for (int row = 0; row < high; row++) frame.Row(row)[..wide].CopyTo(c.Row(row));
+        return new(c, (int)Math.Round(from!.Nav * content.Value / from.Content), (int)Math.Round(bar.Value), (int)content.Value);
+    }
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
 
     internal WindowMorph(Home owner)
@@ -312,6 +360,8 @@ internal sealed class WindowMorph : Control
         part = (float)(ms / span);
         int nx = (int)Math.Round(x.At(ms)), ny = (int)Math.Round(y.At(ms)), nw = (int)Math.Round(w.At(ms)), nh = (int)Math.Round(h.At(ms));
         content.At(ms); bar.At(ms);
+        // After a pull the window already stands and belongs to the hand that moves it.
+        if (Calm) { Compose(ClientSize.Width, ClientSize.Height); Invalidate(); Update(); return; }
         // The picture for the new size is ready before the window takes it.
         Compose(nw - chrome.Width, nh - chrome.Height);
         SetWindowPos(home.Handle, IntPtr.Zero, nx, ny, nw, nh, 0x0114); // NOZORDER | NOACTIVATE | NOCOPYBITS
@@ -324,8 +374,8 @@ internal sealed class WindowMorph : Control
         // Both pictures have the same width of content at every moment, so the new one appears inside the outlines of the
         // old one. The light never drops on the way.
         float width = (float)content.Value, show = to == null ? 0 : Obsidian.Ease(Math.Clamp((part - .03f) / fade, 0, 1));
-        var old = show < 1 ? new Fit(from!, width, (float)bar.Value, wide, high) : null;
-        var next = to != null && show > 0 ? new Fit(to, width, (float)bar.Value, wide, high) : null;
+        var old = show < 1 ? new Fit(from!, width, (float)bar.Value, wide, high, Calm) : null;
+        var next = to != null && show > 0 ? new Fit(to, width, (float)bar.Value, wide, high, Calm) : null;
         int weight = (int)(256 * show);
         Parallel.For(0, high, row =>
         {
@@ -347,8 +397,10 @@ internal sealed class WindowMorph : Control
         readonly int high;
         readonly int[] at, under;
         readonly float nav, bar;
-        internal Fit(Portrait picture, float content, float foot, int wide, int tall)
+        readonly bool hang;
+        internal Fit(Portrait picture, float content, float foot, int wide, int tall, bool top)
         {
+            hang = top;
             p = picture; high = tall; scale = content / p.Content;
             if (Math.Abs(scale - 1) * p.Content < 1) scale = 1;
             dock = p.Bar == 0 || Math.Abs(foot - p.Bar) < .5f ? 1 : foot / p.Bar;
@@ -373,12 +425,12 @@ internal sealed class WindowMorph : Control
             else if (y >= high - bar) { line = src.H - (high - y) / dock; first = src.H - p.Bar; at = under; }
             else
             {
-                float middle = nav + (high - nav - bar) / 2, page = p.Nav + (src.H - p.Nav - p.Bar) / 2f;
+                // A list keeps to the menu, a page above the dock to the middle.
+                float middle = p.Bar == 0 && hang ? nav : nav + (high - nav - bar) / 2, page = p.Bar == 0 && hang ? p.Nav : p.Nav + (src.H - p.Nav - p.Bar) / 2f;
                 if (scale == 1) middle = MathF.Floor(middle - page) + page;
                 line = page + (y - middle) / scale; first = p.Nav; last = src.H - p.Bar;
             }
             // The sky goes on beyond the picture, black simply ends.
-            if (Aero.On) line = Math.Clamp(line, first, last - 1);
             if (line < first || line >= last) { into.Clear(); return; }
             int v = (int)MathF.Round((line - .5f) * 256), y0 = Math.Clamp(v >> 8, (int)first, (int)last - 1), y1 = Math.Min(y0 + 1, (int)last - 1);
             uint fy = (uint)(v & 255);
@@ -386,7 +438,7 @@ internal sealed class WindowMorph : Control
             for (int x = 0; x < into.Length; x++)
             {
                 int u = at[x], x0 = u >> 8;
-                if (x0 < 0 || x0 + 1 >= src.W) { into[x] = Aero.On ? a[x0 < 0 ? 0 : src.W - 1] : 0; continue; }
+                if (x0 < 0 || x0 + 1 >= src.W) { into[x] = 0; continue; }
                 uint fx = (uint)(u & 255);
                 into[x] = fx == 0 && fy == 0 ? a[x0] : Mix(Mix(a[x0], a[x0 + 1], fx), Mix(b[x0], b[x0 + 1], fx), fy);
             }

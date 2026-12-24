@@ -98,9 +98,9 @@ internal static class VerifyFrame
         // The window may be painted while its next light is still being made.
         using (var light = new Backdrop()) using (var face = new Bitmap(300, 200))
         {
-            light.Set(Color.FromArgb(40, 30, 10), 96, new(150, 100), 300, 200, new(300, 200)); int asked = 0; bool whole = true;
+            light.Set(Color.FromArgb(40, 30, 10), 96, new(150, 100), 300, 200); int asked = 0; bool whole = true;
             Backdrop.TestMaking = b => { asked++; try { using var g = Graphics.FromImage(face); b.Paint(g, Point.Empty, true); } catch (ArgumentException) { whole = false; } };
-            try { light.Set(Color.FromArgb(10, 30, 40), 96, new(160, 120), 320, 240, new(320, 240)); light.Set(Color.FromArgb(10, 60, 40), 96, new(160, 120), 320, 240, new(320, 240)); } finally { Backdrop.TestMaking = null; }
+            try { light.Set(Color.FromArgb(10, 30, 40), 96, new(160, 120), 320, 240); light.Set(Color.FromArgb(10, 60, 40), 96, new(160, 120), 320, 240); } finally { Backdrop.TestMaking = null; }
             check(whole && asked == 2, $"the light stays whole while the next one is made {look} {asked}");
         }
         // A dialog has one light from edge to edge.

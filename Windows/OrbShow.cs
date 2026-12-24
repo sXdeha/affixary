@@ -432,7 +432,7 @@ internal static partial class Orb
     internal static void Splinter(Graphics g, float x, float y, float s, float turn, Color ink, float show)
     {
         var state = g.Save(); g.TranslateTransform(x, y); g.RotateTransform(turn * 57);
-        using var brush = new SolidBrush(Color.FromArgb((int)(255 * Math.Clamp(show * 1.4f, 0, 1)), ink)); using var lit = new Pen(Color.FromArgb((int)(200 * show), 255, 236, 200), .8f);
+        using var brush = new SolidBrush(Color.FromArgb((int)(255 * Math.Clamp(show * 1.4f, 0, 1)), ink)); using var lit = new Pen(Fade(Warm(255, 236, 200), 200 * show), .8f);
         PointF[] at = [new(-s, -s * .3f), new(s * .9f, -s * .5f), new(s * .2f, s * .6f)];
         g.FillPolygon(brush, at); g.DrawLine(lit, at[0], at[1]);
         g.Restore(state);

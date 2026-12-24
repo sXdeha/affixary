@@ -1,0 +1,200 @@
+#if VERIFY_UI
+using System.Runtime.InteropServices;
+using static Lens.VerifyPolish;
+namespace Lens;
+
+/// <summary>The window itself: its own corner instead of a title bar, the page that follows a pulled edge, the light of the menu, the search and the dock.</summary>
+internal static class VerifyWindow
+{
+    [DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr window, int msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr to, uint flags);
+    // The window as it stands on the desktop, without the frame of Windows.
+    static Bitmap Shot(Home home)
+    {
+        Application.DoEvents();
+        using var all = new Bitmap(home.Width, home.Height);
+        using (var g = Graphics.FromImage(all)) { var hdc = g.GetHdc(); PrintWindow(home.Handle, hdc, 2); g.ReleaseHdc(hdc); }
+        var at = home.PointToScreen(Point.Empty); var shot = new Bitmap(home.ClientSize.Width, home.ClientSize.Height);
+        using (var g = Graphics.FromImage(shot)) g.DrawImage(all, home.Left - at.X, home.Top - at.Y);
+        return shot;
+    }
+    const string Boots = "Item Class: Boots\nRarity: Rare\nStorm Trail\nLeather Boots\n--------\nEvasion Rating: 33\n--------\nItem Level: 31\n--------\n+10 to maximum Life\n+30% to Fire Resistance";
+
+    internal static void Run(string folder, Action<bool, string> check)
+    {
+        bool? old = ActionButton.MotionOverride; ActionButton.MotionOverride = true;
+        string at = Path.Combine(folder, "window-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            foreach (var (language, small) in new[] { ("tr", false), ("en", true) })
+            {
+                string where = language + (small ? " compact" : "");
+                var state = new State { ShowOverlay = false, QuickChecks = false, ReplySound = false, ChatMode = false, UiLanguage = language, ReplyLanguage = language, CompactView = small, Theme = Orb.On ? Orb.Id : Orb.BlackId };
+                Words.Apply(state); state.Active.Level = state.Active.SheetLevel = 48; state.Active.Record("Boots", Reader.Parse(Boots));
+                using var app = new Session(new Store(at + where.Replace(' ', '-')), state, () => throw new Exception("Unexpected clipboard access")) { TestBridge = true };
+                foreach (string name in new[] { "Gale Hold", "Işık Çemberi", "Doom Grip" }) app.Recent.Add(Reader.Parse(Boots.Replace("Storm Trail", name)));
+                using var home = new Home(app, 7) { StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, Opacity = .01 };
+                app.Window = home; home.Show(); Until(() => home.TestDock.Visible, 2000); Until(() => false, 500);
+                home.Location = new(140, 90);
+                Frame(home, folder, where, check);
+                home.Opacity = 1; home.Location = new(-6000, 100); Until(() => false, 60);
+                Tiles(home, where, check);
+                Pull(home, app, folder, where, check);
+                Light(home, where, check);
+                Search(home, app, folder, where, check);
+                Gallery(home, state, folder, small, check);
+                check(Until(() => !MotionClock.Active, 6000), "nothing runs in a window that rests " + where);
+                home.Close();
+            }
+        }
+        finally { ActionButton.MotionOverride = old; foreach (string made in Directory.GetDirectories(folder, "window-*")) Directory.Delete(made, true); }
+    }
+
+    static void Frame(Home home, string folder, string where, Action<bool, string> check)
+    {
+        var client = home.RectangleToScreen(home.ClientRectangle); int side = client.Left - home.Left;
+        check(client.Top == home.Top && side > 0 && home.Right - client.Right == side && home.Bottom - client.Bottom == side, $"the page begins at the upper edge of the window {where} {home.Bounds} {client}");
+        var size = home.ClientSize; home.ClientSize = size;
+        check(home.ClientSize == size, $"the size of the page is kept {where} {size} {home.ClientSize}");
+        var corner = home.Corner;
+        check(corner.Count == 3 && corner.All(b => b.Visible) && corner[2].Right <= home.ClientSize.Width, "three buttons stand in the corner " + where);
+        var menu = home.Controls.OfType<Sheet>().First(s => s.Top == 0);
+        string over = string.Join(" ", menu.Controls.Cast<Control>().Where(c => corner.Any(b => b.Bounds.IntersectsWith(c.Bounds))).Select(c => c.Text + c.Bounds));
+        check(over == "", "nothing of the menu lies under them " + where + over);
+        int mid = corner[1].Left + corner[1].Width / 2, line = corner[1].Top + corner[1].Height / 2;
+        check(home.TestHit(new(mid, line)) == 9 && home.TestHit(new(mid - 200, 2)) == 12 && home.TestHit(new(2, 2)) == 13 && home.TestHit(new(home.ClientSize.Width - 2, 2)) == 14 && home.TestHit(new(4, line)) == 2 && home.TestHit(new(300, 300)) == 1, "the bar moves the window and its edge pulls it " + where);
+        IntPtr To(Point p) { p = home.PointToScreen(p); return (IntPtr)((p.Y & 0xFFFF) << 16 | p.X & 0xFFFF); }
+        check(SendMessageW(menu.Handle, 0x0084, 0, To(new(4, line))) == -1 && SendMessageW(home.Handle, 0x0084, 0, To(new(4, line))) == 2, "the empty part of the menu belongs to the window " + where);
+        // Each picture is drawn at every moment of its movement.
+        using (var sheet = new Bitmap(8 * 72, 4 * 64)) using (var g = Graphics.FromImage(sheet))
+        {
+            g.Clear(Color.Black);
+            for (int row = 0; row < 4; row++) for (int i = 0; i < 8; i++)
+            {
+                float t = i / 7f;
+                FrameButton.Render(g, new(i * 72, row * 64, 72, 64), 2, row switch { 0 => FrameButton.Part.Least, 3 => FrameButton.Part.Close, _ => FrameButton.Part.Most }, row == 2 ? 0 : t, 0, row == 2 ? t : 0, row == 2 ? 0 : t);
+            }
+            sheet.Save(Path.Combine(folder, "window-icons.png"));
+        }
+        corner[1].Hover(true);
+        check(corner[1].Moving && Until(() => !corner[1].Moving, 2000) && corner[1].TestState is { Light: 1, Move: 1 }, "a button lights up and comes to rest " + where);
+        corner[1].Hover(false); Until(() => !corner[1].Moving, 2000);
+        check(corner[1].TestState is { Light: 0, Move: 0 }, "and its light goes out " + where);
+        var rest = home.Bounds; corner[1].Run();
+        check(Until(() => home.TestMorph == null && home.WindowState == FormWindowState.Maximized, 3000) && Until(() => !corner[1].Moving, 2000) && corner[1].TestState.Turn == 1, "the middle button fills the monitor and turns " + where);
+        var area = Screen.FromControl(home).WorkingArea; client = home.RectangleToScreen(home.ClientRectangle);
+        check(client.Top == area.Top && client.Left == area.Left && client.Right == area.Right && area.Bottom - client.Bottom is >= 0 and <= 2, $"the page fills the free area exactly {where} {client} {area}");
+        corner[1].Run();
+        check(Until(() => home.TestMorph == null && home.WindowState == FormWindowState.Normal, 3000) && home.Bounds == rest, "and brings the window back " + where);
+        Until(() => !corner[1].Moving, 2000);
+    }
+
+    static void Tiles(Home home, string where, Action<bool, string> check)
+    {
+        var dock = home.TestDock; int n = dock.Tiles.Length; float middle = dock.Width / dock.TestUnit / 2; string off = "";
+        for (int i = 0; i < n; i++)
+        {
+            dock.ForceMotion = true; dock.TestPointer(dock.TestMiddle(i), GearDock.FullHeight - 40); dock.TestAdvance(700);
+            var tiles = dock.Tiles; float left = middle - tiles[0].Left, right = tiles[^1].Left + tiles[^1].Size - middle;
+            if (Math.Abs(left - right) > .1f) off += $" {i}:{left:0.0}/{right:0.0}";
+            // The tile under the pointer is still the one that was pointed at.
+            float point = dock.TestMiddle(i); if (Enumerable.Range(0, n).Any(j => j != i && j != 5 && tiles[j].Size > tiles[i].Size) || tiles[i].Size < 60 || point < tiles[i].Left || point > tiles[i].Left + tiles[i].Size) off += $" {i} lost {tiles[i]} {point} {string.Join(",", tiles.Select(t => (int)t.Size))}";
+        }
+        check(off == "", "the bar of the dock stays in the middle while its tiles grow " + where + off);
+        dock.TestLeave(); dock.TestAdvance(900); dock.ForceMotion = false;
+    }
+
+    static void Pull(Home home, Session app, string folder, string where, Action<bool, string> check)
+    {
+        var rest = home.Bounds;
+        foreach (int page in new[] { 7, 4, 8, 0 })
+        {
+            home.Go(page, fromKeyboard: true); Until(() => home.TestMorph == null && !home.TestStage.IsAnimating, 2000);
+            int dpi = home.TestBody.ScaleDpi; var body = home.TestBody; bool same = true, black = false; double slow = 0;
+            SendMessageW(home.Handle, 0x0231, 0, 0);
+            for (int i = 1; i <= 24; i++)
+            {
+                long begun = System.Diagnostics.Stopwatch.GetTimestamp();
+                home.Bounds = new(rest.X, rest.Y, rest.Width + i * 14, rest.Height + i * 9);
+                if (i > 1) slow = Math.Max(slow, System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds);
+                same &= home.TestMorph is { Pulled: true, Visible: true } m && m.Size == home.ClientSize && home.TestBody == body;
+                if (i == 24 && page != 0) using (var shot = Shot(home)) { shot.Save(Path.Combine(folder, $"window-pull-{page}{(where.Length > 2 ? "-compact" : "")}.png")); black = VerifyPolish.Glow(shot) < 1; }
+            }
+            check(same && !black, $"page {page} follows the edge as one picture {where}");
+            File.AppendAllText(Path.Combine(folder, "window.txt"), $"{where} page {page}: dearest step {slow:0.0} ms\n");
+            check(Until(() => home.TestMorph is { Pulled: false }, 1500) && home.TestBody != body && home.TestBody.ScaleDpi > dpi, $"when the hand rests the page is laid out larger {where} {page} {dpi} {home.TestBody.ScaleDpi}");
+            // The hand goes on before the change is over, then lets go.
+            home.Bounds = new(rest.X, rest.Y, rest.Width + 100, rest.Height + 60);
+            check(home.TestMorph is { Pulled: true }, $"it can go on at once {where} {page}");
+            home.Bounds = rest; SendMessageW(home.Handle, 0x0232, 0, 0);
+            check(Until(() => home.TestMorph == null, 2000) && home.Bounds == rest && home.TestBody.ScaleDpi == dpi && home.TestExtent == home.ClientSize, $"it comes back as it was {where} {page}");
+            check(home.TestBody.Parent!.Right == home.ClientSize.Width && home.Corner[2].Right <= home.ClientSize.Width && home.Corner[2].Right > home.ClientSize.Width - 30, $"every part has its new place {where} {page}");
+        }
+        // One pull and one jump to the same size end in the same picture: nothing of an earlier size is left.
+        home.Go(4, fromKeyboard: true); Until(() => false, 80);
+        var wide = new Rectangle(rest.X, rest.Y, rest.Width + 220, rest.Height + 90);
+        home.Bounds = wide; Until(() => !MotionClock.Active, 2000); using var jumped = Shot(home); home.Bounds = rest; Until(() => !MotionClock.Active, 2000);
+        SendMessageW(home.Handle, 0x0231, 0, 0);
+        for (int i = 1; i <= 11; i++) { home.Bounds = new(rest.X, rest.Y, rest.Width + 20 * i, rest.Height + 90 * i / 11); if (i % 4 == 0) Until(() => false, 200); }
+        SendMessageW(home.Handle, 0x0232, 0, 0); Until(() => home.TestMorph == null && !MotionClock.Active, 3000);
+        using (var pulled = Shot(home))
+        {
+            int differ = 0; for (int y = 0; y < pulled.Height; y += 2) for (int x = 0; x < pulled.Width; x += 2) if (Math.Abs(pulled.GetPixel(x, y).G - jumped.GetPixel(x, y).G) > 6) differ++;
+            pulled.Save(Path.Combine(folder, "window-pulled.png"));
+            check(pulled.Size == jumped.Size && differ == 0, $"a pulled window has no marks of its way {where} {differ}");
+        }
+        home.Bounds = rest; Until(() => !MotionClock.Active, 2000);
+    }
+
+    static void Light(Home home, string where, Action<bool, string> check)
+    {
+        home.Go(7, fromKeyboard: true); Until(() => !MotionClock.Active, 3000);
+        var menu = home.Controls.OfType<Sheet>().First(s => s.Top == 0);
+        ActionButton Tab(int id) => menu.Controls.OfType<ActionButton>().First(b => b.Tag is int t && t == id);
+        var build = Tab(7); var past = Tab(8);
+        check(build.TestOpen == 1 && past.TestOpen == 0 && build.Font.Equals(past.Font), "only the light tells which page is open " + where);
+        home.Go(8);
+        var seen = new List<(float Old, float New)>();
+        Until(() => { seen.Add((build.TestOpen, past.TestOpen)); return build.TestOpen == 0 && past.TestOpen == 1; }, 3000);
+        var steps = seen.Distinct().ToArray();
+        check(steps.Length > 8 && steps.All(s => Math.Abs(s.Old + s.New - 1) < .12f) && steps.Zip(steps.Skip(1)).All(p => p.Second.New >= p.First.New), $"the light passes from one name to the other without a dark moment {where} {steps.Length}");
+        home.Go(7); Until(() => build.TestOpen > .4f, 1500); float turn = build.TestOpen; home.Go(8);
+        check(Math.Abs(build.TestOpen - turn) < .15f, $"a second press takes the light from where it is {where}");
+        Until(() => !MotionClock.Active, 3000);
+    }
+
+    // Pictures for a person: every accent, both faces, the smallest and a large window.
+    static void Gallery(Home home, State state, string folder, bool small, Action<bool, string> check)
+    {
+        string look = small ? "compact-" : ""; var rest = home.Bounds;
+        void Take(int page, string name) { home.Go(page, fromKeyboard: true); Until(() => false, 40); Until(() => !MotionClock.Active, 3000); check(home.TestDock.Visible == (page is 0 or 1 or 2 or 7), $"the dock does not stay over a page without one {name}"); Until(() => false, 60); using var shot = Shot(home); shot.Save(Path.Combine(folder, $"g-{look}{name}.png")); }
+        if (small) { Take(0, "home"); Take(7, "build"); Take(4, "settings"); return; }
+        foreach (string accent in new[] { "violet", "cyan", "gold" }) { home.SetAccent(accent); Take(7, "build-" + accent); Take(4, "settings-" + accent); }
+        home.SetFace(Obsidian.Booked ? "sans" : "book"); Take(7, "build-face"); Take(4, "settings-face"); Take(8, "history-face"); home.SetFace("");
+        Until(() => home.TestMorph == null, 2000); home.ClientSize = new(800, 520); check(home.ClientSize == new Size(800, 520), "the smallest window is allowed " + home.ClientSize + home.MinimumSize); Take(7, "build-small"); Take(4, "settings-small");
+        home.ClientSize = new(1700, 1050); Take(7, "build-large"); Take(4, "settings-large"); Take(8, "history-large");
+        home.Bounds = rest; home.TestDock.TestPointer(home.TestDock.TestMiddle(2), GearDock.FullHeight - 40); home.Go(7, fromKeyboard: true); Until(() => false, 300);
+        home.TestDock.ForceMotion = true; home.TestDock.TestPointer(home.TestDock.TestMiddle(2), GearDock.FullHeight - 40); home.TestDock.TestAdvance(800);
+        using (var dock = Shot(home)) dock.Save(Path.Combine(folder, "g-dock.png"));
+        home.TestDock.TestLeave(); home.TestDock.TestAdvance(900); home.TestDock.ForceMotion = false;
+        home.SetAccent("violet"); Until(() => home.TestMorph == null, 2000); using (var hue = Popup.Preview(home.TestApp, 96)) hue.Save(Path.Combine(folder, "g-panel-violet.png")); home.SetAccent("gold");
+        using var panel = Popup.Preview(home.TestApp, 96); panel.Save(Path.Combine(folder, "g-panel.png"));
+    }
+
+    static void Search(Home home, Session app, string folder, string where, Action<bool, string> check)
+    {
+        home.Go(8, fromKeyboard: true); Until(() => false, 60);
+        TextBox Box() => home.TestBody.Controls.OfType<TextBox>().Single();
+        int Rows() => home.TestBody.Controls.OfType<ActionButton>().Count(b => b.Text == Words.Inspect);
+        check(Rows() == 3 && Box().PlaceholderText == Words.SearchItems, "the history has a field for names " + where);
+        home.SearchHistory(); Box().Text = "gale";
+        check(Rows() == 1 && Box().Text == "gale" && home.ActiveControl == Box(), $"a part of a name is enough and the caret stays {where} {Rows()}");
+        using (var shot = Shot(home)) shot.Save(Path.Combine(folder, $"window-search{(where.Length > 2 ? "-compact" : "")}.png"));
+        Box().Text = "zzz"; check(Rows() == 0, "a name nobody has shows nothing " + where);
+        Box().Text = "isik"; int plain = Rows(); Box().Text = "ışık"; check(Rows() == 1 && plain == 1, $"Turkish letters are found {where} {plain}");
+        Box().Text = ""; check(Rows() == 3, "an empty field shows everything again " + where);
+        Box().Text = "gale"; home.Go(7, fromKeyboard: true); home.Go(8, fromKeyboard: true); check(Rows() == 3 && Box().Text == "", "the next visit starts without a search " + where);
+        check(!home.Controls.OfType<Sheet>().First(s => s.Top == 0).Controls.OfType<ActionButton>().Any(b => b.Symbol == "\uE721"), "the menu has no search button " + where);
+    }
+}
+#endif

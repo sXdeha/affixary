@@ -17,7 +17,7 @@ internal static class Program
         Application.ThreadException+=(_,e)=>{
             #if VERIFY_UI
             // In a test nobody closes a box, so the fault is written down and counted.
-            if(Environment.GetEnvironmentVariable("LENS_ERRORS") is {Length:>0} errors){File.AppendAllText(errors,e.Exception+"\n\n");return;}
+            if(Environment.GetEnvironmentVariable("LENS_ERRORS") is {Length:>0} errors){File.AppendAllText(errors,e.Exception+"\n"+Environment.StackTrace+"\n\n");return;}
             #endif
             if(Session.Live is {} live)live.Fault();
             else MessageBox.Show(e.Exception.Message,"Affixary");

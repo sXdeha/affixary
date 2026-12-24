@@ -27,8 +27,8 @@ internal static class VerifyOrb
 
     static void Colors(Action<bool, string> check)
     {
-        Obsidian.Dress(new State { Theme = Orb.Id, Accent = "emerald", AeroAccent = "cyan" });
-        check(Orb.On && !Aero.On && Obsidian.Void.ToArgb() == Color.Black.ToArgb(), "Obsidian stands on pure black");
+        Obsidian.Dress(new State { Theme = Orb.Id, Accent = "emerald" });
+        check(Orb.On && Obsidian.Void.ToArgb() == Color.Black.ToArgb(), "Obsidian stands on pure black");
         // The page is darkest at the edge and has its light behind the orb, so the text is measured there.
         foreach (var ink in new[] { Obsidian.Equip, Obsidian.Sell, Obsidian.Brass, Obsidian.ItemGold })
         {
@@ -37,7 +37,7 @@ internal static class VerifyOrb
             check(text >= 5.5 && quiet >= 4.5 && verdict >= 3.7, $"text can be read in Obsidian on {ground.R},{ground.G},{ground.B}: ink {text:0.0} muted {quiet:0.0} verdict {verdict:0.0}");
         }
         Obsidian.Dress(new State());
-        check(!Orb.On && !Aero.On, "an older record without a look stays black");
+        check(!Orb.On, "an older record without a look stays black");
         Obsidian.Dress(State.Fresh());
         check(Orb.On, "a new installation starts in Obsidian");
     }
@@ -198,10 +198,10 @@ internal static class VerifyOrb
         home.TestBody.Globe!.Stir(1.6f);
         check(home.TestOrb is { } orb && Math.Abs(orb.Shown.X - orb.Real.X) < 1 && Math.Abs(orb.Shown.Y - orb.Real.Y) < 1 && orb.Real.X > 100, "an orb that was touched leaves from where it stands " + home.TestOrb);
         home.Go(4);
-        foreach (string look in new[] { Aero.Id, Orb.Id, Aero.Plain, Orb.Id })
+        foreach (string look in new[] { Orb.BlackId, Orb.Id, Orb.BlackId, Orb.Id })
         {
             home.SetTheme(look);
-            check(VerifyPolish.Until(() => home.TestMorph == null, 3000) && state.Theme == look && Orb.On == (look == Orb.Id) && Aero.On == (look == Aero.Id), "the window changes to " + look);
+            check(VerifyPolish.Until(() => home.TestMorph == null, 3000) && state.Theme == look && Orb.On == (look == Orb.Id), "the window changes to " + look);
         }
         check(new Store(at).Load().Theme == Orb.Id && state.Accent == "gold", "the look is saved and the accent of black is kept");
         ActionButton.MotionOverride = false; home.Go(0); home.RefreshPage();

@@ -81,7 +81,6 @@ public static partial class Words {
     public static string StatsRow=>English?"Character stats":"Karakter değerleri";
     public static string[] FirstSteps=>English?["Copy the gear you wear with Ctrl+C.","Copy an item you found.","See the verdict on top of the game."]:
         ["Üzerindeki eşyaları Ctrl+C ile kopyala.","Bulduğun eşyayı kopyala.","Kararı oyunun üstünde gör."];
-    public static string[] PaletteGroups=>English?["Page","Action","Character"]:["Ekran","Komut","Karakter"];
     public static string HelpBridge(string key)=>English?
         $"Paste the draft into chat and send it. Copy the full reply and press {key}.":$"Taslağı sohbete yapıştırıp gönder. Yanıtın tamamını kopyala ve {key} tuşlarına bas.";
     public static string DraftHeader=>English?"F8  Review":"F8  İncele";

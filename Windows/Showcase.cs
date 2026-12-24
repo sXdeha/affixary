@@ -170,8 +170,6 @@ internal static class Showcase
             Rest(900); Take(home.Handle, home.Width, home.Height, "home");
             using (var menu = Home.BuildMenu(_ => { }, ["Inspect clipboard", "Compare vendor items", "Session summary"], 96))
             { menu.AutoClose = false; menu.Show(home, new Point(330, 200)); Rest(500); Take(menu.Handle, menu.Width, menu.Height, "menu"); menu.Close(); }
-            home.TestPalette(); Rest(500);
-            foreach (var form in Application.OpenForms.OfType<CommandPalette>().ToArray()) { Take(form.Handle, form.Width, form.Height, "palette"); form.Close(); }
             using (var pop = new Popup(app, null, "GPT  /  ", app.Replies) { TestOffscreen = true, TestAnimation = true, Demo = true })
             {
                 pop.Display(); Rest(1600);
@@ -253,12 +251,12 @@ internal static class Showcase
             using (var b = PairPanel(pair, true))
                 Beside(a, b, Path.Combine(folder, "pair.png"), Color.FromArgb(52, 92, 72));
             // The other looks come last, so that they cannot touch the other pictures.
-            Words.Apply(app.S); app.S.Theme = Aero.Plain; Obsidian.Dress(app.S);
+            Words.Apply(app.S); app.S.Theme = Orb.BlackId; Obsidian.Dress(app.S);
             using var black = Page(0, 0);
-            app.S.Theme = Aero.Id; Obsidian.Dress(app.S);
-            using var aero = Page(0, 0);
-            Beside(black, aero, Path.Combine(folder, "looks.png"), Color.FromArgb(38, 74, 100));
-            app.S.Theme = Aero.Plain; Obsidian.Dress(app.S);
+            app.S.Theme = Orb.Id; Obsidian.Dress(app.S);
+            using var orb = Page(0, 0);
+            Beside(orb, black, Path.Combine(folder, "looks.png"), Color.FromArgb(38, 74, 100));
+            app.S.Theme = Orb.BlackId; Obsidian.Dress(app.S);
         }
         catch (Exception e) { File.WriteAllText(Path.Combine(folder, "error.txt"), e.ToString()); }
         if (Directory.Exists(root)) Directory.Delete(root, true);

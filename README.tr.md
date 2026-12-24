@@ -26,11 +26,11 @@ Eşyanın üzerinde **Ctrl+C**'ye bas. Affixary onu üzerindekiyle karşılaşt�
 
 Bu örnekte yüzük 30% Fire Resistance düşürüyor, biraz önce kopyalanan çizme onu geri getiriyor. Sağdaki açık kart, iki değişimden sonra ne kadar vuruşa dayanacağını gösteriyor. Görseller İngilizce, uygulama Türkçe de çalışır.
 
-## Üç görünüm
+## İki görünüm
 
-Yukarıdaki görseller **Obsidyen** görünümüdür, yeni kurulumlar onunla açılır. Demir, para ve cam seslerini uygulama kendisi üretir. **Ayarlar → Genel → Tema** bölümünde iki görünüm daha var: OLED ekranlar için sade **Siyah** ve 2000'lerin sonundaki parlak cam havasını özleyenler için **Aero**. Sayfalar ve düğmeler aynı yerde kalır, oyundaki kart da görünümle değişir.
+Yukarıdaki görseller **Obsidyen** görünümüdür, yeni kurulumlar onunla açılır. Demir, para ve cam seslerini uygulama kendisi üretir. **Ayarlar → Genel** bölümünde OLED ekranlar için sade **Siyah** görünüm, altı vurgu rengi ve iki yazı tipi de var. Sayfalar ve düğmeler aynı yerde kalır, oyundaki kart da görünümle değişir.
 
-![Aynı karar Siyah görünümde ve mavi gökyüzü, çimen ve baloncuklarla Aero görünümünde](docs/images/looks.png)
+![Aynı karar Obsidyen ve Siyah görünümde](docs/images/looks.png)
 
 ## Başlarken
 

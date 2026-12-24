@@ -26,25 +26,23 @@ internal sealed partial class Home : Form
         boxes.Single(b => b.AccessibleName == Words.ApiKey).Text = key;
         body.Controls.OfType<ActionButton>().Single(b => b.Kind == "primary").Exercise();
     }
-    internal void TestSize(int w, int h) { _ = Handle; ready = false; MinimumSize = Size.Empty; ClientSize = new Size(D(w), D(h)); }
+    internal void TestSize(int w, int h) { _ = Handle; ready = false; MinimumSize = Size.Empty; ClientSize = new Size(Plain(w), Plain(h)); }
     internal void TestOpen(int page) { _ = Handle; ready = true; Go(page); }
     int BaseDpi => TestDpi > 0 ? TestDpi : DeviceDpi;
     #else
     int BaseDpi => DeviceDpi;
     #endif
     // Compact view draws every page at nine tenths. The smallest text stays at 11 pixels on a normal display.
-    int UiDpi => (int)Math.Round(PlainDpi * (Filled ? Growth(Extent) : 1));
+    // Text and spacing grow and shrink with the window, see WindowPull.cs.
+    int UiDpi => DpiFor(Extent);
     int PlainDpi => Compact ? (int)Math.Round(BaseDpi * .9) : BaseDpi;
-    // A window that fills the monitor shows the same page larger instead of the same page with more black around it.
-    bool Filled => fills ?? WindowState == FormWindowState.Maximized;
-    double Growth(Size size) => Math.Round(Math.Clamp(Math.Min(size.Width * 96d / PlainDpi / 1300, size.Height * 96d / PlainDpi / 850), 1, 1.5) * 20) / 20;
     bool Compact => S.CompactView;
     int D(int n) => (int)Math.Round(n * UiDpi / 96d);
     int Logical(int px) => (int)Math.Round(px * 96d / UiDpi);
     internal int Page { get; private set; }
     bool ready;
     int NavHeight => Compact ? 44 : 62;
-    int LayoutWidth => Math.Clamp(Logical(Extent.Width) - (Compact ? 36 : 64), 620, 1112);
+    int LayoutWidth => WidthFor(Extent);
     int draft = -1;
     string? expanded;
 
@@ -75,7 +73,7 @@ internal sealed partial class Home : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { StopSampling(); StopGlide(); StopArrival(); prepared?.Dispose(); EndMorph(); hints.Dispose(); }
+        if (disposing) { StopSampling(); StopGlide(); StopArrival(); prepared?.Dispose(); pause?.Dispose(); stone?.Dispose(); EndMorph(); ready = false; hints.Dispose(); }
         base.Dispose(disposing);
         if (disposing) { Light.Dispose(); strip?.Dispose(); }
     }
@@ -95,10 +93,10 @@ internal sealed partial class Home : Form
         SizeChanged += (_, _) => SyncSampler();
         KeyDown += (_, e) =>
         {
-            if (ActiveControl is not TextBox && e.Control && !e.Alt && e.KeyCode == Keys.K)
+            if (ActiveControl is not TextBox && e.Control && !e.Alt && e.KeyCode is Keys.F or Keys.K)
             {
                 e.SuppressKeyPress = true;
-                OpenCommandPalette();
+                SearchHistory();
                 return;
             }
             if (ActiveControl is not TextBox && e.Control && !e.Alt)
@@ -125,11 +123,14 @@ internal sealed partial class Home : Form
             FitWindow(area);
             CenterToScreen(); ready = true; RefreshPage();
         };
-        ResizeEnd += (_, _) => { if (morph == null && WindowState == FormWindowState.Normal) resting = Bounds; ResizeContent(true); };
+        ResizeEnd += (_, _) => { holding = false; Land(); if (morph == null && WindowState == FormWindowState.Normal) resting = Bounds; ResizeContent(true); };
         bool minimized = false;
         SizeChanged += (_, _) =>
         {
-            if (!ready || morph != null) return;
+            if (!ready) return;
+            if (holding && Visible && WindowState == FormWindowState.Normal && lastWindowState == WindowState && morph is null or { Pulled: true } or { Goal: null } or { Calm: true }) { resting = Bounds; Pull(); return; }
+            if (morph is { Calm: true }) EndMorph();
+            if (morph != null) return;
             if (WindowState == FormWindowState.Minimized) { minimized = true; return; }
             if (minimized && Page == 0) { minimized = false; RefreshPage(); return; }
             bool jumped = WindowState != lastWindowState; lastWindowState = WindowState;
@@ -158,15 +159,6 @@ internal sealed partial class Home : Form
         return new Size(Math.Min(wanted.Width, area.Width - Edge(40)), Math.Min(wanted.Height, area.Height - Edge(68)));
     }
 
-    // Set by a page that holds typed text, so a new layout starts from the same values.
-    Action? keepForm;
-    void Rebuild() { keepForm?.Invoke(); RefreshPage(); }
-
-    internal void OpenCommandPalette()
-    {
-        using var palette = new CommandPalette(app, this);
-        palette.ShowDialog(this);
-    }
 
     #if VERIFY_UI
     internal void TestOfferNavigation(Action<bool, string> check)
@@ -275,7 +267,7 @@ internal sealed partial class Home : Form
     {
         _ = Handle;
         ready = false;
-        ClientSize = new Size(D(width), D(height));
+        ClientSize = new Size(Plain(width), Plain(height));
         ready = true;
         SelectChatTab(tab); Go(page);
         if (page == 8 && tab == 1) { showChanges = true; RefreshPage(); }
@@ -292,6 +284,7 @@ internal sealed partial class Home : Form
         nav.DrawToBitmap(image, nav.Bounds);
         body.DrawToBitmap(image, new Rectangle(origin, body.Size));
         DrawDock(image, false);
+        using (var canvas = Graphics.FromImage(image)) foreach (var b in corner) b.Stand(canvas);
         nav.Dispose(); body.Dispose(); ready = false;
         image.Save(path, System.Drawing.Imaging.ImageFormat.Png);
     }
@@ -317,7 +310,6 @@ internal sealed partial class Home : Form
     internal void TestStep(int n) { pendingStageKind = StageTransitionKind.ItemTurn; pendingStageDir = Math.Sign(n); replyIndex += n; RefreshPage(); }
     internal WindowMorph? TestMorph => morph;
     internal Size TestExtent => Extent;
-    internal void TestPalette() => new CommandPalette(app, this) { StartPosition = FormStartPosition.Manual, Location = new(-3800, 200) }.Show(this);
     internal void TestGlide(int y) => GlideTo(y);
     internal void TestPressSwitch() => askToggle!.TestPress();
     internal ActionButton TestSwitch => askToggle!;
@@ -362,7 +354,7 @@ internal sealed partial class Home : Form
         {
             ActionButton.MotionOverride = true;
             _ = Handle; ready = false;
-            ClientSize = new Size(D(928), D(624));
+            ClientSize = new Size(Plain(928), Plain(624));
             ready = true;
 
             // 1. Keyboard shortcut navigation must bypass motion
@@ -456,26 +448,19 @@ internal sealed partial class Home : Form
 
     void ResizeContent(bool settled = false)
     {
+        if (Disposing || IsDisposed) return;
         if (!ready || host == null) return;
-        if (navState.Dpi != UiDpi) { Rebuild(); return; }
-        if (Page is 3 or 4 or 11)
-        {
-            // Keep in-progress fields alive while the frame changes width.
-            PlaceLight();
-            host.Bounds = HostBounds();
-            if (settled && body.W != LayoutWidth && ActiveControl is not TextBox) { Rebuild(); return; }
-            body.Location = new Point(Beside(Math.Max(D(16), (host.Width - body.Width) / 2)), D(Compact ? 10 : 20));
-            RefreshNavigation();
-            return;
-        }
-        if (nav.Width != Extent.Width || body.W != LayoutWidth || host.Bounds != HostBounds() || navState.Compact != Compact)
-            RefreshPage();
+        if (laid == Extent && navState.Dpi == UiDpi && navState.Compact == Compact && host.Bounds == HostBounds()) return;
+        // Nothing of the old layout stays: a page that is only pushed aside keeps marks where its parts have been.
+        if (!settled) navFromKeyboard = true;
+        Rebuild();
+        host.Invalidate(true); Invalidate(false);
     }
 
     internal void Go(int page, bool fromKeyboard = false)
     {
         navFromKeyboard = fromKeyboard;
-        if (page != 8) { historyPage = 0; showChanges = false; }
+        if (page != 8) { historyPage = 0; showChanges = false; historyQuery = ""; }
         if (page != 4 || Page != 4) { settingsCategory = 0; settingsMore = false; apiDraft = null; settingsNote = ""; settingsWarn = false; }
         if (page != 7 && page != 5) lastResPage = -1;
         draft = -1; expanded = null; Page = page; RefreshPage();
@@ -491,7 +476,7 @@ internal sealed partial class Home : Form
     // The slots of the active set, in the order they lie on the dock.
     bool DockPage => Page is 0 or 1 or 2 or 7;
     // A short window gets a smaller dock, so the page keeps most of the height.
-    float DockScale => UiDpi / 96f * Math.Clamp(Logical(Extent.Height) / 600f, .74f, 1f);
+    float DockScale => DockFor(Extent);
     int DockSpace => DockPage ? (int)Math.Ceiling(GearDock.Reserve * DockScale) : 0;
     // Where the margin is narrower than the scroll bar, the page moves aside for it.
     int Beside(int left) => body.Height + D(Compact ? 10 : 20) <= HostBounds().Height ? left : Math.Max(0, Math.Min(left, Extent.Width - SystemInformation.VerticalScrollBarWidth - body.Width));
@@ -549,9 +534,7 @@ internal sealed partial class Home : Form
     }
 
     // Violet behind the plans, the color of the verdict behind a verdict, almost nothing behind lists and settings.
-    void PlaceLight() => Light.Set(Light.Ink == Color.Empty ? Backdrop.Shade(Gold, .17f) : Light.Ink, UiDpi, LightCenter, window: Extent, view: Scenery);
-    // Bubbles rise beside a verdict. A pane that reaches to the sides needs that room for itself.
-    Aero.View Scenery => !DockPage ? Aero.View.Quiet : body is { IsDisposed: false } page && page.CardWide > Extent.Width * 96 / Math.Max(1, UiDpi) - 200 ? Aero.View.Shore : Aero.View.Meadow;
+    void PlaceLight() => Light.Set(Light.Ink == Color.Empty ? Backdrop.Shade(Gold, .17f) : Light.Ink, UiDpi, LightCenter);
     Point LightCenter => Orb.On && DockPage && body is { IsDisposed: false, Globe: { } globe } page ?
         new(host.Left + page.Left + globe.Left + globe.Width / 2, host.Top + page.Top - host.AutoScrollPosition.Y + globe.Top + globe.Height / 2) : new(Extent.Width / 2, D(NavHeight) + (Extent.Height - D(NavHeight)) * 34 / 100);
 
@@ -595,14 +578,12 @@ internal sealed partial class Home : Form
                 if (id == 4) b.Kind = selected ? "on" : "quiet";
                 else
                 {
-                    bool leaves = !selected && b.Kind == "navOn";
-                    b.Kind = selected ? "navOn" : "nav";
-                    if (leaves) b.Dim();
-                    b.Font = nav.FontAt(Compact ? 13 : 14, selected);
+                    b.Pass(selected);
                 }
                 b.Invalidate();
             }
             navSection = section;
+            stone?.To(section);
             return;
         }
         if (nav != null && !nav.IsDisposed)
@@ -613,12 +594,12 @@ internal sealed partial class Home : Form
         navState = state; navSection = section; navAuto = auto;
         int w = Logical(Extent.Width), h = NavHeight;
         int left = (w - LayoutWidth) / 2;
-        nav = new Sheet(UiDpi, Black, app.Fonts) { W = w, Bounds = new(0, 0, Extent.Width, D(h)) };
+        nav = new Sheet(UiDpi, Black, app.Fonts) { W = w, Bounds = new(0, 0, Extent.Width, D(h)), Bar = Framed };
         if (Orb.On)
         {
             // A thin line of gold closes the bar.
-            float mid = Extent.Width / 2f, reach = Math.Min(Extent.Width * .46f, D(560)), at = D(h) - 1;
-            nav.Draws(g => Orb.Rule(g, mid - reach, mid + reach, at, UiDpi / 96f, .55f));
+            float mid = Extent.Width / 2f, reach = Math.Min(Extent.Width * .46f, D(560)), at = D(h) - D(5);
+            nav.Draws(g => { Orb.Rule(g, mid - reach, mid + reach, at, UiDpi / 96f, .55f); stone?.Paint(g, at); });
         }
         int logoH = Compact ? 32 : 38;
         var logo = nav.Button("", left - 7, (h - logoH) / 2, logoH, () =>
@@ -630,11 +611,12 @@ internal sealed partial class Home : Form
         logo.AccessibleDescription = Compact ? Words.FocusExpand : Words.FocusCompact;
         hints.SetToolTip(logo, $"Affixary {Updates.Current}  ·  " + logo.AccessibleDescription);
 
-        int tabW = Compact ? 84 : 92, tabStep = tabW + 6;
+        // Nothing on the bar reaches the line below it.
+        int tabW = Compact ? 84 : 92, tabStep = tabW + 6, tabH = Compact ? 30 : 38;
         int first = w / 2 - tabStep - tabW / 2;
         int whoX = left + logoH - 1, whoH = Compact ? 38 : 44;
         int whoW = Math.Min(Math.Max(nav.Measure(P.Name, 15, true), nav.Measure(meta, 12) + (P.PlanPending ? 0 : ActionButton.RankChip + 12)) + 22, first - whoX - 6);
-        var who = nav.Button(P.Name, whoX, (h - whoH) / 2, whoW, () => { }, "who", whoH, "", meta);
+        var who = nav.Button(P.Name, whoX, (h - whoH) / 2 - (Compact ? 2 : 0), whoW, () => { }, "who", whoH, "", meta);
         who.Font = nav.FontAt(15, true);
         who.OfferColor = P.PlanPending ? Warn : Soft;
         if (!P.PlanPending) who.Rank = (P.EffectiveLevel, "Set " + P.Set);
@@ -646,23 +628,20 @@ internal sealed partial class Home : Form
             (0, Words.HomeTitle, 0, "Ctrl+1"), (7, "Build", 1, "Ctrl+2"), (8, Words.History2, 2, "Ctrl+H") })
         {
             int x = first + idx * tabStep;
-            var button = nav.Button(caption, x, (h - 38) / 2, tabW, () => Go(id), id == section ? "navOn" : "nav", 38);
-            button.Font = nav.FontAt(Compact ? 13 : 14, id == section);
+            var button = nav.Button(caption, x, (h - tabH) / 2, tabW, () => Go(id), id == section ? "navOn" : "nav", tabH);
+            // Every name has the same weight, only its light tells which page is open. So nothing jumps when the light passes on.
+            button.Font = nav.FontAt(Compact ? 13 : 14, true);
             button.Tag = id;
             button.MouseDown += (_, _) => Prepare();
             button.AccessibleDescription = key;
             hints.SetToolTip(button, caption + "   " + key);
         }
-        int toolSz = Compact ? 30 : 34, right = w - left - toolSz + 6;
+        int toolSz = Compact ? 30 : 34, right = Math.Min(w - left + 6, w - CornerRoom) - toolSz;
         var gear = nav.Button("", right, (h - toolSz) / 2, toolSz, () => Go(4), section == 4 ? "on" : "quiet", toolSz, Glyph[4]);
         gear.Tag = 4;
         gear.MouseDown += (_, _) => Prepare();
         gear.AccessibleName = Words.Settings; gear.AccessibleDescription = "Ctrl+,";
         hints.SetToolTip(gear, Words.Settings + "   Ctrl+,");
-        right -= toolSz + 2;
-        var cmd = nav.Button("", right, (h - toolSz) / 2, toolSz, OpenCommandPalette, "quiet", toolSz, Glyph[2]);
-        cmd.AccessibleName = Words.FocusCommands;
-        hints.SetToolTip(cmd, Words.FocusCommands + "   Ctrl+K");
         updateButton = null;
         if (app.Offer != null)
         {
@@ -681,12 +660,16 @@ internal sealed partial class Home : Form
             // In the narrowest window the switch stands alone, its name stays in the hint.
             string label = want <= room ? Words.AutoSend : "";
             int size = label == "" ? 50 : want;
-            askToggle = nav.Button(label, right - 10 - size, (h - 32) / 2, size, PressSwitch, app.AutoAsk ? "toggleOn" : "toggle", 32);
+            askToggle = nav.Button(label, right - (Compact ? 6 : 10) - size, (h - 32) / 2, size, PressSwitch, app.AutoAsk ? "toggleOn" : "toggle", 32);
             askToggle.Settled = () => { if (pageWaits && IsHandleCreated && !IsDisposed) BeginInvoke(() => { if (!pageWaits) return; askToggle?.Update(); RefreshPage(); }); };
             State(askToggle);
         }
         Controls.Add(nav);
+        PlaceCorner();
+        stone ??= new NavStone(this);
+        stone.Settle(nav, section);
     }
+    NavStone? stone;
 
     static int SectionOrder(int section) => section switch { 0 => 0, 7 => 1, 8 => 2, 4 => 3, _ => 0 };
     string CurrentHomeItemSig()
@@ -716,11 +699,6 @@ internal sealed partial class Home : Form
         int w = Math.Min(Extent.Width, D(1240)), top = D(NavHeight) + keep;
         return new((Extent.Width - w) / 2, top, w, Math.Max(1, Extent.Height - top));
     }
-    // Between the page and the dock lie a few lines of the window itself. On black nobody can see them, the sky has to go on there.
-    protected override void OnPaintBackground(PaintEventArgs e)
-    {
-        if (Aero.On && !IsDisposed) Light.Paint(e.Graphics, Point.Empty, true); else base.OnPaintBackground(e);
-    }
     TransitionStage Stage()
     {
         if (stage is { IsDisposed: false }) return stage;
@@ -729,10 +707,7 @@ internal sealed partial class Home : Form
         {
             if (IsDisposed || Disposing) return;
             if (Light.Blend(t) && nav is { IsDisposed: false })
-            {
                 nav.Invalidate(true);
-                if (Aero.On && DockPage) Invalidate(new Rectangle(0, host.Bottom, Extent.Width, Math.Max(1, Extent.Height - host.Bottom)), false);
-            }
             // The orb on the page takes the movement over where the stage has left it.
             if (t >= 1 && stage is { IsAnimating: false, Orbit: { } turn } && !turn.Show.Leaves && body is { IsDisposed: false, Globe: { } globe }) globe.Play(turn.Show, turn.Ms);
             // The page that has arrived also stands behind tiles that are still grown.
@@ -803,8 +778,10 @@ internal sealed partial class Home : Form
     {
         if (morph != null && !morphing) EndMorph();
         if (!ready || IsDisposed || WindowState == FormWindowState.Minimized) return;
+        // The page is laid out as soon as the hand on the edge rests.
+        if (morph is { Pulled: true } && !morphing) return;
         if (pressing) { pageWaits = true; SyncNavigation(); return; }
-        pageWaits = false;
+        pageWaits = false; laid = Extent;
         StopSampling();
         keepForm = null;
 
@@ -902,7 +879,6 @@ internal sealed partial class Home : Form
                 8 => HistoryPage(),
                 9 => SessionPage(),
                 10 => DiagnosticsPage(),
-                12 => ClassicTargets(),
                 _ => Overview()
             };
             body.Height = D(end + (DockPage ? 6 : 24));
@@ -910,7 +886,7 @@ internal sealed partial class Home : Form
             if (!DockPage && body.Bottom > hostBounds.Height) body.Height = Math.Max(D(end + 6), Math.Min(body.Height, hostBounds.Height - body.Top));
             body.Left = Beside(body.Left);
             MotionClock.Mark("page");
-            Light.Set(PageGlow(), UiDpi, LightCenter, window: Extent, view: Scenery);
+            Light.Set(PageGlow(), UiDpi, LightCenter);
             MotionClock.Mark("light");
             host.Controls.Add(body);
             if (oldBody != null && !oldBody.IsDisposed)
@@ -1110,70 +1086,6 @@ internal sealed partial class Home : Form
     }
 
     int Overview() => S.ChatMode ? Chat() : LocalHome();
-
-    int ClassicTargets()
-    {
-        Header(Words.Priorities, app.Capture.Listening ? (S.AutoTrack ? Words.CopyWornGearToConfirm : Words.CtrlCInspectsAnItem) : app.KeyError != "" ? app.KeyError : Words.CopyAnEnglishItemWith + S.Inspect + Words.ToCompare);
-        body.Label(Words.ACTIVECHARACTER, 0, 74, 240);
-        body.Txt(P.Name, 0, 96, W - 172, 22, White, true, 30, false, false, true);
-        body.Txt(string.Join("   ·   ", new[] { P.Class, P.Ascendancy, Level(P), app.AreaLabel }.Where(t => t != "")), 0, 128, W - 140, 13, Soft);
-        body.Txt(P.Plan + "   ·   Set " + P.Set, 0, 150, W - 140, 12, Warn, false, 20, false, true);
-        body.Button(Words.EditProfile, W - 120, 96, 120, () => Go(3), "", 30);
-
-        int stripY = 188;
-        int cell = (W - 16) / 5;
-        int recorded = P.Gear.Count;
-        var gear = P.Equipped();
-        var equipped = gear.Where(g => Slots.Shared(g.Key) || Slots.Set(g.Key) == P.Set).ToArray();
-        int floor = BuildFit.LevelFloor(P, gear);
-        for (int j = 0; j < 5; j++)
-        {
-            int tx = 18 + j * cell;
-            var key = j == 0 ? "Gear" : Item.Res[j - 1];
-            bool known = P.Totals.TryGetValue(key, out int value);
-            body.Label(j == 0 ? Words.RECORDED : key + (known || recorded == 0 ? "" : " (GEAR)"), tx, stripY + 10, cell - 14);
-            body.Txt(j == 0 ? equipped.Length + " / 10" : known ? value + "%" : recorded > 0 ? "+" + F(equipped.Sum(pair => pair.Value[key])) + "%" : "?",
-                tx, stripY + 32, cell - 14, 19, j == 0 ? White : !known ? Soft : value >= P.Cap ? Good : Warn, true, 28, false, true);
-        }
-        body.Card(0, stripY, W, 74);
-
-        body.Txt(Words.Priorities, 0, stripY + 90, 260, 16, White, true, 26, false, false, true);
-        body.Button(Words.Nav[5], W - 116, stripY + 88, 116, () => Go(5), "", 28);
-        body.Button(Words.Nav[6], W - 240, stripY + 88, 116, () => Go(6), "quiet", 28);
-
-        var actions = new List<(string, string, int)>();
-        var weakest = equipped.Select(e => (e.Key, Fit: FitScale.Grade(P, e.Value, e.Key)))
-            .Where(x => x.Fit.Grade == "Off build" || !x.Fit.Partial && x.Fit.Grade is "Weak" or "Limited").OrderBy(x => x.Fit.Rank).FirstOrDefault();
-        if (weakest.Fit != null) actions.Add((weakest.Key + "   ·   " + weakest.Fit.Target, Words.EquipmentPage, 1));
-        if (P.EffectiveLevel == 0) actions.Add((floor > 0 ? Words.GearRequiresLevelEnterYour(floor) : Words.EnterLevelAndCharacterSheet, Words.BuildsPage, 3));
-        string main = "Main " + P.Set;
-        if (!P.Gear.ContainsKey(main)) actions.Add((Words.RecordEquipped + (P.Bow ? "bow" : P.Blade ? "dagger" : "weapon") + "   ·   " + main, "Inspector", 2));
-        if (P.Gear.ContainsKey(main) && P.At(main)!.Level + 10 < P.EffectiveLevel) actions.Add((Words.CompareANewWeaponWith + P.At(main)!.Name, "Inspector", 2));
-        var lowest = Item.Res.Where(P.Totals.ContainsKey).OrderBy(k => P.Totals[k]).FirstOrDefault();
-        if (lowest != null && P.Totals[lowest] < P.Cap) actions.Add((Words.NeedsPointsToReachCap(lowest, P.Cap - P.Totals[lowest]), Words.EquipmentPage, 1));
-        if (Item.Res.Any(k => !P.Totals.ContainsKey(k))) actions.Add((Words.EnterUncappedResistanceTotalsTo, Words.BuildsPage, 3));
-        if (!P.Gear.ContainsKey("Boots")) actions.Add((Words.RecordBootsToCompareMovement, "Inspector", 2));
-        if (!P.Gear.ContainsKey("Ring L") || !P.Gear.ContainsKey("Ring R")) actions.Add((Words.RecordBothRingsToCompare, Words.EquipmentPage, 1));
-        if (P.Gear.Values.Any(raw => BuildFit.Unscored(P, Reader.Parse(raw)) != null)) actions.Add((Words.ReviewUnscoredModifiersOnEquipped, Words.EquipmentPage, 1));
-        if (P.Gear.Count == 0) actions.Add((Words.CopyEquippedItemsFirst, Words.EquipmentPage, 1));
-        if (actions.Count == 0) actions.Add((Words.NoGapsFoundInCurrent, Words.EquipmentPage, 1));
-
-        int y = InCard(stripY + 126, y =>
-        {
-            int index = 0;
-            foreach (var (reason, link, page) in actions.Take(4))
-            {
-                if (index > 0) body.Rule(y);
-                body.Txt((++index).ToString(), 0, y + 11, 24, 15, Gold, true, 24);
-                body.Txt(reason, 30, y + 11, W - 146, 14, White, false, 24);
-                body.Button(link, W - 106, y + 9, 106, () => Go(page), "", 28);
-                y += 46;
-            }
-            return y;
-        }, top: 2, bottom: 2);
-        body.Center(app.ProgressLabel, 0, y + 12, W, 20, 12, Muted);
-        return y + 40;
-    }
 
     static string SlotOrigin(string source) => source switch { AutoGear.Drop => Words.Inferred, AutoGear.Copy => Words.Verified, _ => Words.Manual };
 
