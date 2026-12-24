@@ -65,7 +65,7 @@ public static class SmartLoot
                 .OrderByDescending(r=>r.BestGap).FirstOrDefault();
             if(close!=null)return new("STASH",close.Slot+Words.MayDependOnConditionalEffects,close.Slot);
             if(rows.Any(r=>r.Gap>=-2 && r.Fit>=35 || r.Fit>=65 && r.Gap>=-5))return Pick("STASH",Words.AStrongOrSimilarAlternative);
-            if(rows.Any(r=>r.Build.Grade=="Partial" || r.Current!["Elemental"]>0))return Pick("REVIEW",Words.MissingDataForAReliable);
+            if(rows.Any(r=>r.Build.Partial || r.Current!["Elemental"]>0))return Pick("REVIEW",Words.MissingDataForAReliable);
         }
         if(i.Raw.Contains("(rune)") || i.Raw.Contains("(enchant)") || i.Sockets>=3 || i.Quality>20)
             return Pick("REVIEW",Words.CheckSocketContentsAndSpecial);
@@ -102,21 +102,22 @@ public static class BuildDoctor
         var priorities=new List<Priority>();
         var intent=new BuildIntent(p);
         foreach(var (slot,i) in gear){
-            var fit=BuildFit.Rate(p,gear,i,slot,floor,intent);
-            double rank=55-fit.Score;
-            string reason=fit.Grade switch{
+            var fit=FitScale.Grade(p,gear,i,slot,floor,intent);
+            // A low rank says nothing while part of the item is not counted.
+            bool open=fit.Grade=="Unidentified" || fit.Partial && fit.Grade is "Weak" or "Limited";
+            double rank=60-fit.Rank;
+            string reason=open?"Review unscored effects":fit.Grade switch{
                 "Off build"=>"Incompatible with selected skill",
                 "Weak"=>"Low build fit","Limited"=>"Few useful modifiers",
-                "Partial" or "Unidentified"=>"Review unscored effects",
                 _=>"Compare only if better"
             };
             string target=fit.Target;
             if(fit.Grade=="Off build")rank=110;
-            else if(fit.Grade is "Partial" or "Unidentified")rank=-60;
+            else if(open)rank=-60;
             else if(i.Kind=="Boots" && i["Move %"]==0){
                 rank+=25;reason="No movement speed";target="Movement speed, life and resistances";
             }else if(i.Weapon && !p.Casting){
-                if(fit.Score<35){rank+=18;reason="Low weapon score";}
+                if(fit.Rank<40){rank+=18;reason="Low weapon score";}
                 target=$"Beat {i.Rate:0.#} weapon DPS with "+(p.Blade?"a fast dagger and extra chaos":p.Bow?"a fast bow and lightning":"a physical weapon");
             }else{
                 string need=gap==null?"elemental resistance":gap.Name;

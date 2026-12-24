@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.15.0
+
+**Better decisions**
+
+- **Upgradable.** An item you should not wear yet, but that has at least two good modifiers for your build and room for more, now gets its own verdict with its own icon and sound. It names the next step, such as an Exalted Orb. Two strong modifiers alone no longer send you to the trade site.
+- **Rings and dual weapons.** Affixary checks both slots. If the ring it wanted to replace carries attributes the rest of your gear needs, it tries the other ring and tells you why.
+- **Spirit.** A large Spirit change is explained: how many more buffs fit, which of your copied gems would fit, or which active buff depends on it. The decision model is told the same.
+- **Class.** Affixary knows which attributes, defences and weapons belong to each class. Your own plan still comes first.
+- **Explanations** talk about the item in front of you instead of listing the same important modifiers every time.
+- **Item rating.** 100 now means a very good item for that slot at your level. Modifiers Affixary could not count are named next to the number, and the details explain where the points come from.
+
+**New tools**
+
+- **Vendor search.** The Build check page copies a search for what you are missing, including weapon and spell damage. Paste it into a vendor's search box in the game and the matching items light up.
+- **Resistances after the swap.** A verdict also shows where you end up, for example "Fire 31% → 49%". It only appears when Affixary knows both items and your character sheet.
+- **Path of Building codes.** Paste a Path of Building 2 code as your build guide. It is read on your computer, and you check the result before it is saved.
+- **Modifier tiers.** Open the details of an item to see the tier of each modifier, T1 being the best.
+
 ## 1.13.3
 
 Checked against Path of Exile 2 1.0.1.

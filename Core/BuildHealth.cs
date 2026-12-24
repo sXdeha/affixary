@@ -64,7 +64,7 @@ public sealed record BuildHealth(Diagnosis Report,Finding[] Findings,string Targ
             string stat=ChatDraft.StatName(r.Name);
             var pick=known.Where(x=>Slots.Shared(x.row.Slot) && x.item.Rarity!="Unique" && !x.item.Unidentified)
                 .OrderByDescending(x=>(x.item.Kind=="Boots" && x.item["Move %"]==0?32:0)+
-                    (x.item[r.Name]==0?20:0)-x.row.Fit.Score/2-x.item[r.Name]-
+                    (x.item[r.Name]==0?20:0)-x.row.Fit.Rank/2-x.item[r.Name]-
                     (BuildFit.Unscored(p,x.item)!=null?25:0)).FirstOrDefault();
             var target=pick.item==null?Words.LookForMorePointsOf(stat,deficit):Goal(pick.row.Slot,pick.item,stat);
             issues.Add(new(score,Words.PointsShort2(stat,r.Total,deficit),pick.row?.Slot??"",target));
@@ -100,9 +100,14 @@ public sealed record BuildHealth(Diagnosis Report,Finding[] Findings,string Targ
                 issues.Add(new(row.Fit.Grade=="Weak"?58:39,Words.LacksLifeAndElementalResistance(Slot(slot)),slot,Goal(slot,i,need)));
                 continue;
             }
-            if(row.Fit.Grade is "Limited" or "Weak" && Slots.Shared(slot))
+            // Spells and minions take their damage from the modifiers of the weapon, not from its hits.
+            if(p.Casting && slot=="Main "+p.Set && i.Weapon && DamageSense.Lacks(p,i)){
+                issues.Add(new(p.Focus=="Hasar"?88:68,Words.WeaponAddsNoDamage(i.Name,p.Summoner),slot,Goal(slot,i,need)));continue;
+            }
+            if(row.Fit is {Partial:false,Grade:"Limited" or "Weak"} && Slots.Shared(slot))
                 issues.Add(new(row.Fit.Grade=="Weak"?58:40,Words.ContributesLittleToYourPlan(Slot(slot),i.Name),slot,Goal(slot,i,need)));
         }
+        if(DamageSense.Bare(p))issues.Add(new(p.Focus=="Hasar"?72:44,Words.NoAddedDamage,"",Words.NoAddedDamageHelp));
         if(report.Inferred>0)issues.Add(new(32,Words.InferredGearRecords(report.Inferred),"",Words.ConfirmSlotsByCopyingEquipped));
         if(report.Missing.Count>0)issues.Add(new(31,Words.UnrecordedSlots2(report.Missing.Count),report.Missing[0],Slot(report.Missing[0])+Words.NeedsAnEquippedItemCopy2));
         if(report.Defences.Any(r=>r.Total==null))issues.Add(new(30,Words.MissingResistanceTotals,"",Words.EnterMissingResistanceValuesIn));
@@ -122,7 +127,7 @@ public sealed record BuildHealth(Diagnosis Report,Finding[] Findings,string Targ
         if(i.Unidentified)return (Words.ModifiersUnknown,Words.IdentifyAndCopyAgain);
         var issue=Findings.FirstOrDefault(x=>x.Slot==row.Slot);
         if(issue!=null)return (issue.Summary,issue.Goal);
-        if(i.Rarity=="Unique" || row.Fit.Grade=="Partial")
+        if(i.Rarity=="Unique" || row.Fit.Partial)
             return (Words.SomeEffectsAreUnscored,Words.CheckSpecialEffectsAndSkill);
         string hint=Targets.GetValueOrDefault(row.Slot,row.Target);
         return (Words.NoUrgentChangeIndicatedBy,Words.Target+hint+".");

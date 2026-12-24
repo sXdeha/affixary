@@ -112,7 +112,7 @@ static class CorpusTests {
         foreach(var line in new[]{"29% increased Spell Damage","Minions deal 40% increased Damage","Grants Skill: Level 11 Warmth"}){
             var item=Make("Amulets",line);var rows=Compare.All(p,item);
             var advice=SmartLoot.Decide(p,rows);
-            check(item.Unknown.Count==0 && !advice.Recycle && rows[0].Build.Grade=="Partial" && rows[0].Warnings.Any(w=>w.StartsWith("Unscored: ")),"unscored modifier is never recycled: "+line);
+            check(item.Unknown.Count==0 && !advice.Recycle && rows[0].Build.Partial && rows[0].Warnings.Any(w=>w.StartsWith("Unscored: ")),"unscored modifier is never recycled: "+line);
         }
         var minion=Make("Rings","Minions have +20% to all Elemental Resistances\nAllies in your Presence have +15% to all Elemental Resistances");
         check(Item.Res.All(k=>minion[k]==0),"minion and ally Resistance never counts for the character");

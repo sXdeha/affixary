@@ -92,6 +92,54 @@ internal sealed partial class Sheet
     internal int TextHeight(string value, int maxW, int size, IReadOnlyList<string>? names = null) =>
         string.IsNullOrWhiteSpace(value) ? 0 : (int)Math.Ceiling(LayoutSemantic(value, size, Px(maxW), 0, names ?? [], false).Height * 96d / ScaleDpi);
 
+    // One line per modifier, its tier in front. Returns the bottom.
+    internal int Tiers(IReadOnlyList<ModTier> tiers, int cx, int y, int maxW)
+    {
+        if (tiers.Count == 0) return y;
+        Center(Words.TierHeading, cx - maxW / 2, y, maxW, 20, 12, Theme.Muted); y += 24;
+        const int size = 13, mark = 34;
+        int wide = Math.Min(maxW - mark, tiers.Max(t => Measure(t.Text, size)) + 6), x = cx - (wide + mark) / 2;
+        foreach (var t in tiers)
+        {
+            Txt("T" + t.Tier, x, y, mark, size, t.Tier <= 2 ? Theme.Good : t.Tier <= 4 ? Theme.White : Theme.Muted, true, 20);
+            Txt(t.Text, x + mark, y, wide, size, Theme.Soft, false, 20);
+            y += 21;
+        }
+        return y + 6;
+    }
+
+    // "Fire 31% → 49%" for every Resistance a swap moves, in centered lines. Returns the bottom.
+    internal int Outcome(IReadOnlyList<SwapTotal> totals, int cx, int y, int maxW, int size = 14)
+    {
+        if (totals.Count == 0) return y;
+        const int gap = 18, high = 22;
+        var parts = new List<(string Name, string Value, Color Ink, int NameW, int W)>();
+        parts.Add((Words.AfterSwap, "", Theme.Muted, Measure(Words.AfterSwap, size), Measure(Words.AfterSwap, size) + 2));
+        foreach (var t in totals)
+        {
+            int name = Measure(t.Name, size) + 7;
+            parts.Add((t.Name, t.Text, t.Hurts ? Theme.Bad : t.Better ? Theme.Good : Theme.Muted, name, name + Measure(t.Text, size, true) + 4));
+        }
+        for (int i = 0; i < parts.Count;)
+        {
+            int end = i, total = 0;
+            while (end < parts.Count && (end == i || total + gap + parts[end].W <= maxW)) { total += (end == i ? 0 : gap) + parts[end].W; end++; }
+            int x = cx - total / 2;
+            for (; i < end; i++)
+            {
+                var p = parts[i];
+                Txt(p.Name, x, y, p.NameW + 4, size, Theme.Muted, false, high);
+                #if VERIFY_UI
+                Painted.Add(p.Value == "" ? p.Name : p.Value);
+                #endif
+                if (p.Value != "") Txt(p.Value, x + p.NameW, y, p.W - p.NameW + 4, size, p.Ink, true, high);
+                x += p.W + gap;
+            }
+            y += high;
+        }
+        return y;
+    }
+
     // Up to four measured differences side by side. Returns the edges, so each column can arrive by itself.
     internal int[] Columns(IReadOnlyList<(string Value, string Label, Color Ink)> cells, int cx, int y, int maxW, int size = 25)
     {

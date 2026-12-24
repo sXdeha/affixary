@@ -20,6 +20,13 @@ internal sealed partial class Session
     }
 
     // View-only lookup. The reply list may be ranked differently from the original basket.
+    #if VERIFY_UI
+    internal void TestSuggest(Item[] items, LootReply[] replies)
+    {
+        suggestions = items; suggestionsBuild = ReviewLog.BuildKey(P);
+        Replies.Clear(); Replies.AddRange(replies); AnswerText = "Test";
+    }
+    #endif
     internal Item? ItemForDisplay(LootReply r)
     {
         if (r.Local || r.Route != Route || r.RequestId == null || !Replies.Any(x => ReferenceEquals(x, r)) ||
@@ -105,6 +112,7 @@ internal sealed partial class Home
         if ((Odak.Condition(r) != "" || r.Verdict == "SAKLA" && r.Conditions.Length > 0) && (guarded || !r.Reason.StartsWith(r.Conditions, StringComparison.Ordinal)))
             lines.Add((r.Conditions, 14, Soft));
         if (r.Out is { } way) lines.Add((way.Note, 15, White));
+        foreach (var (more, ink) in Odak.Extras(P, r, candidate, slot)) lines.Add((more, 14, ink));
         lines.Add((Odak.CleanReason(Odak.Summary(r, rows), slot, compact: false), 15, Soft));
         string explained = choice ? app.Explanation(r) : "";
         string note = explained != "" ? explained : ReferenceEquals(app.ExplainFor, r) ? app.ExplainNote : "";
@@ -116,7 +124,8 @@ internal sealed partial class Home
         int cx = x + (w - x) / 2, wide = w - x, text = Math.Min(wide - 40, 640);
         bool all = ReferenceEquals(expandedStats, r) && rows.Count > 0;
         int textH = lines.Sum(l => body.TextHeight(l.Text, text, l.Size, names) + 6) + (note == "" ? 0 : body.TextHeight(note, text, 15, names) + 30);
-        int fixedH = 24 + 38 + (shop ? 26 : 0) + textH + (rows.Count > 0 ? 70 : 0) + (explainable ? 50 : 0) + 38;
+        var totals = r.Local || r.Unreadable || r.Archive != null ? [] : SwapTotal.For(P, comparable, slot);
+        int fixedH = 24 + 38 + (shop ? 26 : 0) + textH + (rows.Count > 0 ? 70 : 0) + (totals.Length > 0 ? 30 : 0) + (explainable ? 50 : 0) + 38;
         // The verdict takes what the other parts leave, within reason.
         int most = shop ? 72 : 104, tallest = Math.Clamp((int)((room - fixedH) / 1.16), 44, most);
         var (size, high) = body.FitWord(cue.Text, Math.Min(wide - 24, 780), note != "" || all ? Math.Min(tallest, 64) : tallest, 24);
@@ -145,6 +154,7 @@ internal sealed partial class Home
             body.Mark(y, 1, body.Columns(Cells(rows.Take(4)), cx, y, Math.Min(wide, 660)));
             y += 66;
         }
+        if (totals.Length > 0) { body.Mark(y); y = body.Outcome(totals, cx, y, Math.Min(wide, 660)) + 8; }
         body.Mark(y);
         if (explainable)
         {
@@ -175,6 +185,7 @@ internal sealed partial class Home
             body.Mark(y);
             y = body.DeltaTable(rows, cx - table / 2, y + 6, table, baseline) + 8;
             if (baseline && rows.Any(d => d.Current == "" || d.Candidate == "")) { body.Center(Words.UnknownCells, x, y, wide, 18, 12, Muted); y += 22; }
+            if (candidate != null && ModTiers.Of(candidate) is { Length: > 0 } tiers) { body.Mark(y); y = body.Tiers(tiers, cx, y + 6, table); }
         }
         return Math.Max(y, railEnd);
     }

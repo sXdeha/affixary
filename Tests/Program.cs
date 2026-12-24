@@ -297,7 +297,7 @@ if(File.Exists("work/backup022/profiles.json")){
     var choice=SmartLoot.Decide(actual,options);
     Console.WriteLine($"{options[0].Previous} vs {options[0].Fit} / {options[0].Reason} / {choice.Action}");
     if(actual.At("Body")?.Name=="Mind Shelter" && actual.Totals.GetValueOrDefault("Fire res")==27)
-        Check(choice.Action=="DISENCHANT" && options[0].Fit==49.2 && options[0].Gap<0 && options[0].Reason.Contains("27% to 16%"),"confirmed Fire Resistance adds defensive weight without reversing a downgrade");
+        Check(choice.Action=="DISENCHANT" && options[0].Fit==50.5 && options[0].Gap<0 && options[0].Reason.Contains("27% to 16%"),"confirmed Fire Resistance adds defensive weight without reversing a downgrade");
 }
 var soul=Fixture("SoulStinger");
 Check(soul.Unknown.Count==0 && soul["Cold"]==9.5 && soul["Lightning"]==10.5 && soul["Elemental"]==0,"read typed elemental ranges");
@@ -950,6 +950,7 @@ CorpusTests.Run(Check);
 CastingTests.Run(Check);
 BuildIntelligenceTests.Run(Check);
 UpdateTests.Run(Check);
+ToolTests.Run(Check);
 
 // 1.7.9: Objective item delta summary & swap-back anti-bias regression
 {

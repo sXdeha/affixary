@@ -136,8 +136,15 @@ internal sealed class BuildGuideDialog : Form
             bool primaryIsFetch = !browserAssisted && !hasText;
             var urlBox = s.InlineField(Words.GuideUrlLabel, urlText, 0, y + 22, w - fetchBtnW - 10, 512, false, true);
             urlBox.Enabled = !busy;
+            urlBox.MaxLength = 0;
             urlBox.TextChanged += (_, _) =>
             {
+                if (PobCode.Looks(urlBox.Text))
+                {
+                    string code = urlBox.Text;
+                    BeginInvoke(() => { if (!IsDisposed && !busy) TakeCode(code); });
+                    return;
+                }
                 string next = urlBox.Text.Trim();
                 if (next != urlText)
                 {
@@ -176,8 +183,16 @@ internal sealed class BuildGuideDialog : Form
                 AccessibleName = Words.GuideTextLabel
             }, 10, y + 34, w - 20, 152);
             DarkScroll(box);
+            // A pasted code is longer than the usual limit of a text field.
+            box.MaxLength = 0;
             box.TextChanged += (_, _) =>
             {
+                if (PobCode.Looks(box.Text) || PobCode.IsLink(box.Text))
+                {
+                    string code = box.Text;
+                    BeginInvoke(() => { if (!IsDisposed && !busy) TakeCode(code); });
+                    return;
+                }
                 guideText = box.Text;
                 if (sourceKind is "" or "mobalytics" or "maxroll") sourceKind = "manual";
                 coverage = string.IsNullOrWhiteSpace(guideText) ? null : BuildGuide.AnalyzeCoverage(guideText);
@@ -443,6 +458,7 @@ internal sealed class BuildGuideDialog : Form
             return;
         }
 
+        if (TakeCode(clip)) return;
         if (append && !string.IsNullOrWhiteSpace(guideText))
         {
             guideText = BuildGuide.MergeSections(guideText, clip, out bool filtered, out int added);
@@ -502,9 +518,31 @@ internal sealed class BuildGuideDialog : Form
         LayoutView();
     }
 
+    // A Path of Building code needs no analysis. It goes straight to the page where the player confirms it.
+    internal bool TakeCode(string text)
+    {
+        var read = PobCode.Read(text, out var issue);
+        if (issue == PobIssue.NotACode) return false;
+        if (read == null)
+        {
+            statusText = Words.PobProblem(issue);
+            statusWarn = true;
+            LayoutView();
+            return true;
+        }
+        draft = read;
+        sourceKind = read.SourceKind; sourceUrl = ""; urlText = "";
+        guideText = ""; coverage = null; manualRequest = null;
+        browserAssisted = browserOpened = false;
+        statusText = ""; statusWarn = false;
+        tab = 2;
+        LayoutView();
+        return true;
+    }
+
     async Task FetchUrlAsync()
     {
-        if (busy) return;
+        if (busy || TakeCode(urlText)) return;
         var check = BuildGuide.ValidateUrl(urlText);
         if (!check.Ok)
         {

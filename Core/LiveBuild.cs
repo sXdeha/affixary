@@ -142,6 +142,7 @@ public sealed class LiveBuild {
         if(hasTarget)b.AppendLine(Prompts.English?"[CURRENT BUILD]":"[MEVCUT BUILD]");
         string act=string.IsNullOrWhiteSpace(p.Act)?Prompts.ActUnknown:p.Act;
         b.AppendLine((Prompts.English?"Character ":"Karakter ")+(anonymous?"":p.MemoryId.ToString("N")[..10]+" · ")+$"{(string.IsNullOrWhiteSpace(p.Class)?"Class ?":p.Class)} / {(string.IsNullOrWhiteSpace(p.Ascendancy)?"Ascendancy ?":p.Ascendancy)} · {(p.EffectiveLevel>0?"Level "+p.EffectiveLevel:"Level ?")} · {act} ({(Prompts.English?"profile":"profil")}) · Set {p.Set}");
+        if(ClassGear.Of(p) is {} trained)b.AppendLine(trained.Context());
         b.AppendLine(p.PlanPending?Prompts.NoPlan:Prompts.GoalPriority(p.Plan,Prompts.Priority(intent.Goal),Prompts.Origin(p.Focus=="Auto")));
         if(p.SelectedSkill!="")b.AppendLine(Prompts.MainSkill+p.SelectedSkill+".");
         if(!p.PlanPending && intent.Conflict)b.AppendLine(Prompts.MainSkillConflictsWithThe);

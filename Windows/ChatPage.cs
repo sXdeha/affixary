@@ -11,8 +11,12 @@ internal sealed partial class Home
     internal void SelectChatTab(int index) { chatTab = index; fullDraft = false; if (index == 0) replyIndex = 0; }
     string homeNote = "";
     bool homeNoteWarn;
+    internal string TestCopied = "";
     void CopyOut(string text)
     {
+        #if VERIFY_UI
+        if (app.TestBridge) { TestCopied = text; RefreshPage(); return; }
+        #endif
         try { Clipboard.SetText(text); homeNote = Words.CopiedToClipboard; homeNoteWarn = false; }
         catch (System.Runtime.InteropServices.ExternalException) { homeNote = Words.ClipboardBusyTryAgain; homeNoteWarn = true; }
         RefreshPage();

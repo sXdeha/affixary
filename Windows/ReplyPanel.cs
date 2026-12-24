@@ -596,6 +596,7 @@ internal sealed partial class Popup
         else if (review && Odak.Condition(card) is { Length: > 0 } condition && (Odak.Guarded(card) || !card.Reason.StartsWith(condition,StringComparison.Ordinal)))
             Block(condition, 0, Odak.Note, true, Soft);
         if (review && card.Out is { } way) Block(way.Note, 0, Odak.Body, true, White, 8);
+        if (review) foreach (var (more, ink) in Odak.Extras(app.P, card, candidate, slot)) Block(more, 0, Odak.Note, false, ink, 8);
         if (guided)
         {
             var lead = deficit && !Expanded ? (Words.English ? "Meet the attribute requirement before equipping." : "Takmadan önce eksik niteliği tamamla.") : Odak.CleanReason(Odak.Summary(card, summary), slot, compact: !Expanded);
@@ -606,6 +607,8 @@ internal sealed partial class Popup
             Block(told, 0, Odak.Body, false, Soft, 8, ItemHighlight.CollectVerifiedNames(app.P, card, cards, candidate));
         else if (review && ReferenceEquals(app.ExplainFor, card) && app.ExplainNote != "") Block(app.ExplainNote, 0, Odak.Note, false, Warn, 8);
         if (summary.Count > 0) { y += 4; y = Deltas(s, summary, y); }
+        // Only for an item that was just judged. An old record may belong to other gear.
+        if (review && SwapTotal.For(app.P, candidate, slot) is { Length: > 0 } totals) y = s.Outcome(totals, cx, y + 4, w - 6) + 6;
         if (guided && !Expanded) return y + 12;
 
         if (card.Doctor)
@@ -668,6 +671,7 @@ internal sealed partial class Popup
 
             if (Expanded)
             {
+                if (candidate != null && ModTiers.Of(candidate) is { Length: > 0 } tiers) y = s.Tiers(tiers, cx, y + 4, w - 6);
                 if (result is { Current: Item kept } comparison) Block(comparison.Slot + "  ·  " + kept.Name, 0, 13, false, Soft, itemNames: itemNames);
                 else if (result != null) Block(Words.NoAnswer, 0, 12, false, Soft);
                 if (card.Archive == null && !card.Vendor && !Demo) return y + 12;

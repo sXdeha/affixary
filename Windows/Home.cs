@@ -1005,8 +1005,8 @@ internal sealed partial class Home : Form
         body.Button(Words.Nav[6], W - 240, stripY + 88, 116, () => Go(6), "quiet", 28);
 
         var actions = new List<(string, string, int)>();
-        var weakest = equipped.Select(e => (e.Key, Fit: BuildFit.Rate(P, gear, e.Value, e.Key, floor)))
-            .Where(x => x.Fit.Grade is "Weak" or "Limited" or "Off build").OrderBy(x => x.Fit.Score).FirstOrDefault();
+        var weakest = equipped.Select(e => (e.Key, Fit: FitScale.Grade(P, e.Value, e.Key)))
+            .Where(x => x.Fit.Grade == "Off build" || !x.Fit.Partial && x.Fit.Grade is "Weak" or "Limited").OrderBy(x => x.Fit.Rank).FirstOrDefault();
         if (weakest.Fit != null) actions.Add((weakest.Key + "   ·   " + weakest.Fit.Target, Words.EquipmentPage, 1));
         if (P.EffectiveLevel == 0) actions.Add((floor > 0 ? Words.GearRequiresLevelEnterYour(floor) : Words.EnterLevelAndCharacterSheet, Words.BuildsPage, 3));
         string main = "Main " + P.Set;
@@ -1056,13 +1056,14 @@ internal sealed partial class Home : Form
         var item = gear.GetValueOrDefault(slot);
         var held = P.Held.Find(h => h.Slot == slot);
         bool open = item != null && expanded == slot;
+        Assessment? fit = null;
         var stats = item == null ? [] : item.Stats.Where(s => s.Value != 0)
             .OrderByDescending(s => Array.IndexOf(["Life", "weapon DPS", "Move %"], s.Key) >= 0).Take(4)
             .Select(s => (F(s.Value) + (Item.Res.Contains(s.Key) || s.Key.EndsWith('%') ? "%" : ""), ChatDraft.StatName(s.Key).TrimEnd(' ', '%'), White)).ToList();
         if (item is { Rate: > 0 }) stats = [.. new[] { (F(item.Rate), "Weapon DPS", White) }.Concat(stats.Where(s => s.Item2 != "Weapon DPS")).Take(4)];
         string goal = health != null && health.Targets.TryGetValue(slot, out var want) ? Words.LookFor(want) : "";
         int art = Room >= 400 ? 104 : Room >= 330 ? 76 : 56, text = Math.Min(W - 40, 620);
-        int height = art + 24 + 42 + (item != null ? 26 + (stats.Count > 0 ? 74 : 8) : 30) + (goal == "" ? 0 : body.TextHeight(goal, text, 14) + 8) + 56 + 36;
+        int height = art + 24 + 42 + (item != null ? (P.PlanPending ? 26 : 48) + (stats.Count > 0 ? 74 : 8) : 30) + (goal == "" ? 0 : body.TextHeight(goal, text, 14) + 8) + 56 + 36;
         int y = open ? 0 : Math.Max(0, (Room - height) / 2), cx = W / 2;
 
         body.SlotArt(slot, cx - art / 2, y, art); y += art + 4;
@@ -1072,9 +1073,10 @@ internal sealed partial class Home : Form
         {
             body.CenterItem(item.Name, cx, y, W - 40, 30, 40, item); y += 42;
             string source = P.Sources.GetValueOrDefault(slot, "Manual");
-            var fit = P.PlanPending ? null : BuildFit.Rate(P, gear, item, slot, BuildFit.LevelFloor(P, gear));
-            body.Center((fit == null ? "" : FitText(fit) + "   ·   ") + (item.Level > 0 ? Words.NeedsLevel(item.Level) + "   ·   " : "") + SlotOrigin(source), 0, y, W, 22, 14,
-                source == AutoGear.Drop ? Warn : fit == null ? Soft : FitInk(fit));
+            fit = P.PlanPending ? null : FitScale.Grade(P, item, slot);
+            if (fit != null) { body.Center(FitText(fit), 0, y, W, 22, 15, FitInk(fit), true); y += 22; }
+            body.Center((item.Level > 0 ? Words.NeedsLevel(item.Level) + "   ·   " : "") + SlotOrigin(source), 0, y, W, 22, 14,
+                source == AutoGear.Drop ? Warn : Muted);
             y += 28;
             if (stats.Count > 0)
             {
@@ -1104,6 +1106,8 @@ internal sealed partial class Home : Form
         if (open)
         {
             body.Mark(y);
+            // What the number above means and where it comes from.
+            if (fit != null && RankWhy(fit, item!) is { Length: > 0 } why) y = body.CenterText(why, cx, y + 6, Math.Min(W - 40, 660), 14, Soft) + 6;
             body.Well(0, y + 8, W, 200, null, true);
             body.Txt(Caption(item!), 18, y + 18, W - 36, 13, Soft, false, 22);
             Raw(item!, y + 48, 18, W - 36, 148, Obsidian.Recessed);

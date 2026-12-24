@@ -9,6 +9,8 @@ internal readonly record struct LensCue(int Id,string Text,Color Ink)
     static Color Mint=>Color.FromArgb(146,212,175);
     static Color Coral=>Color.FromArgb(238,148,137);
     static Color Ice=>Color.FromArgb(172,210,242);
+    // Not worn today, but worth a currency. Warmer than the information blue and calmer than a warning.
+    static Color Amber=>Color.FromArgb(240,204,138);
     internal static LensCue Gear(GearNotice n)=>new(n.IsError?21:n.IsWarning?23:n.IsNoChange?14:n.PreviousName!=null?24:5,
         n.StatusLabel,n.IsError?Coral:Ice);
     internal static LensCue For(LootReply r,Item? item,string gap,string? local=null)
@@ -30,7 +32,7 @@ internal readonly record struct LensCue(int Id,string Text,Color Ink)
         if(r.NeedsGear)return Info(23,Words.CopyWornFirst);
         if(r.Worn)return Info(14,T("Zaten takılı","Already equipped"));
         // "Do not equip" alone leaves the player with the item. The next step has its own icon, motion and sound.
-        if(r.Out is {} way)return way.Trade?Info(13,way.Title):new(way.Way switch{"SALVAGE"=>6,"DISENCHANT"=>7,_=>2},way.Title,Coral);
+        if(r.Out is {} way)return way.Upgrade?new(26,way.Title,Amber):way.Trade?Info(13,way.Title):new(way.Way switch{"SALVAGE"=>6,"DISENCHANT"=>7,_=>2},way.Title,Coral);
         if(gap!=""&&r.Verdict is "TAK" or "GİY" or "KONTROL")return new(17,Odak.Headline(r,gap,item),Coral);
         if(r.Verdict=="VALUE"||r.Verdict is "BUY" or "TEMP"&&string.IsNullOrWhiteSpace(r.Price))
             return Info(13,T("Fiyatı doğrula","Verify price"));
@@ -74,9 +76,10 @@ internal readonly record struct LensCue(int Id,string Text,Color Ink)
         [21]=[[new(5,13),new(5,8),new(16,3),new(27,8),new(27,13)],[new(5,19),new(5,24),new(16,29),new(27,24),new(27,19)],[new(11,11),new(21,21)],[new(21,11),new(11,21)]],
         [23]=[[new(6,27),new(6,6),new(16,3),new(26,6),new(26,27),new(16,23),new(6,27)],[new(11,14),new(21,14)],[new(16,9),new(16,19)]],
         [24]=[[new(4,11),new(26,11),new(20,5)],[new(28,21),new(6,21),new(12,27)]],
-        [25]=[[new(5,26),new(5,15)],[new(16,26),new(16,5)],[new(27,26),new(27,10)]]};
+        [25]=[[new(5,26),new(5,15)],[new(16,26),new(16,5)],[new(27,26),new(27,10)]],
+        [26]=[[new(7,14),new(16,5),new(25,14)],[new(7,22),new(16,13),new(25,22)],[new(9,28),new(23,28)]]};
     // Worth wearing or buying, or a record that was made. Sparks rise from these.
-    internal bool Rises => Id is 1 or 5 or 10 or 11 or 24;
+    internal bool Rises => Id is 1 or 5 or 10 or 11 or 24 or 26;
     // The item is taken apart.
     internal bool Breaks => Id is 6 or 7;
     // Centered on a point. The caller owns the background.
@@ -94,6 +97,8 @@ internal readonly record struct LensCue(int Id,string Text,Color Ink)
         if(Id==1){dy=ms<hit?-19*(1-into*into):3.4f*ring*MathF.Sin(after/30);size=ms<hit?1:1+.13f*ring*MathF.Cos(after/36);}
         else if(Id==6){turn=ms<hit?-52*(1-into*into*into):15*ring*MathF.Cos(after/27);size=1.05f;}
         else if(Id==7){part=ms<hit?1:1-Pop(after/330);dx=ms<hit?1.3f*MathF.Sin(ms/9):0;}
+        // The two marks start on the bar and climb off it.
+        else if(Id==26){part=1-Pop(ms/430);size=.8f+.2f*Pop(ms/330);}
         else if(Id==2){dx=-20*(1-Pop(ms/420));}
         else if(Id is 3 or 9 or 12 or 17 or 18 or 21){size=.55f+.45f*Pop(ms/330);dx=ms<hit?0:4.6f*ring*MathF.Sin(after/24);}
         else if(Id is 5 or 23 or 24){dy=-15*(1-Pop(ms/420));size=.7f+.3f*Pop(ms/380);}
@@ -114,7 +119,7 @@ internal readonly record struct LensCue(int Id,string Text,Color Ink)
         for(int i=0;i<paths.Length;i++){
             var path=drawn>=1?paths[i]:Beginning(paths[i],1-(1-drawn)*(1-drawn));
             if(path.Length<2)continue;
-            if(part!=0){var half=g.Save();g.TranslateTransform((i==0?4.2f:-4.2f)*part,0);g.DrawLines(pen,path);g.Restore(half);}
+            if(part!=0){var half=g.Save();if(Id==26)g.TranslateTransform(0,(i==0?14:i==1?6:0)*part);else g.TranslateTransform((i==0?4.2f:-4.2f)*part,0);g.DrawLines(pen,path);g.Restore(half);}
             else g.DrawLines(pen,path);
         }
         g.Restore(save);

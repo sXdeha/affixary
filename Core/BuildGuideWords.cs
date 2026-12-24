@@ -88,10 +88,10 @@ public static partial class Words
         ? $"Guide text loaded ({chars} chars). Ready for AI blueprint extraction."
         : $"Rehber metni alındı ({chars} karakter). Yapay zekâ analizine hazır.";
     public static string GuidePasteFromClip => English ? "Paste clipboard" : "Panodan yapıştır";
-    public static string GuideTextLabel => English ? "Copied build guide text" : "Kopyalanmış build rehberi metni";
+    public static string GuideTextLabel => English ? "Build code or guide text" : "Build kodu veya rehber metni";
     public static string GuideTextHint => English
-        ? "Paste text from Mobalytics, Maxroll, or your own notes. External text is treated as untrusted data."
-        : "Mobalytics, Maxroll veya kendi notlarından rehber metnini yapıştır. Harici metin güvenilmeyen veri olarak işlenir.";
+        ? "Paste a Path of Building code, text from Mobalytics or Maxroll, or your own notes. A code is read on your PC without AI."
+        : "Path of Building kodu, Mobalytics veya Maxroll metni ya da kendi notlarını yapıştır. Kod, yapay zekâ olmadan bilgisayarında okunur.";
     public static string GuideAnalyzeApi(string provider) => English
         ? $"Analyze with {provider} API"
         : $"{provider} API ile analiz et";

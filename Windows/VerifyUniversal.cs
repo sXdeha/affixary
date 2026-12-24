@@ -77,8 +77,8 @@ internal static class VerifyUniversal {
         var no=Ask(.3);
         check(no.Verdict=="KORU" && LensCue.For(no,item,"") is {Id:6} cue && cue.Text==(lang=="en"?"Salvage":"Salvage et"),"an item that is not worn shows the Salvage headline, icon and sound "+lang);
         check(LensCue.For(no with {Out=null},item,"") is {Id:3},"an item that is better but blocked stays a plain do not equip "+lang);
-        foreach(var (way,trade,id) in new[]{("SALVAGE",false,6),("DISENCHANT",false,7),("SELL",false,2),("SALVAGE",true,13)}){
-            var shown=no with {Out=new(way,way=="DISENCHANT"?"Regal Shard":way=="SELL"?"Gold":"12% Quality",trade)};
+        foreach(var (way,trade,id) in new[]{("SALVAGE",false,6),("DISENCHANT",false,7),("SELL",false,2),("SALVAGE",true,13),("UPGRADE",false,26)}){
+            var shown=no with {Out=new(way,way=="DISENCHANT"?"Regal Shard":way=="SELL"?"Gold":way=="UPGRADE"?"Exalted Orb, Armourer's Scrap":"12% Quality",trade)};
             check(LensCue.For(shown,item,"").Id==id && LensCue.For(shown with {Archive="history"},null,"").Id==id,way+" has its own cue on the card and in history "+lang);
             using var card=new Popup(app,null,"GPT  /  ",[shown]){TestOffscreen=true};
             card.Display();Settle(card);check(card.SoundId==id,way+" plays its own sound "+lang);

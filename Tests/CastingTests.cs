@@ -32,7 +32,7 @@ static class CastingTests
         // Minions.
         var m=Plan(4,"Amulet",Make("Amulets","+10 to maximum Life","Old Charm"));
         check(Action(m,Make("Amulets","+2 to Level of all Minion Skills\nMinions deal 30% increased Damage"))=="EQUIP","minion levels and damage are an upgrade");
-        check(BuildFit.Rate(m,Make("Rings","40% increased Spell Damage"),"Ring L") is {Score:0,Grade:"Partial"},"spell modifiers stay unscored for minions");
+        check(BuildFit.Rate(m,Make("Rings","40% increased Spell Damage"),"Ring L") is {Score:0,Partial:true,Uncounted:1},"spell modifiers stay unscored for minions");
         var ally=BuildFit.Rate(m,Make("Rings","Allies in your Presence deal 30% increased Damage"),"Ring L");
         check(ally is {Low:0,High:>0},"Presence effects are a range");
         // The same item keeps its protection in an attack plan.

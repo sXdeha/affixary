@@ -253,7 +253,7 @@ internal sealed partial class Session {
         explaining=job;ShowExplain();
         try{
             var reply=await Service.Send(transport,DecisionModel.Explainer,credentials.Secret,questions[ExplainKey(r)],job.Token,prose:true);
-            if(reply.Error==ApiError.None)text=DecisionModel.ReadExplanation(reply.Text);
+            if(reply.Error==ApiError.None)text=DecisionModel.ReadExplanation(reply.Text,r.LocalGuard);
             else note=Words.ExplainFailure(reply.Error);
         }catch(Exception){ }
         // Cancelled by a profile, provider or consent change.
@@ -298,6 +298,8 @@ internal sealed partial class Session {
                     mirrors.Add((i,slot,selected.Send(transport,model,secret,body,job.Token)));
             }
             Swapped(null);
+            // The tier table is read while the model thinks, so the panel never waits for it.
+            _=Task.Run(()=>{foreach(var item in request.Items)ModTiers.Of(item);});
             var response=await selected.Send(transport,model,secret,request.Prompt,job.Token);
             if(response.Error==ApiError.None && activeAsk==job && OwnsRequest(version,request.Owner,group) && request.Matches(P,S,Model)){
                 Swapped(response.Text);

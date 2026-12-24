@@ -137,6 +137,7 @@ internal sealed partial class Popup : Form
     // Use the real painters without showing either form or starting timers.
     // Composite toolbar via an isolated bitmap so GDI TextRenderer coordinates match GDI+ shapes at all DPIs.
     #if VERIFY_UI
+    internal List<string> TestPainted=[];
     internal Bitmap TestPicture(int dpi)
     {
         area = new Rectangle(0, 0, 4096, 4096);
@@ -272,6 +273,9 @@ internal sealed partial class Popup : Form
                 {
                     dpi = Math.Max(64, Math.Min(dpi - 1, (int)(dpi * area.Height / (double)h))); continue;
                 }
+                #if VERIFY_UI
+                TestPainted = [.. sheet.Painted];
+                #endif
                 PanelDpi = dpi;
                 glow = Ground(sheet.Px(PanelWidth), h, dpi);
                 plain = (Bitmap)glow.Clone();

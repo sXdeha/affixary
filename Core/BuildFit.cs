@@ -9,6 +9,13 @@ public record Assessment(string Model,string Grade,double Score,List<Factor> Fac
 {
     public double Low {get;init;}=Score;
     public double High {get;init;}=Score;
+    // The raw sum behind the score, and the share of a very good item for this slot and level. See FitScale.
+    public double Points {get;init;}
+    public double Rank {get;init;}
+    // Modifiers the local score has no value for. The rank is a lower bound then.
+    public int Uncounted {get;init;}
+    public bool Special {get;init;}
+    public bool Partial=>Uncounted>0 || Special || Estimated && Basis<=1;
     public bool Conditional=>High>Low;
     public string Strengths=>Factors.Count==0?Target:string.Join("   /   ",Factors.Take(3).Select(x=>x.Text));
     public string Scale=>Estimated?(Basis>1?"Level basis "+Basis+" from worn gear":"No level data"):"Level "+Basis;
@@ -62,7 +69,8 @@ public static class BuildFit
         void Add(string label,double amount,double points){
             if(points==0)return;
             points*=label switch {
-                "Life" or "Life %" or "ES" or "Evasion" or "Armour" or "Block %"=>intent.Defence,
+                "ES" or "Evasion" or "Armour"=>intent.Defence*intent.Suits(label),
+                "Life" or "Life %" or "Block %"=>intent.Defence,
                 "Fire res" or "Cold res" or "Lightning res"=>intent.Defence*intent.Elemental,
                 "Move %"=>intent.Movement,
                 "weapon DPS" or "APS" or "Attack %" or "Physical %" or "Melee %" or "Base crit"=>intent.Offence,
@@ -165,7 +173,8 @@ public static class BuildFit
         static double Score(double v)=>Math.Round(100*Math.Max(0,v)/(Math.Max(0,v)+50),1);
         double score=Score(value);
         string grade=score>=55?"Strong":score>=35?"Good":score>=20?"Limited":"Weak";
-        if(i.Rarity=="Unique"||Unscored(p,i)!=null||floor==0&&p.EffectiveLevel==0)grade="Partial";
-        return new(model,grade,score,factors.OrderByDescending(f=>f.Points).ToList(),target,level,p.EffectiveLevel==0){Low=Score(baseValue),High=Score(baseValue+bonusLimit)};
+        int uncounted=Unscored(p,i)==null?0:Math.Max(1,i.Unknown.Count+(p.Casting?i.Stats.Keys.Count(k=>CasterMods.Has(k)&&!CastingFit.Covers(p,k)):i.Stats.Keys.Count(CasterMods.Has))+i.Grants.Count);
+        return new(model,grade,score,factors.OrderByDescending(f=>f.Points).ToList(),target,level,p.EffectiveLevel==0){
+            Low=Score(baseValue),High=Score(baseValue+bonusLimit),Points=Math.Max(0,value),Uncounted=uncounted,Special=i.Rarity=="Unique"};
     }
 }

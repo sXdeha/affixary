@@ -20,9 +20,12 @@ Press **Ctrl+C** on the item. Affixary compares it with what you are wearing, lo
 
 - **Gives a straight answer.** *Equip*, or what to do with the item instead: *Salvage*, *Disenchant* or *Sell*.
 - **Shows the trade.** Every stat you gain and lose against the piece you have on, including resistances that would drop below the cap.
+- **Reads modifier tiers.** Open the details to see which rolls are T1.
+- **Spots items worth improving.** A find with good modifiers for your build and room for more is marked Upgradable, with the next step to take.
+- **Knows your class and your Spirit.** It tells you how many more buffs fit, and which one you would lose.
 - **Knows your character.** It remembers your gear, level, resistances and build goal, for as many characters as you like.
-- **Follows your build guide.** Import a guide from Maxroll or Mobalytics and items are judged against that plan, at the stage you have reached.
-- **Points at your weakest slot.** The Build page tells you which piece to replace next and what to look for on it.
+- **Follows your build guide.** Import a guide from Maxroll or Mobalytics, or paste a Path of Building 2 code, and items are judged against that plan, at the stage you have reached.
+- **Points at your weakest slot.** The Build page tells you which piece to replace next and what to look for on it, and copies a search you can paste into any vendor window.
 - **Compares vendor items.** Copy a few in a row and see which one is worth the gold.
 
 ![The Build page suggesting the amulet as the next upgrade](docs/images/build.png)
@@ -99,6 +102,8 @@ dotnet run --project Tests -c Release
 ```
 
 `Build.ps1` runs the tests and puts the installer and the update package in `outputs`.
+
+Modifier tiers come from [RePoE](https://github.com/repoe-fork/poe2), which is available under the MIT License.
 
 ---
 

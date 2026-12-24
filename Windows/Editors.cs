@@ -923,8 +923,8 @@ internal sealed partial class Home
                 {
                     var test=body.Button(Words.TestSound,cx,ry+(rh-28)/2,100,()=>{},"quiet",28);
                     test.Click+=(_,_)=>Choose(i=>Chime.Play(i>=20?i+3:i>=3?i+2:i+1,S.CrystalVolume,preview:true),
-                        (Words.English?"Equip|Sell|Do not equip|Recorded|Salvage|Disenchant|Stash|Skip|Buy|Temporary|Pass|Price|Equipped|Level|Identify|Wait|Wait to buy|Do not sell|Build Doctor|Error|Confirm|Updated|Stats":
-                        "Tak|Sat|Takma|Kaydedildi|Salvage|Disenchant|Sakla|Geç|Satın al|Geçici al|Satın alma|Fiyat|Takılı|Seviye|Tanımla|Henüz takma|Henüz alma|Satma|Build Doctor|Hata|Doğrula|Güncellendi|İstatistik").Split('|'),test);
+                        (Words.English?"Equip|Sell|Do not equip|Recorded|Salvage|Disenchant|Stash|Skip|Buy|Temporary|Pass|Price|Equipped|Level|Identify|Wait|Wait to buy|Do not sell|Build Doctor|Error|Confirm|Updated|Stats|Upgradable":
+                        "Tak|Sat|Takma|Kaydedildi|Salvage|Disenchant|Sakla|Geç|Satın al|Geçici al|Satın alma|Fiyat|Takılı|Seviye|Tanımla|Henüz takma|Henüz alma|Satma|Build Doctor|Hata|Doğrula|Güncellendi|İstatistik|Geliştirilebilir").Split('|'),test);
                     var sw = body.Switch(Words.Chime, S.ReplySound, cx + 108, ry + (rh - 26) / 2);
                     sw.CheckedChanged += (_, _) =>
                     {

@@ -243,7 +243,7 @@ internal sealed partial class Home
         const int actionBlockW = 286;
         body.Txt(title, 16, y, W - actionBlockW - 24, 15, White, true, 24);
 
-        var metaParts = new List<string> { Words.BlueprintSourceLabel(tb.SourceKind) };
+        var metaParts = new List<string> { tb.AnalyzerProvider == PobCode.Source ? PobCode.Source : Words.BlueprintSourceLabel(tb.SourceKind) };
         if (!string.IsNullOrWhiteSpace(tb.Class) || !string.IsNullOrWhiteSpace(tb.Ascendancy))
             metaParts.Add(string.Join(" / ", new[] { tb.Class, tb.Ascendancy }.Where(x => !string.IsNullOrWhiteSpace(x))));
         if (!string.IsNullOrWhiteSpace(tb.GameVersion)) metaParts.Add("PoE 2 " + tb.GameVersion);

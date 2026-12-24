@@ -173,6 +173,12 @@ public static class Reader
         if(k=="Lev") i.Level=v; else i.Needs[k]=v;
         return true;
     }
+    // The stats of one modifier text on its own, as they count off weapons and armour.
+    internal static Dictionary<string,double> Stats(string text){
+        var i=new Item{Kind="Ring",Rarity="Rare",Raw="",Name="",Base=""};
+        foreach(string line in text.Split(" / "))Mod(i,line);
+        return i.Stats;
+    }
     static bool Mod(Item i,string l)
     {
         var m=Rx(l,@"^([+-]?\d{1,4})% to (all Elemental|Fire|Cold|Lightning|Chaos)(?: and (Fire|Cold|Lightning|Chaos))? Resistances?$");

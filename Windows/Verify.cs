@@ -15,8 +15,9 @@ internal static class Verify
         if(part is "" or "decision")foreach(string lang in new[]{"tr","en"})VerifyUniversal.Decision(folder,check,snapshot,lang);
         if(part is "" or "workflow")VerifyWorkflow.Run(folder,check);
         if(part is "" or "polish")VerifyPolish.Run(folder,check);
+        if(part is "" or "tools")VerifyTools.Run(folder,check);
     }
-    // LENS_PART splits the long run: "api", "decision", "workflow" and "polish" play the request flows, "views" is everything else. Empty runs both.
+    // LENS_PART splits the long run: "api", "decision", "workflow", "polish" and "tools" play the request flows, "views" is everything else. Empty runs both.
     internal static void PreviewLoot(string folder){
         Directory.CreateDirectory(folder);
         string part=Environment.GetEnvironmentVariable("LENS_PART")??"";
@@ -125,7 +126,7 @@ internal static class Verify
                     Check(mapped.Ink!=Theme.Warn && mapped.Id>0 && mapped.Text.Length>0,"Lens mapping "+code);
                 }
                 var audio=typeof(Popup).Assembly;
-                foreach(int sound in Enumerable.Range(1,25).Except(new[]{4,22})){
+                foreach(int sound in Enumerable.Range(1,26).Except(new[]{4,22})){
                     using var stream=audio.GetManifestResourceStream($"Crystal.{sound}.wav");
                     using var player=new System.Media.SoundPlayer(stream!);
                     player.Load();

@@ -22,9 +22,13 @@ public readonly struct BuildIntent {
     public readonly double Offence,Defence,Movement,Elemental,Chaos,Projectile;
     public readonly string Primary,Goal;
     public readonly int Str,Dex,Int;
+    readonly ClassGear? gear;
+    // The tree around a class carries the defence of its own attributes further. A tie breaker, not a game value.
+    internal double Suits(string defence)=>gear==null?1:gear.Suits(defence)?1.12:.88;
     public int Required(string key)=>key switch{"Str"=>Str,"Dex"=>Dex,"Int"=>Int,_=>0};
     public BuildIntent(Profile p){
         int level=p.EffectiveLevel;
+        gear=ClassGear.Of(p);
         bool lateAct=p.Act is "Act 4" or "Endgame" or "Maps";
         Early=level is >0 and <=20 && !lateAct;
         Advanced=level>=45 || lateAct;

@@ -3,6 +3,7 @@ namespace Lens;
 
 internal sealed partial class Home
 {
+    string searchCopied = "";
     int Doctor()
     {
         if (P.PlanPending)
@@ -66,6 +67,21 @@ internal sealed partial class Home
         body.Mark(y);
         body.Center(FocusArt.Caption(Words.NEXTTARGET), 0, y, W, 20, 13, Gold, true);
         y = body.CenterText(health.Target, W / 2, y + 24, Math.Min(W - 40, 680), 18, White) + 20;
+        // The gaps above as a text for the vendor's own search box. No service is asked.
+        if (VendorSearch.For(P, health) is { } search)
+        {
+            bool copied = searchCopied == search.Text;
+            searchCopied = "";
+            HeroButton(Words.SearchCopy, W / 2, y - 4, () =>
+            {
+                searchCopied = search.Text;
+                CopyOut(search.Text);
+                if (homeNoteWarn) { searchCopied = ""; RefreshPage(); }
+            });
+            string note = homeNoteWarn && homeNote != "" ? homeNote : copied ? Words.SearchCopied : Words.SearchWants(search.Wants);
+            y = body.CenterText(note, W / 2, y + 44, W - 40, 13, homeNoteWarn && homeNote != "" ? Warn : copied ? Good : Muted) + 22;
+            homeNote = ""; homeNoteWarn = false;
+        }
 
         // Real problems get a row each. Missing records share one line, the first of them is already the next step.
         var problems = health.Findings.Where(f => f.Score >= Finding.Problem).Take(4).ToArray();

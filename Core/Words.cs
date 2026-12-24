@@ -157,7 +157,6 @@ public static partial class Words {
     public static string Weak => English?"Weak":"Zayıf";
     public static string Limited => English?"Limited":"Sınırlı";
     public static string Strong => English?"Strong":"Güçlü";
-    public static string Partial => English?"Partial":"Kısmi";
     public static string Conditional => English?"Conditional":"Koşullu";
     public static string Worse => English?"Worse":"Daha zayıf";
     public static string NotRecorded => English?"Not recorded":"Kayıt yok";
@@ -513,7 +512,7 @@ public static partial class Words {
     public static string VerifyCurrentBeforeReplacing(object? p0,object? p1) => string.Format(Words.Culture,English?"Verify current {1} before replacing {0}.":"{0} değişimi için güncel {1} toplamını doğrula.",p0,p1);
     public static string NeedsRemovingLeaves(object? p0,object? p1,object? p2,object? p3,object? p4) => string.Format(Words.Culture,English?"{0} needs {1} {2}. Removing {3} leaves {4:0}.":"{0} için {1} {2} gerekiyor. {3} çıkınca {4:0} kalıyor.",p0,p1,p2,p3,p4);
     public static string NeedsEquippingLeaves(object? p0,object? p1,object? p2,object? p3,object? p4) => string.Format(Words.Culture,English?"{0} needs {1} {2}. Equipping {3} leaves {4:0}.":"{0} için {1} {2} gerekiyor. {3} ile {4:0} kalıyor.",p0,p1,p2,p3,p4);
-    public static string LeavesOtherGearRequirementsFail(object? p0,object? p1,object? p2) => string.Format(Words.Culture,English?"{0} leaves {1:0} {2}. Other gear requirements fail.":"{0} ile {1:0} {2} kalıyor. Diğer ekipmanın gereksinimi karşılanmıyor.",p0,p1,p2);
+    public static string LeavesOtherGearRequirementsFail(object? p0,object? p1,object? p2,object? p3,object? p4) => string.Format(Words.Culture,English?"Without {0} you have {1:0} {2} left. {3} needs {4}.":"{0} çıkınca {1:0} {2} kalıyor. {3} için {4} gerekiyor.",p0,p1,p2,p3,p4);
     public static string ConfirmUncappedBeforeChanging(object? p0,object? p1) => string.Format(Words.Culture,English?"Confirm uncapped {1} before changing {0}.":"{0} değişiminden önce uncapped {1} değerini doğrula.",p0,p1);
     public static string RecoverResistanceCap(string stat,int total,int after,int missing,bool together) => English?
         (together?"Together: ":"")+$"{stat} {total}% → {after}%. Recover {missing}% before swapping.":

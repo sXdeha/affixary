@@ -1,0 +1,48 @@
+namespace Lens;
+
+// 1.15.0. An item that loses today but carries modifiers this build wants and still has room to grow.
+// Local knowledge only. It is never a reason to wear the item and never says what a random modifier will be.
+public static class UpgradePath {
+    // Below this many points a modifier does not move the build.
+    const double Least=5;
+    // Further behind than this one more modifier does not close the gap.
+    const double Reach=-14;
+    // Modifiers near the best this character can find now, and useful to the plan.
+    public static ModTier[] Wanted(Profile p,Item item,string slot){
+        if(p.PlanPending || slot=="" || item.Unidentified || !BuildFit.Matches(p,item))return [];
+        int level=Math.Max(1,p.EffectiveLevel>0?p.EffectiveLevel:item.Ilvl);
+        var points=FitScale.For(p,item,slot);
+        return ModTiers.Of(item).Where(t=>t.Place(level) is >0 and <=2 && t.Of>=3).Select(t=>(t,v:points(t.Text)))
+            .Where(x=>x.v>=Least).OrderByDescending(x=>x.v).Select(x=>x.t).ToArray();
+    }
+    public static Disposal? For(Profile p,Item item,string slot){
+        if(item.Vendor || item.Unidentified || item.Corrupt || item.Special || item.Rarity is not ("Magic" or "Rare") || item.Raw.Contains("\nMirrored",StringComparison.Ordinal))return null;
+        if(item.Level>p.EffectiveLevel && p.EffectiveLevel>0)return null;
+        var steps=Steps(item);
+        if(steps.Length==0 || Wanted(p,item,slot).Length<2)return null;
+        var row=Compare.All(p,item).FirstOrDefault(r=>r.Slot==slot);
+        return row is {Current:not null,Gap:>=Reach}?new("UPGRADE",string.Join(", ",steps),false):null;
+    }
+    // Cheap steps first, at most two. Each one only when the item has room for it.
+    public static string[] Steps(Item item){
+        var steps=new List<string>(3);
+        int open=Open(item);
+        if(open>0)steps.Add(item.Rarity=="Magic"?"Orb of Augmentation":"Exalted Orb");
+        else if(item.Rarity=="Magic")steps.Add("Regal Orb");
+        if((item.Armour || item.Weapon && item.Rate>0) && item.Quality<20)steps.Add(item.Armour?"Armourer's Scrap":"Blacksmith's Whetstone");
+        if((item.Armour || item.Weapon && item.Kind!="Sceptre") && item.Sockets==0)steps.Add("Artificer's Orb");
+        return steps.Take(2).ToArray();
+    }
+    // Free modifier places. The game's own headers count exactly. Without them every line is taken for one modifier,
+    // which can only miss a place, because a combined modifier has two lines.
+    public static int Open(Item item){
+        int most=item.Rarity=="Magic"?2:6;
+        if(item.Prefixes+item.Suffixes>0)return Math.Max(0,most-item.Prefixes-item.Suffixes);
+        var lines=item.Raw.Split('\n',StringSplitOptions.TrimEntries);
+        int from=Array.FindIndex(lines,l=>l.StartsWith("Item Level:",StringComparison.Ordinal));
+        if(from<0)return 0;
+        int count=lines.Skip(from+1).Count(l=>l!="" && !l.StartsWith("---",StringComparison.Ordinal) && !l.StartsWith("Grants Skill",StringComparison.Ordinal) && !l.StartsWith("Note:",StringComparison.Ordinal) &&
+            !System.Text.RegularExpressions.Regex.IsMatch(l,@"\((?:implicit|rune|enchant)\)"));
+        return Math.Max(0,most-count);
+    }
+}

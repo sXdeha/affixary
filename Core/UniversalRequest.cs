@@ -11,7 +11,7 @@ public sealed class UniversalRequest {
     public readonly Guid Owner;
     public readonly string Build,Route,Language,ProviderId,Prompt;
     public readonly Item[] Items;
-    public static string RouteFor(State s,string model)=>(s.UseApi && DecisionModel.Is(s.ProviderId,model)?"u5/":"u1/")+s.ProviderId+(s.UseApi?"/api/"+model:"/manual");
+    public static string RouteFor(State s,string model)=>(s.UseApi && DecisionModel.Is(s.ProviderId,model)?"u6/":"u1/")+s.ProviderId+(s.UseApi?"/api/"+model:"/manual");
     // The model only picks options. Its answer is completed locally, see DecisionModel.
     public bool Choice {get;}
     internal readonly bool PreferGold;
@@ -266,9 +266,13 @@ public sealed class UniversalRequest {
                     var pick=picks[row.Candidate-1];
                     // The answer is wear it or leave it. A swap the guards stopped is left, with the guard's reason.
                     bool left=validated[j].Verdict=="KONTROL" && !pick.NeedsGear && !Items[row.Candidate-1].Unidentified;
-                    validated[j]=validated[j] with{Certainty=pick.Certainty,NeedsGear=pick.NeedsGear,Out=row.LocalGuard==null?pick.Out:null,Worn=pick.Worn,
+                    string? guard=row.LocalGuard;
+                    // Two rings or two weapons: say that the other one was tried as well.
+                    if(guard!=null && SlotsFor(p,Items[row.Candidate-1]).FirstOrDefault(s=>s!=row.Slot && SlotChoice.Obstacle(p,Items[row.Candidate-1],s)!="") is string second)
+                        guard+=" "+Words.SecondSlotToo(second);
+                    validated[j]=validated[j] with{LocalGuard=guard,Certainty=pick.Certainty,NeedsGear=pick.NeedsGear,Out=row.LocalGuard==null?pick.Out:null,Worn=pick.Worn,
                         Verdict=left?Items[row.Candidate-1].Vendor?"PASS":"KORU":validated[j].Verdict,
-                        Evidence=left?Evidence.Conditional:validated[j].Evidence,Reason=row.LocalGuard??pick.Note};
+                        Evidence=left?Evidence.Conditional:validated[j].Evidence,Reason=guard??pick.Note};
                 }
             }
             error=ReplyIssue.None;detail="";

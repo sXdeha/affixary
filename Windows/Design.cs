@@ -19,17 +19,23 @@ internal static class Theme
     public static string Caption(Item i) => i.Rarity + "   ·   " + i.Kind + (i.Level > 0 ? "   ·   " + Words.NeedsLevel(i.Level) : "");
     public static Color LootInk(Advice a) => a.Action switch { "EQUIP" => Good, "STASH" or "REVIEW" or "IDENTIFY" => Warn, _ => White };
     public static Color Status(Result r) => r.Verdict == "EQUIP" ? Good : r.Verdict is "KEEP" or "CHECK" ? Warn : White;
-    public static Color FitInk(Assessment a) => a.Grade switch { "Strong" or "Good" => Good, "Weak" or "Off build" => Bad, _ => Warn };
-    public static string FitGrade(Assessment a) => a.Grade switch
+    public static Color FitInk(Assessment a) => Unclear(a) ? Warn : a.Grade switch { "Strong" or "Good" => Good, "Weak" or "Off build" => Bad, _ => Warn };
+    // A low number says nothing about an item whose effects were not all counted.
+    static bool Unclear(Assessment a) => a.Partial && a.Grade is "Weak" or "Limited";
+    public static string FitGrade(Assessment a) => Unclear(a) ? Words.Unclear : a.Grade switch
     {
         "Good" => Words.Good, "Weak" => Words.Weak, "Limited" => Words.Limited, "Strong" => Words.Strong,
-        "Partial" => Words.Partial, "Off build" => Words.OffBuild, "Unidentified" => Words.Unknown, _ => a.Grade
+        "Off build" => Words.OffBuild, "Unidentified" => Words.Unknown, _ => a.Grade
     };
     public static string FitConfidence(Result r) => r.Confidence == "Low" ? Words.MissingData : r.Conditional ? Words.Conditional : Words.EstimatedFit;
     public static string FitSummary(Result r) => r.Gap is double gap ?
         (gap >= 2 ? Words.Better : gap <= -2 ? Words.Worse : Words.Similar) + (gap == 0 ? "" : "  " + gap.ToString("+0.#;-0.#;0") + Words.Points) :
         Words.NotRecorded;
-    public static string FitText(Assessment a) => FitGrade(a) + "   " + F(a.Score) + "/100";
+    public static string FitText(Assessment a) => a.Grade is "Off build" or "Unidentified" ? FitGrade(a) :
+        FitGrade(a) + "   ·   " + Words.RankOf(a.Rank, a.Uncounted, a.Special) + (Words.RankNote(a.Uncounted, a.Special) is { Length: > 0 } note ? "   ·   " + note : "");
+    public static string RankWhy(Assessment a, Item item) => a.Grade is "Off build" or "Unidentified" ? a.Target :
+        Words.RankHelp(a.Basis, item.Weapon && a.Model is not ("Spells" or "Minions")) +
+        (a.Factors.Count == 0 ? "" : Words.RankFrom(a.Factors.Select(f => ChatDraft.StatName(f.Label).TrimEnd('%', ' ')).Distinct().Take(3).ToArray()));
     public static string Level(Profile p) => p.EffectiveLevel == 0 ? Words.LevelUnknown : "Level " + p.EffectiveLevel + (p.Progress != null ? " (log)" : p.LastLogLevel > p.Level ? Words.Saved : "");
     public static string Short(string s, int n) => s.Length > n ? s[..(n - 1)] + "…" : s;
     // Windows 11 cuts the corners of a frameless window. Older versions ignore the request.

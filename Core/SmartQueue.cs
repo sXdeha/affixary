@@ -193,8 +193,10 @@ public static class BatchPrompt {
             if(delta>=0)continue;
             var gem=p.Skills.FirstOrDefault(g=>g.Required(key)>total+delta);
             if(gem!=null)return Check(Words.NeedsEquippingLeaves(gem.Name,gem.Required(key),name,item.Name,total+delta));
-            if(LiveBuild.SlotsFor(p).Any(s=>s!=slot && p.ReadSlot(s) is Item other && other.Needs.TryGetValue(key,out int req) && req>total+delta-other[key]))
-                return Check(Words.LeavesOtherGearRequirementsFail(item.Name,total+delta,name));
+            // The item whose requirement breaks, and what the player would have without its own bonus.
+            var short_=LiveBuild.SlotsFor(p).Where(s=>s!=slot).Select(s=>p.ReadSlot(s)).OfType<Item>()
+                .Where(other=>other.Needs.TryGetValue(key,out int req) && req>total+delta-other[key]).MaxBy(other=>other.Needs[key]+other[key]);
+            if(short_!=null)return Check(Words.LeavesOtherGearRequirementsFail(current.Name,total+delta-short_[key],name,short_.Name,short_.Needs[key]));
         }
         foreach(string key in Item.Res)
             if(item[key]<current[key]){

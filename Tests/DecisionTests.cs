@@ -65,7 +65,7 @@ static class DecisionTests {
         check(split.Verdict=="KORU" && split.Certainty is >.94 and <.96,"not wearing is certain but selling is not, so the item is kept");
         var saved=JsonSerializer.Deserialize<LootReply>("{\"Leaning\":\"TAK\","+JsonSerializer.Serialize(close)[1..])!;
         check(saved.Certainty==close.Certainty && saved.Verdict=="TAK","records of 1.10.0 with a leaning still open");
-        check(request.Route.StartsWith("u5/",StringComparison.Ordinal) && plain.Route.StartsWith("u1/",StringComparison.Ordinal),"undecided answers of 1.10.0 are not reused, other models keep their history");
+        check(request.Route.StartsWith("u6/",StringComparison.Ordinal) && plain.Route.StartsWith("u1/",StringComparison.Ordinal),"undecided answers of 1.10.0 are not reused, other models keep their history");
 
         string Bare(string body){var root=System.Text.Json.Nodes.JsonNode.Parse(body)!;root["questions"]!.AsObject().Remove("worth");return root.ToJsonString();}
         // An item that is not worn names what to do with it.
@@ -81,7 +81,7 @@ static class DecisionTests {
         check(Lost(Junk("Magic","","+5 to maximum Life")).Out is {Title:"Disenchant et",Note:"Transmutation Shard"},"plain magic is Disenchant");
         check(Lost(Junk("Rare","Quality: +12%\n","+5 to maximum Life"),.8).Out is {Title:"Trade fiyatına bak",Note:"Satılmazsa: Salvage et (12% Quality)"},"an item others want asks for its price and still names the quality");
         check(Lost(Junk("Rare","","+95 to maximum Life"),null).Out!.Trade && !Lost(Junk("Rare","","+5 to maximum Life"),null).Out!.Trade,"without the extra answer the application judges strong modifiers itself");
-        check(Disposal.For(Junk("Unique","","+5 to maximum Life"),false,true) is {Trade:true,Way:"DISENCHANT"},"a unique is never broken down without a price check");
+        check(Lost(Junk("Unique","","+5 to maximum Life"),null).Out is {Trade:true,Way:"DISENCHANT"} && Lost(Junk("Unique","","+5 to maximum Life"),.4).Out!.Trade && !Lost(Junk("Unique","","+5 to maximum Life"),.1).Out!.Trade,"a unique asks for its price unless the model is sure that nobody looks for it");
         s.PreferGold=true;
         check(Lost(Junk("Rare","","+5 to maximum Life")).Out is {Title:"Sat",Note:"Gold"} && Lost(Junk("Rare","Quality: +12%\n","+5 to maximum Life")).Out!.Way=="SALVAGE","the Gold setting replaces shards but not quality");
         s.PreferGold=false;

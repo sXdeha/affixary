@@ -1,0 +1,181 @@
+using System.Text.Json;
+using Lens;
+
+// What the application knows on its own since 1.15.0: two slots, Spirit, the class, items worth improving, the rating and the gaps a vendor can fill.
+// The items follow real cases, names and characters are made up.
+static class SenseTests {
+    static Item Make(string kind,string mods,string name="Test Piece",string rarity="Rare",string shown="",string needs="")=>
+        Reader.Parse($"Item Class: {kind}\nRarity: {rarity}\n{name}\n{(rarity=="Magic"?"":"Test Base\n")}--------\n{(shown==""?"":shown+"\n--------\n")}{(needs==""?"":"Requires: "+needs+"\n--------\n")}Item Level: 60\n--------\n{mods}");
+    static Profile Hero(int level,string cls="Monk",int plan=0,int dex=100){
+        var p=new Profile{Name="Hero",Class=cls,Ascendancy="",Plan=Profile.Plans[plan],Level=level};
+        foreach(string k in Item.Res)p.Totals[k]=40;
+        p.Totals["Str"]=60;p.Totals["Dex"]=dex;p.Totals["Int"]=90;p.Totals["Life"]=level*24;p.Totals["Spirit"]=60;
+        return p;
+    }
+    // Recording gear changes the totals, so the sheet is confirmed afterwards.
+    static Profile Seal(Profile p,int dex=100){
+        p.Totals["Dex"]=dex;p.Totals["Spirit"]=60;foreach(string k in Item.Res)p.Totals[k]=40;
+        p.Totals["Str"]=60;p.Totals["Int"]=90;p.Totals["Life"]=p.Level*24;
+        p.SheetLevel=p.Level;p.SheetAt=DateTimeOffset.UtcNow;p.SheetDerived=false;return p;
+    }
+    static object Odds(string choice,params (string,double)[] odds)=>new{choice,probabilities=odds.ToDictionary(x=>x.Item1,x=>x.Item2)};
+    static string Answer(double yes,string? slot=null,double sure=.9,string other="",double? trade=null){
+        var body=new Dictionary<string,object>{["decision"]=Odds(yes>.5?"EQUIP":"KEEP",("EQUIP",yes),("KEEP",1-yes))};
+        if(slot!=null)body["slot"]=Odds(slot,(slot,sure),(other,1-sure));
+        if(trade!=null)body["worth"]=Odds("TRADE",("TRADE",trade.Value),("SCRAP",1-trade.Value));
+        return JsonSerializer.Serialize(body);
+    }
+    static LootReply Ask(Profile p,Item item,string answer,double? back=null,bool gold=false){
+        var s=new State{UseApi=true,ProviderId="google",ReplyLanguage=Words.English?"en":"tr"};
+        var r=new UniversalRequest(p,s,DecisionModel.Id,[item]);
+        if(back!=null){r.Pairs=new();r.Reverse[0]=back.Value;}
+        return r.Read(p,s,DecisionModel.Id,answer).Single();
+    }
+    internal static void Run(Action<bool,string> check){
+        bool english=Words.English;
+        Words.Apply(new State{UiLanguage="en",ReplyLanguage="en"});
+        TwoSlots(check);Spirit(check);Classes(check);Upgrade(check);Explain(check);Rating(check);Gaps(check);
+        Words.Apply(new State{UiLanguage=english?"en":"tr",ReplyLanguage=english?"en":"tr"});
+    }
+    static void TwoSlots(Action<bool,string> check){
+        // The weaker ring carries the Dexterity that the gloves need, so it cannot leave. The other ring can.
+        var loop=Make("Rings","+9% to all Elemental Resistances\n+32 to maximum Life","Grey Loop");
+        var grip=Make("Rings","Adds 1 to 16 Lightning Damage to Attacks\n+12 to Intelligence\n+7 to all Attributes","Red Grip");
+        var vise=Make("Gloves","+20 to maximum Life","Old Vise",shown:"Evasion Rating: 40",needs:"Level 40, 55 Dex");
+        var find=Make("Rings","Adds 5 to 11 Cold Damage to Attacks\n+42% to Lightning Resistance\n+30% to Fire Resistance\n+60 to maximum Life","Storm Grip");
+        Profile With(Item left,Item right,int dex){var p=Hero(47);p.Record("Ring L",left);p.Record("Ring R",right);p.Record("Gloves",vise);return Seal(p,dex);}
+        var hero=With(loop,grip,58);
+        check(SlotChoice.Obstacle(hero,find,"Ring R").Contains("Old Vise") && SlotChoice.Obstacle(hero,find,"Ring R").Contains("Red Grip") && SlotChoice.Obstacle(hero,find,"Ring L")=="","the guard names the ring that leaves and the item that would stop working: "+SlotChoice.Obstacle(hero,find,"Ring R"));
+        var moved=Ask(hero,find,Answer(.9,"Ring_R",.9,"Ring_L"),back:.2);
+        check(moved is {Verdict:"TAK",Slot:"Ring L",LocalGuard:null} && moved.Reason.Contains("Ring L") && moved.Reason.Contains("Old Vise"),"a blocked ring slot gives way to the free one and the card says why: "+moved.Reason);
+        check(Ask(hero,find,Answer(.9,"Ring_R",.9,"Ring_L"),back:.8) is {Verdict:"KORU",Slot:"Ring L"},"the swapped question decides about the other ring");
+        var turned=With(grip,loop,58);
+        check(Ask(turned,find,Answer(.9,"Ring_L",.9,"Ring_R"),back:.2) is {Verdict:"TAK",Slot:"Ring R"},"the same rings on the other fingers give the same answer");
+        check(Ask(With(loop,grip,120),find,Answer(.9,"Ring_R",.9,"Ring_L"),back:.2) is {Verdict:"TAK",Slot:"Ring R",Reason:""},"with enough Dexterity the weaker ring is replaced as the model said");
+        check(Ask(hero,find,Answer(.1,"Ring_R",.9,"Ring_L")) is {Verdict:"KORU",Slot:"Ring R",LocalGuard:null},"a ring that clearly loses is not tried again");
+        var both=With(Make("Rings","+12 to Dexterity","Blue Loop"),grip,58);
+        var stuck=Ask(both,find,Answer(.9,"Ring_R",.9,"Ring_L"));
+        check(stuck.Verdict=="KORU" && stuck.LocalGuard!=null && stuck.LocalGuard.Contains("Ring L does not work either"),"when both rings are needed the card says so: "+stuck.LocalGuard);
+        // Nobody confirmed the other slot. The recorded numbers must already show a gain.
+        check(Ask(hero,find,Answer(.9,"Ring_R",.9,"Ring_L")).Verdict==(SlotChoice.Holds(hero,find,"Ring L")?"TAK":"KORU"),"without the swapped question the recorded numbers decide");
+        var close=Ask(With(loop,Make("Rings","+3 to maximum Life","Dull Ring"),120),find,Answer(.9,"Ring_L",.51,"Ring_R"),back:.2);
+        check(close.Slot=="Ring R","a model that hesitates between two free slots follows the recorded numbers");
+        // A weapon replaces a weapon, never the shield next to it.
+        string dagger(string name,int hit)=>$"Item Class: Daggers\nRarity: Rare\n{name}\nTest Knife\n--------\nPhysical Damage: {hit}-{hit*2}\nAttacks per Second: 1.50\n--------\nItem Level: 60\n--------\n+{hit} to Accuracy Rating";
+        var duelist=Hero(47,"Shadow");duelist.Record("Main I",Reader.Parse(dagger("Old Fang",20)));duelist.Record("Off I",Make("Shields","+60 to maximum Life","Old Wall",shown:"Armour: 90"));Seal(duelist);
+        var fang=Reader.Parse(dagger("New Fang",60));
+        if(Slots.For(fang.Kind).Count(x=>Slots.Set(x)=="I")>1)
+            check(Ask(duelist,fang,Answer(.9,"Off_I",.8,"Main_I"),back:.1) is {Verdict:"TAK",Slot:"Main I"},"a dagger is compared with the dagger, not with the shield");
+    }
+    static Gem Skill(string name)=>new(name,5);
+    static void Spirit(Action<bool,string> check){
+        var worn=Make("Body Armours","+39 to maximum Life","Old Ward",shown:"Armour: 80");
+        var dawn=Make("Body Armours","56% increased Armour and Energy Shield\n+100 to Spirit\n+14% to all Elemental Resistances\nGain no inherent bonus from Intelligence","Grey Dawn","Unique","Armour: 39\nEnergy Shield: 25");
+        var p=Hero(47);p.Record("Body",worn);Seal(p);
+        check(dawn["Spirit"]==100,"Spirit on armour is read");
+        var card=Ask(p,dawn,Answer(.1));
+        check(card.Gains.StartsWith("100 Spirit",StringComparison.Ordinal),"the largest gain is named first: "+card.Gains);
+        string sent=new UniversalRequest(p,new State{UseApi=true,ProviderId="google"},DecisionModel.Id,[dawn]).Prompt;
+        check(sent.Contains("Spirit Body: \\u002B100 (60 -\\u003E 160)") && sent.Contains("Room for 3 more buffs at 30"),"the decision model is told what the Spirit is good for");
+        check(SpiritSense.Note(p,dawn,"Body")=="+100 Spirit fits 3 more buffs at 30, or one at 100.","the card says what fits: "+SpiritSense.Note(p,dawn,"Body"));
+        p.CopiedGems.Add(Skill("Wind Dancer"));
+        check(SpiritSense.Note(p,dawn,"Body")=="+100 Spirit makes room for Wind Dancer (30 Spirit).","a gem the player already owns is named");
+        var back=Hero(47);back.Record("Body",dawn);Seal(back);back.Skills.Add(Skill("Herald of Ice"));
+        check(SpiritSense.Note(back,worn,"Body")=="You lose 100 Spirit. Herald of Ice reserves 30.","losing Spirit names the buff that depends on it: "+SpiritSense.Note(back,worn,"Body"));
+        check(SpiritSense.Note(p,Make("Body Armours","+12 to Spirit",shown:"Armour: 9"),"Body")=="" && SpiritSense.Note(p,dawn,"Helmet")=="" && SpiritSense.Cost("Fireball")==0,"small changes, empty slots and other gems stay silent");
+        check(!SpiritSense.Context(p,dawn,"Body").Contains("Hero"),"the Spirit line names no character");
+    }
+    static void Classes(Action<bool,string> check){
+        foreach(string name in new[]{"Warrior","Ranger","Huntress","Witch","Sorceress","Mercenary","Duelist","Monk","Shadow","Druid"})
+            check(ClassGear.Of(new Profile{Class=name,Ascendancy=""}) is {Attributes.Length:1 or 2},"class is known: "+name);
+        check(ClassGear.Of(new Profile{Class="?",Ascendancy="Deadeye"})?.Class=="Ranger" && ClassGear.Of(new Profile{Class="?",Ascendancy=""})==null,"an ascendancy names its class, an unknown one adds nothing");
+        var s=new State{UseApi=true,ProviderId="google"};
+        string Sent(string cls){var p=Hero(47,cls,3);p.Record("Boots",Make("Boots","+10 to maximum Life","Old Boots",shown:"Evasion Rating: 30"));Seal(p);return new UniversalRequest(p,s,DecisionModel.Id,[Make("Boots","+20 to maximum Life",shown:"Evasion Rating: 30")]).Prompt;}
+        check(Sent("Sorceress").Contains("Intelligence class") && Sent("Ranger").Contains("Dexterity class") && Sent("Ranger").Contains("Usual weapon: Bow"),"the model is told what the class wears");
+        double Fit(string cls,string shown){var p=Hero(47,cls,2);Seal(p);return BuildFit.Rate(p,Make("Boots","+10 to maximum Life",shown:shown),"Boots").Score;}
+        check(Fit("Ranger","Evasion Rating: 90")>Fit("Warrior","Evasion Rating: 90") && Fit("Warrior","Armour: 90")>Fit("Ranger","Armour: 90"),"a class values the defence of its own attributes more");
+    }
+    static void Upgrade(Action<bool,string> check){
+        // Boots: a good worn pair, and a find with two modifiers that a level 47 character can hardly beat, but nothing else.
+        var worn=Make("Boots","30% increased Movement Speed\n+80 to maximum Life\n+30% to Fire Resistance\n+28% to Cold Resistance","Swift Trail",shown:"Evasion Rating: 120");
+        var p=Hero(47,"Ranger",1);p.Record("Boots",worn);Seal(p);
+        var find=Make("Boots","25% increased Movement Speed\n+31% to Lightning Resistance\n+6 to Strength","Raw Trail",shown:"Evasion Rating: 90");
+        var names=ModTiers.Of(find).Select(t=>t.Name+" "+t.Tier+"/"+t.Of+" place "+t.Place(47));
+        var card=Ask(p,find,Answer(.2,trade:.9));
+        check(card is {Verdict:"KORU",Out:{Upgrade:true,Trade:false,Title:"Upgradable"}} && card.Out.Note.Contains("Exalted Orb"),"two modifiers this build wants and free places make an item upgradable, not a price check: "+card.Out+" "+string.Join(", ",names)+" gap "+Compare.All(p,find)[0].Gap);
+        check(Ask(p,find,Answer(.9)).Out==null,"an item to wear is not something to improve first");
+        var caster=Hero(47,"Sorceress",3);caster.Record("Main I",Make("Wands","60% increased Spell Damage\n+40 to maximum Mana","Old Wand"));Seal(caster);
+        var bolt=Make("Rings","Adds 5 to 11 Cold Damage to Attacks\n12% increased Attack Speed","Raw Loop");caster.Record("Ring L",Make("Rings","+60 to maximum Life","Good Loop"));Seal(caster);
+        check(UpgradePath.For(caster,bolt,"Ring L")==null,"modifiers of another build do not count");
+        check(UpgradePath.For(p,Reader.Parse(find.Raw+"\nCorrupted"),"Boots")==null,"a corrupted item cannot be improved");
+        check(UpgradePath.For(p,Reader.Parse(find.Raw.Replace("Item Level: 60","Requires: Level 60\n--------\nItem Level: 60")),"Boots")==null,"an item for a much later level is not suggested");
+        check(UpgradePath.For(p,Make("Boots","+6 to Strength\n+5 to maximum Life",shown:"Evasion Rating: 90"),"Boots")==null,"weak modifiers are not worth a currency");
+        check(UpgradePath.Steps(Make("Boots","+6 to Strength","Magic Trail","Magic","Evasion Rating: 90"))[0]=="Orb of Augmentation" &&
+            UpgradePath.Steps(Make("Boots","+6 to Strength\n+5 to maximum Life","Magic Trail","Magic","Evasion Rating: 90"))[0]=="Regal Orb","a magic item is filled first and then becomes rare");
+        check(UpgradePath.Open(Make("Rings","+1 to Strength\n+2 to Dexterity\n+3 to Intelligence\n+4 to maximum Life\n+5 to maximum Mana\n+6% to Fire Resistance"))==0,"a full rare has no free place");
+        check(!UpgradePath.Steps(Make("Rings","+6 to Strength")).Any(x=>x is "Artificer's Orb" or "Armourer's Scrap" or "Blacksmith's Whetstone"),"rings take neither sockets nor scraps");
+        var again=JsonSerializer.Deserialize<LootReply>(JsonSerializer.Serialize(card))!;
+        check(again.Out is {Upgrade:true,Title:"Upgradable"} && again.Out.Note==card.Out!.Note,"the upgrade line survives saving");
+        Words.Apply(new State{UiLanguage="tr",ReplyLanguage="tr"});
+        check(again.Out!.Title=="Geliştirilebilir" && again.Out.Note.StartsWith("Şimdilik takma.",StringComparison.Ordinal),"the upgrade line follows the language: "+again.Out.Note);
+        Words.Apply(new State{UiLanguage="en",ReplyLanguage="en"});
+    }
+    static void Explain(Action<bool,string> check){
+        var p=Hero(47);p.Record("Boots",Make("Boots","+40 to maximum Life\n+20% to Fire Resistance","Old Trail",shown:"Evasion Rating: 30"));Seal(p);
+        var asked=new HashSet<string>();
+        for(int i=0;i<24;i++){
+            var item=Make("Boots",$"+{50+i} to maximum Life\n+{5+i}% to Cold Resistance","Trail "+(char)('A'+i),shown:"Evasion Rating: 30");
+            string ask=DecisionModel.ExplainPrompt(p,item,Ask(p,item,Answer(.9)),"tr");
+            asked.Add(ask.Split('\n').First(l=>l.StartsWith("Open with",StringComparison.Ordinal)).Split(" Talk about")[0]);
+            if(i==0)check(ask==DecisionModel.ExplainPrompt(p,item,Ask(p,item,Answer(.9)),"tr") && ask.Contains("Never write a list of modifiers") && !ask.Contains("önemli modifier'ları söyle"),"the same item asks the same thing and no request demands a list");
+        }
+        check(asked.Count>=4,$"different items are opened in different ways ({asked.Count})");
+        string Json(string text)=>JsonSerializer.Serialize(new{text});
+        check(DecisionModel.ReadExplanation(Json("Life kaybı seni zor durumda bırakır. Bu build için en önemli modifier'lar Energy Shield, Evasion ve Chaos Damage."))=="Life kaybı seni zor durumda bırakır.","the stock sentence about important modifiers is dropped");
+        check(DecisionModel.ReadExplanation(Json("You would lose the speed that keeps you alive. The most important modifiers are Life and Evasion."))=="You would lose the speed that keeps you alive.","the stock sentence is dropped in English");
+        const string guard="Red Grip çıkınca 51 Dexterity kalıyor. Old Vise için 55 gerekiyor.";
+        check(DecisionModel.ReadExplanation(Json("Red Grip çıkınca Dexterity yetersiz kalıyor. Lightning Resistance açığını kapatabilirdi."),guard)=="Lightning Resistance açığını kapatabilirdi.","the obstacle on the card is not told twice");
+    }
+    static void Rating(Action<bool,string> check){
+        var p=Hero(47,"Ranger",1);Seal(p);
+        Assessment Grade(Item i,string slot)=>FitScale.Grade(p,i,slot);
+        var great=Grade(Make("Rings","Adds 1 to 40 Lightning Damage to Attacks\n+90 to maximum Life\n+35% to Fire Resistance\n+35% to Cold Resistance\n+35% to Lightning Resistance"),"Ring L");
+        var fair=Grade(Make("Rings","+45 to maximum Life\n+20% to Fire Resistance"),"Ring L");
+        var poor=Grade(Make("Rings","+6 to Strength"),"Ring L");
+        Console.WriteLine($"rank great {great.Rank} fair {fair.Rank} poor {poor.Rank}");
+        check(great is {Grade:"Strong",Partial:false} && great.Rank>fair.Rank && fair.Rank>poor.Rank && poor.Grade=="Weak","the rating orders items and names them");
+        check(new[]{great,fair,poor}.All(f=>f.Rank is >=0 and <=100 && f.Rank==Math.Round(f.Rank)),"the rating is a whole number out of 100");
+        var unread=Grade(Make("Rings","+45 to maximum Life\n+20% to Fire Resistance\nGrants the unreadable favour of a test"),"Ring L");
+        check(unread.Grade==fair.Grade && unread is {Partial:true,Uncounted:1} && unread.Rank==fair.Rank,"an uncounted modifier is reported on its own and no longer hides the grade");
+        check(Grade(Make("Rings","+45 to maximum Life",rarity:"Unique"),"Ring L") is {Special:true,Partial:true},"a unique says that its effects are not counted");
+        // The same ring is worth less to a character that can find better ones.
+        double At(int level){var h=Hero(level,"Ranger",1);Seal(h);return FitScale.Grade(h,Make("Rings","+45 to maximum Life\n+20% to Fire Resistance"),"Ring L").Rank;}
+        check(At(20)>At(80),$"the scale grows with the character ({At(20)} at 20, {At(80)} at 80)");
+        foreach(int plan in Enumerable.Range(0,Profile.Plans.Length))foreach(var (kind,slot) in new[]{("Helmets","Helmet"),("Body Armours","Body"),("Gloves","Gloves"),("Boots","Boots"),("Belts","Belt"),("Amulets","Amulet"),("Rings","Ring L")}){
+            var h=Hero(60,"Monk",plan);Seal(h);
+            double ideal=FitScale.Ideal(h,Make(kind,"+45 to maximum Life",shown:kind is "Belts" or "Amulets" or "Rings"?"":"Evasion Rating: 200"),slot);
+            check(ideal>30,$"a very good item is known for {kind} of plan {plan}: {ideal:0}");
+        }
+    }
+    static void Gaps(Action<bool,string> check){
+        string Bow(string name,int low,int level)=>$"Item Class: Bows\nRarity: Rare\n{name}\nTest Bow\n--------\nPhysical Damage: {low}-{low*2}\nAttacks per Second: 1.20\n--------\nRequires: Level {level}\n--------\nItem Level: 60\n--------\n+{low} to Accuracy Rating";
+        VendorSearch Find(Profile p)=>VendorSearch.For(p,BuildHealth.Analyze(p))!;
+        Profile Dressed(string cls,int plan,Item weapon,string ring){
+            var p=Hero(60,cls,plan);p.Record("Main I",weapon);
+            foreach(string s in new[]{"Ring L","Ring R"})p.Record(s,Make("Rings",ring+(s=="Ring L"?"":"\n+1 to Strength"),"Loop "+s[^1]));
+            p.Record("Gloves",Make("Gloves","+60 to maximum Life",shown:"Evasion Rating: 90"));
+            p.Record("Boots",Make("Boots","30% increased Movement Speed\n+60 to maximum Life",shown:"Evasion Rating: 90"));
+            Seal(p);foreach(string k in Item.Res)p.Totals[k]=75;return p;
+        }
+        var archer=Dressed("Ranger",1,Reader.Parse(Bow("Old Bow",20,20)),"+30 to maximum Life");
+        var plain=Find(archer);
+        check(plain.Text.Contains("bow",StringComparison.OrdinalIgnoreCase) && plain.Text.Contains("to attacks"),"an outdated bow and rings without damage are what the search looks for: "+plain.Text);
+        var mage=Dressed("Sorceress",3,Make("Wands","+40 to maximum Mana","Dull Wand"),"+30 to maximum Life");
+        var spells=Find(mage);
+        check(spells.Text.Contains("spell d") && !spells.Text.Contains("to attacks"),"a caster whose wand adds nothing looks for Spell Damage: "+spells.Text);
+        check(BuildHealth.Analyze(mage).Findings.Any(f=>f.Slot=="Main I" && f.Summary.Contains("Dull Wand")),"the build page names the wand that adds nothing");
+        archer.Totals["Fire res"]=20;
+        check(Find(archer).Text.Contains("fire",StringComparison.OrdinalIgnoreCase),"a large Resistance gap is still found next to missing damage: "+Find(archer).Text);
+        foreach(var p in new[]{archer,mage})check(Find(p).Text.Length<=50,"the search fits the box");
+    }
+}

@@ -12,9 +12,12 @@ Eşyanın üzerinde **Ctrl+C**'ye bas. Affixary onu üzerindekiyle karşılaşt�
 
 - **Net cevap verir.** *Tak* ya da eşyayla ne yapacağını söyler: *Salvage et*, *Disenchant et* veya *Sat*.
 - **Ne kazanıp ne kaybedeceğini gösterir.** Cap'in altına düşecek Resistance'ları da belirtir.
+- **Mod tier'larını okur.** Ayrıntıları açınca hangi modun T1 olduğunu görürsün.
+- **Geliştirmeye değer eşyayı ayırır.** Build'ine uyan iyi modları ve boş yeri olan eşyayı Geliştirilebilir diye işaretler, sıradaki adımı da yazar.
+- **Sınıfını ve Spirit'ini bilir.** Kaç buff'a daha yer açıldığını veya hangisinin kapanacağını söyler.
 - **Karakterini tanır.** Ekipmanını, Level'ını, Resistance'larını ve build hedefini her karakter için ayrı hatırlar.
-- **Build rehberini izler.** Maxroll veya Mobalytics rehberini içe aktarabilirsin.
-- **En zayıf parçanı bulur.** Build sayfası sırada hangi parçanın olduğunu ve üzerinde ne araman gerektiğini söyler.
+- **Build rehberini izler.** Maxroll veya Mobalytics rehberini içe aktarabilir ya da Path of Building 2 kodunu yapıştırabilirsin.
+- **En zayıf parçanı bulur.** Build sayfası sırada hangi parçanın olduğunu ve üzerinde ne araman gerektiğini söyler, satıcının arama kutusuna yapıştıracağın metni de kopyalar.
 - **Satıcı eşyalarını karşılaştırır.** Birkaçını art arda kopyala, hangisinin altına değdiğini gör.
 
 ## Başlarken
@@ -66,6 +69,8 @@ Yeni sürüm çıkınca pencerenin üstünde **Güncelle** düğmesi belirir. Bi
 - Affixary ticaret fiyatlarını bilmez. Nadir bir şeyi Salvage etmeden önce fiyatına bak.
 
 Hata mı buldun? [Bildir](https://github.com/sXdeha/affixary/issues) ve eşya metnini ekle.
+
+Mod tier'ları MIT lisanslı [RePoE](https://github.com/repoe-fork/poe2) verisinden gelir.
 
 ---
 
