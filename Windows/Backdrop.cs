@@ -273,6 +273,14 @@ internal sealed class PageHost : Panel
 {
     internal PageHost() { SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true); }
     protected override void OnPaintBackground(PaintEventArgs e) => Backdrop.Under(e.Graphics, this, BackColor);
+    // A page only ever moves up and down. The bar of Windows at the lower edge would appear for the few pixels the other bar takes.
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x0083) { int style = GetWindowLongW(Handle, -16); if ((style & 0x00100000) != 0) _ = SetWindowLongW(Handle, -16, style & ~0x00100000); }
+        base.WndProc(ref m);
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr window, int index);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int SetWindowLongW(IntPtr window, int index, int value);
     // The light stays still while the page moves over it.
     protected override void OnScroll(ScrollEventArgs e) { base.OnScroll(e); Invalidate(true); }
     protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); Invalidate(true); }

@@ -454,7 +454,7 @@ internal sealed partial class Home : Form
             PlaceLight();
             host.Bounds = HostBounds();
             if (settled && body.W != LayoutWidth && ActiveControl is not TextBox) { Rebuild(); return; }
-            body.Location = new Point(Math.Max(D(16), (host.Width - body.Width) / 2), D(Compact ? 10 : 20));
+            body.Location = new Point(Beside(Math.Max(D(16), (host.Width - body.Width) / 2)), D(Compact ? 10 : 20));
             RefreshNavigation();
             return;
         }
@@ -483,6 +483,8 @@ internal sealed partial class Home : Form
     // A short window gets a smaller dock, so the page keeps most of the height.
     float DockScale => UiDpi / 96f * Math.Clamp(Logical(Extent.Height) / 600f, .74f, 1f);
     int DockSpace => DockPage ? (int)Math.Ceiling(GearDock.Reserve * DockScale) : 0;
+    // Where the margin is narrower than the scroll bar, the page moves aside for it.
+    int Beside(int left) => body.Height + D(Compact ? 10 : 20) <= HostBounds().Height ? left : Math.Max(0, Math.Min(left, Extent.Width - SystemInformation.VerticalScrollBarWidth - body.Width));
     Rectangle HostBounds() => new(0, D(NavHeight), Extent.Width, Math.Max(1, Extent.Height - D(NavHeight) - DockSpace));
     string dockSlot = "";
     Color? dockInk;
@@ -886,6 +888,9 @@ internal sealed partial class Home : Form
                 _ => Overview()
             };
             body.Height = D(end + (DockPage ? 6 : 24));
+            // The empty line at the end of a page is no reason to scroll.
+            if (!DockPage && body.Bottom > hostBounds.Height) body.Height = Math.Max(D(end + 6), Math.Min(body.Height, hostBounds.Height - body.Top));
+            body.Left = Beside(body.Left);
             MotionClock.Mark("page");
             Light.Set(PageGlow(), UiDpi, LightCenter, window: Extent, view: Scenery);
             MotionClock.Mark("light");
@@ -1038,6 +1043,13 @@ internal sealed partial class Home : Form
             if (body.GlobeBand is { } band && y == band.Top) orbRow = starts.Count;
             starts.Add((top, beat.Scale, beat.Cuts));
         }
+        // The scroll bar belongs to the window. It changes in its place while the lines beside it move.
+        int wide = region.Width;
+        if (host.VerticalScroll.Visible && region.Right > host.Right - SystemInformation.VerticalScrollBarWidth)
+        {
+            wide = Math.Max(left, host.Right - SystemInformation.VerticalScrollBarWidth - region.X);
+            list.Add(new(new(wide, 0, region.Width - wide, region.Height), 0, 0, 0, 1, true));
+        }
         // A new subject waits until the old one is nearly gone, their lines stand in the same places.
         float delay = kind is StageTransitionKind.ItemSwap or StageTransitionKind.ItemTurn ? 66 : 30;
         for (int i = 0; i < starts.Count; i++)
@@ -1057,7 +1069,7 @@ internal sealed partial class Home : Form
                 delay = tells ? OrbShow.Contact + 210 : delay + 26;
                 continue;
             }
-            foreach (int edge in starts[i].Cuts.Select(X).Append(region.Width))
+            foreach (int edge in starts[i].Cuts.Select(X).Append(wide))
             {
                 if (edge <= x) continue;
                 list.Add(new(new(x, top, edge - x, bottom - top), at, dx, dy, starts[i].Scale));

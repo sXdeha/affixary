@@ -468,7 +468,7 @@ internal sealed partial class Session : ApplicationContext
             AskWarning=false;Results=Compare.All(P,item);Remember();InspectClassic(item);
         }
         catch(ExternalException){Error=Words.ClipboardBusyCopyTheItem;}
-        catch(FormatException ex){Error=ex.Message;}
+        catch(FormatException){Error=Words.CannotReadItemCopyThe;}
         catch(Exception){Error=Words.CannotReadItemCopyThe;}
         if(Error!=""){ClipboardState=Words.UnreadableCopy;Failure(Words.ClipboardOrItemText);}
         if(!global||!S.ShowOverlay)Open(P.PlanPending && Error==""?0:2);

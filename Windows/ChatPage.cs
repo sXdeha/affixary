@@ -96,6 +96,8 @@ internal sealed partial class Home
         int y = top + Math.Max(0, (room - height) * 45 / 100);
         if (Orb.On)
         {
+            // The line for the manual way takes its room from the orb, not from the page.
+            if (S.ChatMode && !app.Api && !app.VendorMode && app.Capture.Listening && !queue) height += body.TextHeight(Words.ManualIdle, text, 13) + 6;
             int r = Math.Clamp((int)((room - (height - art)) / 2 / Orb.Reach), 34, 100);
             y = top + Math.Max(0, (room - (height - art) - Sheet.OrbHigh(r)) * 45 / 100);
             y = body.OrbAt(new("", 0, Gold, judging ? app.DraftSlot : "", judging), cx, y, r) + 10;

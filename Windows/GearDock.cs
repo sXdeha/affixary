@@ -67,6 +67,18 @@ internal sealed class GearDock : Control
     internal (float Left, float Size)[] Tiles { get { Arrange(); return [.. lefts.Select((x, i) => ((float)x, (float)sized[i]))]; } }
     internal float TestTop => Baseline - (float)(sized.Length == 0 ? 0 : sized.Max());
     internal void TestPointer(float x, float y) { OnMouseMove(new(MouseButtons.None, 0, (int)(x * unit), (int)(y * unit), 0)); }
+    internal float TestMiddle(int i) { Arrange(); return (float)(lefts[i] + sized[i] / 2); }
+    // The room for the name of a tile and what it needs.
+    internal (float Room, float Need) TestName
+    {
+        get
+        {
+            using var strong = Obsidian.CreateFont((int)Math.Round(13 * unit), true); using var item = Obsidian.ItemFace((int)Math.Round(13 * unit));
+            const TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix; var s = slots[named]; int pad = (int)(13 * unit);
+            float start = pad + TextRenderer.MeasureText(s.Name, strong, Size.Empty, f).Width + (int)(10 * unit);
+            return ((float)labelW.X * unit - pad - start + 2, TextRenderer.MeasureText(Title(s), s.Worn ? item : strong, Size.Empty, f).Width);
+        }
+    }
     internal void TestLeave() => OnMouseLeave(EventArgs.Empty);
     internal void TestDown(float x, float y) => OnMouseDown(new(MouseButtons.Left, 1, (int)(x * unit), (int)(y * unit), 0));
     internal void TestUp(float x, float y) => OnMouseUp(new(MouseButtons.Left, 1, (int)(x * unit), (int)(y * unit), 0));
@@ -278,6 +290,8 @@ internal sealed class GearDock : Control
         labelW.Goal = LabelWidth(slots[i]);
         labelX.Goal = lefts[i] + sized[i] / 2;
         if (first) { labelW.Land(); labelX.Land(); }
+        // The next name stands there at once, so its plate may not still be growing around it.
+        else if (labelW.Goal > labelW.X) labelW.Land();
         label.Goal = 1;
     }
     // Asked with every step of the mouse, measured once per name.
@@ -288,12 +302,13 @@ internal sealed class GearDock : Control
         if (!widths.TryGetValue(key, out float full)) { if (widths.Count > 60) widths.Clear(); widths[key] = full = Measured(s); }
         return Math.Min(Wide - 24, full);
     }
+    // Small letters are a little wider than large ones made smaller, so there is some room to spare.
     static float Measured(DockSlot s)
     {
         using var a = Obsidian.CreateFont(40, true); using var b = Obsidian.ItemFace(38);
         const TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
         string item = Title(s);
-        return (TextRenderer.MeasureText(s.Name, a, Size.Empty, f).Width * 13f / 40 + (item == "" ? 0 : 10 + Math.Min(230, TextRenderer.MeasureText(item, b, Size.Empty, f).Width * 13f / 38)) + 26);
+        return (TextRenderer.MeasureText(s.Name, a, Size.Empty, f).Width * 13f / 40 + (item == "" ? 0 : 10 + Math.Min(230, s.Worn ? TextRenderer.MeasureText(item, b, Size.Empty, f).Width * 13f / 38 : TextRenderer.MeasureText(item, a, Size.Empty, f).Width * 13f / 40)) + 34);
     }
     static string Title(DockSlot s) => s.Worn ? s.Item : s.Held ? Words.Unreadable : Words.NotRecorded;
 

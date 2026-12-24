@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.18.1
+
+- A grey scroll bar no longer pops up at the lower edge of the page, most often seen in the compact view.
+- The home page fits the window again when you paste items into a chat yourself. In Obsidian it was a few pixels too tall and could be scrolled for no reason.
+- Pointing at an equipment slot no longer makes the title of the page appear a second time behind it, and the name above the slot is no longer cut off.
+- The scroll bar stays in place while a page changes.
+- In Obsidian, letters such as g, y and p are no longer cut off at the bottom in the compact view.
+- If the clipboard does not hold an item, the message now appears in Turkish when the app is in Turkish.
+
 ## 1.18.0
 
 - **A new look: Obsidian.** Black glass, old gold, and one orb that holds the verdict. It fills with green smoke for *Equip* and red for everything you should not wear, with your gains and losses on either side. In the game the orb on the card shows the item itself.

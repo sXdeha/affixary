@@ -84,8 +84,10 @@ internal static class Theme
     internal static void Draw(Graphics g, string text, Font font, Rectangle rect, Color color, bool right = false, bool center = false)
     {
         if (Orb.On && text.Length == 1 && text[0] >= '\uE700' && Orb.Sign(g, text, rect, color)) return;
+        // The book face is taller than the line made for it. Its tails may reach a little out of the line, they are never cut.
+        if (Orb.On && font.Height > rect.Height && rect.Height > 0) { int more = (font.Height - rect.Height + 1) / 2; rect = new(rect.X, rect.Y - more, rect.Width, rect.Height + 2 * more); }
         TextRenderer.DrawText(g, text, font, rect, color, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis |
-            TextFormatFlags.VerticalCenter | (right ? TextFormatFlags.Right : center ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left));
+            TextFormatFlags.VerticalCenter | TextFormatFlags.PreserveGraphicsTranslateTransform | (right ? TextFormatFlags.Right : center ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left));
     }
     internal static GraphicsPath Round(RectangleF r, float radius)
     {
