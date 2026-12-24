@@ -55,7 +55,7 @@ internal sealed partial class Home
                 return false;
             case 0x02A2: corner[1].Hover(false); return false; // NCMOUSELEAVE
             case 0x00A1 when over: corner[1].Press(true); return true;
-            case 0x00A2 when over: { bool was = corner[1].Pressed; corner[1].Press(false); if (was) corner[1].Run(); return true; }
+            case 0x00A2 when over: { bool was = corner[1].Pressed; corner[1].Press(false); if (was) { pressedAt = new(Cursor.Position, Size.Empty); corner[1].Run(); } return true; }
             case 0x00A3 when over: return true;
             default: return false;
         }
@@ -160,6 +160,7 @@ internal sealed class FrameButton : Control
         if (moving) return;
         moving = true; last = -1; MotionClock.Subscribe(tick);
     }
+    internal void Arrive() { hover = Pressed = false; light.Goal = move.Goal = press.Goal = 0; Land(); }
     void Land() { light.Land(); press.Land(); turn.Land(); move.Land(); Stop(); Invalidate(); }
     void Stop() { if (!moving) return; moving = false; MotionClock.Unsubscribe(tick); }
     void Frame(double now)

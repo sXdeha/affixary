@@ -33,6 +33,7 @@ internal sealed partial class Home
         {
             int r = Math.Clamp((int)((room - (height - art)) / 2 / Orb.Reach), 34, open ? 46 : 88);
             y = open ? 0 : Math.Max(0, (room - (height - art) - Sheet.OrbHigh(r)) * 45 / 100);
+            body.Flex = new(height - art, 34, open ? 46 : 88, open ? 0 : .45f);
             y = body.OrbAt(new("", 0, Gold, slot), cx, y, r) + 8;
         }
         else

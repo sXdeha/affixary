@@ -58,31 +58,58 @@ internal static class VerifyWindow
     // Counts what is painted anew, on the window and on everything in it.
     sealed class Paints : IMessageFilter { internal int Count; public bool PreFilterMessage(ref Message m) { if (m.Msg == 0x000F) Count++; return false; } }
 
-    // Every picture the desktop gets while the window fills the monitor and comes back.
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Box box);
+    // What Windows really shows of the window and of the pane over it, while it fills the monitor and comes back. Only these two
+    // are photographed, never the screen: other programs of the player are nobody's business.
     static void Film(string folder)
     {
         string at = Path.Combine(folder, "window-film-" + Guid.NewGuid().ToString("N"));
         var state = new State { ShowOverlay = false, QuickChecks = false, ReplySound = false, Theme = Orb.On ? Orb.Id : Orb.BlackId }; Words.Apply(state);
         using var app = new Session(new Store(at), state, () => throw new Exception("Unexpected clipboard access")) { TestBridge = true };
         using var home = new Home(app, 0) { ShowInTaskbar = false, Opacity = .01 };
-        app.Window = home; home.Show(); Until(() => false, 900);
-        foreach (bool on in new[] { true, false })
+        app.Window = home; home.Show();
+        Until(() => false, 700); var side = Screen.AllScreens[^1].Bounds; home.Bounds = new(side.X + 250, side.Y + 400, 1300, 560);
+        if (!side.Contains(home.Bounds)) throw new InvalidOperationException("The window is not where it is filmed");
+        home.Opacity = 1; Until(() => false, 1200);
+        File.WriteAllText(Path.Combine(folder, "film.txt"), string.Join("\n", Screen.AllScreens.Select(s => $"{s.Bounds} {s.Primary}")) + $"\nside {side} home {home.Bounds} dpi {home.DeviceDpi} {home.WindowState} visible {home.Visible}\n");
+        foreach (string act in new[] { "fills", "back", "turns", "small", "large" })
         {
-            var shots = new List<Bitmap>(); var notes = new List<string>(); double begun = MotionClock.NowMs;
-            home.Corner[1].Hover(true); Until(() => false, 200); home.Corner[1].Run();
-            for (double still = -1; still < 0 || MotionClock.NowMs - still < 450;)
+            var shots = new List<(double At, Bitmap Picture)>(); bool run = true; double begun = MotionClock.NowMs;
+            var window = home.Handle;
+            var eye = new Thread(() =>
             {
-                Application.DoEvents();
-                if (home.TestMorph == null && still < 0) still = MotionClock.NowMs;
-                GetClientRect(home.Handle, out var real);
-                using var all = new Bitmap(home.Width, home.Height);
-                using (var g = Graphics.FromImage(all)) { var hdc = g.GetHdc(); PrintWindow(home.Handle, hdc, 2); g.ReleaseHdc(hdc); }
-                var small = new Bitmap(900, 510); using (var g = Graphics.FromImage(small)) { g.Clear(Color.DimGray); g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.DrawImage(all, new Rectangle(0, 0, home.Width * 900 / 2600, home.Height * 900 / 2600)); }
-                shots.Add(small); notes.Add($"{shots.Count - 1}: {MotionClock.NowMs - begun:0} ms {home.Bounds} client {real.Right}x{real.Bottom} cached {home.ClientSize} state {home.WindowState} stage {home.TestMorph?.Bounds} corner {home.Corner[2].Bounds}");
+                while (Volatile.Read(ref run))
+                {
+                    var b = new Bitmap(side.Width, side.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb); double now = MotionClock.NowMs - begun;
+                    using (var g = Graphics.FromImage(b))
+                    {
+                        g.Clear(Color.SteelBlue);
+                        foreach (var pick in new Func<IntPtr>[] { () => window, () => home.TestFlight?.Handle ?? 0 })
+                        {
+                            var hwnd = pick();
+                            if (hwnd == 0 || !GetWindowRect(hwnd, out var r) || r.Right <= r.Left) continue;
+                            using var one = new Bitmap(r.Right - r.Left, r.Bottom - r.Top, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                            using (var o = Graphics.FromImage(one)) { var hdc = o.GetHdc(); PrintWindow(hwnd, hdc, 2); o.ReleaseHdc(hdc); }
+                            g.DrawImageUnscaled(one, r.Left - side.X, r.Top - side.Y);
+                        }
+                    }
+                    shots.Add((now, b));
+                }
+            });
+            eye.Start();
+            if (act is "fills" or "back" or "turns") home.Corner[1].Run(); else home.SetCompact(act == "small");
+            if (act == "turns") { Until(() => home.TestFlight is not { TestPlace: < .5 }, 1000); home.Corner[1].Run(); }
+            if (act == "turns" && home.TestFlight is not { Back: true }) throw new InvalidOperationException("The second press did not turn the window around");
+            Until(() => home.TestArrived, 3000); Until(() => false, 150); Volatile.Write(ref run, false); eye.Join();
+            int wide = 640, high = side.Height * 640 / side.Width;
+            using var sheet = new Bitmap(4 * (wide + 4), (shots.Count + 3) / 4 * (high + 4));
+            using (var g = Graphics.FromImage(sheet)) for (int i = 0; i < shots.Count; i++)
+            {
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; int x = i % 4 * (wide + 4), y = i / 4 * (high + 4);
+                g.DrawImage(shots[i].Picture, x, y, wide, high); g.DrawString($"{shots[i].At:0}", SystemFonts.DefaultFont, Brushes.Lime, x + 4, y + 4);
+                if (act == "fills" && i is 4 or 6) shots[i].Picture.Save(Path.Combine(folder, $"film-{act}-{i}.png"));
             }
-            using var sheet = new Bitmap(3 * 904, 4 * 514);
-            using (var g = Graphics.FromImage(sheet)) for (int i = 0; i < Math.Min(12, shots.Count); i++) g.DrawImage(shots[i], i % 3 * 904, i / 3 * 514);
-            sheet.Save(Path.Combine(folder, $"film-{(on ? "fills" : "back")}.png")); File.WriteAllLines(Path.Combine(folder, $"film-{(on ? "fills" : "back")}.txt"), notes);
+            sheet.Save(Path.Combine(folder, $"film-{act}.png")); foreach (var shot in shots) shot.Picture.Dispose();
         }
         home.Close();
     }
@@ -121,34 +148,29 @@ internal static class VerifyWindow
     {
         foreach (bool on in new[] { true, false })
         {
-            string where = on ? "to the whole monitor" : "back"; bool whole = true; string odd = ""; int frames = 0; double worst = 0, last = MotionClock.NowMs, begun = last; var size = home.Size;
+            string where = on ? "to the whole monitor" : "back";
             home.Corner[1].Run();
-            while (home.TestMorph != null && MotionClock.NowMs - begun < 4000)
-            {
-                Application.DoEvents();
-                if (home.TestMorph is not { } stage || home.Size == size) continue;
-                double now = MotionClock.NowMs; if (frames++ > 0) worst = Math.Max(worst, now - last); last = now; size = home.Size;
-                GetClientRect(home.Handle, out var real); var inner = new Size(real.Right, real.Bottom);
-                if (inner != home.ClientSize || inner != stage.Size) { whole = false; if (odd == "") odd = $" {frames}: real {inner} page {home.ClientSize} stage {stage.Size}"; }
-            }
-            GetClientRect(home.Handle, out var end);
-            File.AppendAllText(Path.Combine(folder, "window.txt"), $"{where}: {frames} pictures, one every {(last - begun) / Math.Max(1, frames):0.0} ms, longest wait {worst:0.0} ms\n");
-            check(whole && frames >= 6 && home.TestExtent == new Size(end.Right, end.Bottom), $"every picture on the way fills the window {where}: {frames}{odd} end {end.Right}x{end.Bottom} page {home.TestExtent}");
+            if (home.TestFlight is not { } way) { check(false, "the window moves by itself " + where); return; }
+            Until(() => home.TestArrived, 4000); GetClientRect(home.Handle, out var end);
+            var beats = way.TestBeats; double worst = beats.Zip(beats.Skip(1)).Max(b => b.Second.At - b.First.At), all = beats[^1].At - beats[0].At;
+            File.AppendAllText(Path.Combine(folder, "window.txt"), $"{where}: {beats.Count} pictures, one every {all / beats.Count:0.0} ms, longest wait {worst:0.0} ms\n");
+            check(way.Trouble == null, $"nothing goes wrong on the way {where} {way.Trouble}");
+            check(beats[^1].Window == way.Goal && home.RectangleToScreen(home.ClientRectangle) == way.Goal && home.TestExtent == new Size(end.Right, end.Bottom), $"the real window stands exactly where the movement ends {where}: {way.Goal} {home.RectangleToScreen(home.ClientRectangle)}");
             Until(() => !MotionClock.Active, 3000);
         }
         foreach (bool on in new[] { true, false })
         {
             home.Corner[1].Run();
-            if (home.TestMorph is not { } stage) { check(false, "the window moves to its new size"); return; }
+            if (home.TestFlight is not { } stage) { check(false, "the window moves to its new size"); return; }
             stage.TestPause(); var words = new List<double>(); double from;
-            for (int ms = 0; ms <= 240; ms += 30)
+            for (int ms = 0; ms <= 600; ms += 60)
             {
-                var (_, picture) = stage.TestAt(ms); using (picture) { if (ms == 60) using (var cut = picture.Clone(new Rectangle(picture.Width / 2 - 260, picture.Height * 2 / 5, 520, 330), picture.PixelFormat)) cut.Save(Path.Combine(folder, $"window-words-{(on ? "up" : "back")}.png")); words.Add(Words(picture) / Math.Pow(stage.TestLetters, 2)); }
+                var (_, picture) = stage.TestAt(ms); using (picture) { if (ms == 120) using (var cut = picture.Clone(new Rectangle(picture.Width / 2 - 260, picture.Height * 2 / 5, 520, 330), picture.PixelFormat)) cut.Save(Path.Combine(folder, $"window-words-{(on ? "up" : "back")}.png")); words.Add(Words(picture) / Math.Pow(stage.TestLetters, 2)); }
             }
             from = Math.Min(words[0], words[^1]);
             // Two pictures that do not lie over each other show every word twice and half as bright.
             check(words.Min() > from * .5 && from > 0, $"no word is seen twice {(on ? "on the way up" : "on the way back")} {string.Join(" ", words.Select(w => (w / from).ToString("0.00")))}");
-            stage.TestResume(); Until(() => home.TestMorph == null, 4000); Until(() => !MotionClock.Active, 3000);
+            stage.TestResume(); Until(() => home.TestArrived, 4000); Until(() => !MotionClock.Active, 3000);
         }
         static double Words(Bitmap picture)
         {
@@ -190,11 +212,11 @@ internal static class VerifyWindow
         corner[1].Hover(false); Until(() => !corner[1].Moving, 2000);
         check(corner[1].TestState is { Light: 0, Move: 0 }, "and its light goes out " + where);
         var rest = home.Bounds; corner[1].Run();
-        check(Until(() => home.TestMorph == null && home.WindowState == FormWindowState.Maximized, 3000) && Until(() => !corner[1].Moving, 2000) && corner[1].TestState.Turn == 1, "the middle button fills the monitor and turns " + where);
+        check(Until(() => home.TestArrived && home.WindowState == FormWindowState.Maximized, 3000) && Until(() => !corner[1].Moving, 2000) && corner[1].TestState.Turn == 1, "the middle button fills the monitor and turns " + where);
         var area = Screen.FromControl(home).WorkingArea; client = home.RectangleToScreen(home.ClientRectangle);
         check(client.Top == area.Top && client.Left == area.Left && client.Right == area.Right && area.Bottom - client.Bottom is >= 0 and <= 2, $"the page fills the free area exactly {where} {client} {area}");
         corner[1].Run();
-        check(Until(() => home.TestMorph == null && home.WindowState == FormWindowState.Normal, 3000) && home.Bounds == rest, "and brings the window back " + where);
+        check(Until(() => home.TestArrived && home.WindowState == FormWindowState.Normal, 3000) && home.Bounds == rest, "and brings the window back " + where);
         Until(() => !corner[1].Moving, 2000);
     }
 
@@ -218,7 +240,7 @@ internal static class VerifyWindow
         var rest = home.Bounds;
         foreach (int page in new[] { 7, 4, 8, 0 })
         {
-            home.Go(page, fromKeyboard: true); Until(() => home.TestMorph == null && !home.TestStage.IsAnimating, 2000);
+            home.Go(page, fromKeyboard: true); Until(() => home.TestArrived && !home.TestStage.IsAnimating, 2000);
             int dpi = home.TestBody.ScaleDpi; var body = home.TestBody; bool same = true, black = false; double slow = 0;
             SendMessageW(home.Handle, 0x0231, 0, 0);
             for (int i = 1; i <= 24; i++)
@@ -236,7 +258,7 @@ internal static class VerifyWindow
             home.Bounds = new(rest.X, rest.Y, rest.Width + 100, rest.Height + 60);
             check(home.TestMorph is { Pulled: true }, $"it can go on at once {where} {page}");
             home.Bounds = rest; SendMessageW(home.Handle, 0x0232, 0, 0);
-            check(Until(() => home.TestMorph == null, 2000) && home.Bounds == rest && home.TestBody.ScaleDpi == dpi && home.TestExtent == home.ClientSize, $"it comes back as it was {where} {page}");
+            check(Until(() => home.TestArrived, 2000) && home.Bounds == rest && home.TestBody.ScaleDpi == dpi && home.TestExtent == home.ClientSize, $"it comes back as it was {where} {page}");
             check(home.TestBody.Parent!.Right == home.ClientSize.Width && home.Corner[2].Right <= home.ClientSize.Width && home.Corner[2].Right > home.ClientSize.Width - 30, $"every part has its new place {where} {page}");
         }
         // Pulled only sideways the letters keep their size and their shape at every step, as they stand in the finished window.
@@ -258,7 +280,7 @@ internal static class VerifyWindow
             check(home.TestRelays.Count == 0, $"a page in the middle needs no layout on the way {where} {page}");
             check(worst <= 1 && most == 0, $"nothing swells while the window is only made wider {where} {page} {worst} {most}");
             SendMessageW(home.Handle, 0x0232, 0, 0);
-            check(Until(() => home.TestMorph == null, 1500) && home.Bounds == rest, $"and it stands at once {where} {page}");
+            check(Until(() => home.TestArrived, 1500) && home.Bounds == rest, $"and it stands at once {where} {page}");
             File.AppendAllText(Path.Combine(folder, "window.txt"), $"{where} sideways {page}: step {steps.Average():0.0}, dearest {steps.Max():0.0}\n");
         }
         // One pull and one jump to the same size end in the same picture: nothing of an earlier size is left.
@@ -267,7 +289,7 @@ internal static class VerifyWindow
         home.Bounds = wide; Until(() => !MotionClock.Active, 2000); using var jumped = Shot(home); home.Bounds = rest; Until(() => !MotionClock.Active, 2000);
         SendMessageW(home.Handle, 0x0231, 0, 0);
         for (int i = 1; i <= 11; i++) { home.Bounds = new(rest.X, rest.Y, rest.Width + 20 * i, rest.Height + 90 * i / 11); if (i % 4 == 0) Until(() => false, 200); }
-        SendMessageW(home.Handle, 0x0232, 0, 0); Until(() => home.TestMorph == null && !MotionClock.Active, 3000);
+        SendMessageW(home.Handle, 0x0232, 0, 0); Until(() => home.TestArrived && !MotionClock.Active, 3000);
         using (var pulled = Shot(home))
         {
             int differ = 0; for (int y = 0; y < pulled.Height; y += 2) for (int x = 0; x < pulled.Width; x += 2) if (Math.Abs(pulled.GetPixel(x, y).G - jumped.GetPixel(x, y).G) > 6) differ++;
@@ -275,6 +297,46 @@ internal static class VerifyWindow
             check(pulled.Size == jumped.Size && differ == 0, $"a pulled window has no marks of its way {where} {differ}");
         }
         home.Bounds = rest; Until(() => !MotionClock.Active, 2000);
+        Short(home, folder, where, check);
+    }
+
+    // The upper edge is pushed down until the page no longer fits above the dock, rests there and is pulled up again. The page may
+    // disappear behind the dock, but its last line may never be drawn out into stripes.
+    [DllImport("dwmapi.dll")] static extern int DwmFlush();
+    static void Short(Home home, string folder, string where, Action<bool, string> check)
+    {
+        var rest = home.Bounds; home.Go(0, fromKeyboard: true); Until(() => home.TestArrived && !MotionClock.Active, 3000);
+        int least = home.MinimumSize.Height, stripes = 0; var shots = new List<Bitmap>();
+        SendMessageW(home.Handle, 0x0231, 0, 0);
+        void To(int high, int wide = 0) { home.Bounds = new(rest.X, rest.Bottom - high, rest.Width + wide, high); Application.DoEvents(); }
+        void See() { DwmFlush(); DwmFlush(); var shot = Shot(home); stripes = Math.Max(stripes, Drawn(shot, home.TestDock.Height)); shots.Add(shot); }
+        for (int i = 1; i <= 12; i++) { To(rest.Height + (least - rest.Height) * i / 12); if (i % 3 == 0) See(); }
+        Until(() => home.TestMorph is { Pulled: false }, 1500); Until(() => false, 90); See();
+        Until(() => home.TestArrived, 1500); See();
+        for (int i = 1; i <= 15; i++) { To(least + (rest.Height + 240 - least) * i / 15, i * 12); if (i % 3 == 0) See(); }
+        SendMessageW(home.Handle, 0x0232, 0, 0); Until(() => false, 80); See(); Until(() => home.TestArrived, 2000); See();
+        int w = shots.Max(b => b.Width) / 2 + 6, h = shots.Max(b => b.Height) / 2 + 6;
+        using (var sheet = new Bitmap(w * 5, h * ((shots.Count + 4) / 5)))
+        {
+            using (var g = Graphics.FromImage(sheet)) { g.Clear(Color.SteelBlue); g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; for (int i = 0; i < shots.Count; i++) g.DrawImage(shots[i], i % 5 * w, i / 5 * h, shots[i].Width / 2, shots[i].Height / 2); }
+            sheet.Save(Path.Combine(folder, $"window-short{(where.Length > 2 ? "-compact" : "")}.png"));
+        }
+        foreach (var shot in shots) shot.Dispose();
+        check(stripes < 6, $"a page cut by the dock is never drawn out into stripes {where}: {stripes} equal rows");
+        home.Bounds = rest; Until(() => home.TestArrived && !MotionClock.Active, 2000);
+    }
+    // The most rows with letters on them that follow each other unchanged above the dock.
+    static int Drawn(Bitmap shot, int dock)
+    {
+        int most = 0, run = 0; int[]? before = null;
+        for (int y = 60; y < shot.Height - dock / 2; y++)
+        {
+            var row = new int[shot.Width / 2]; int light = 0;
+            for (int x = 0; x < row.Length; x++) { row[x] = shot.GetPixel(shot.Width / 4 + x, y).G; if (row[x] > 110) light++; }
+            run = light > 8 && before != null && row.Zip(before).All(p => Math.Abs(p.First - p.Second) < 3) ? run + 1 : 0;
+            most = Math.Max(most, run); before = row;
+        }
+        return most;
     }
 
     // The height of the white mark in the menu, in the picture the player sees.
@@ -313,13 +375,13 @@ internal static class VerifyWindow
         if (small) { Take(0, "home"); Take(7, "build"); Take(4, "settings"); return; }
         foreach (string accent in new[] { "violet", "cyan", "gold" }) { home.SetAccent(accent); Take(7, "build-" + accent); Take(4, "settings-" + accent); }
         home.SetFace(Obsidian.Booked ? "sans" : "book"); Take(7, "build-face"); Take(4, "settings-face"); Take(8, "history-face"); home.SetFace("");
-        Until(() => home.TestMorph == null, 2000); home.ClientSize = new(800, 520); check(home.ClientSize == new Size(800, 520), "the smallest window is allowed " + home.ClientSize + home.MinimumSize); Take(7, "build-small"); Take(4, "settings-small");
+        Until(() => home.TestArrived, 2000); home.ClientSize = new(800, 520); check(home.ClientSize == new Size(800, 520), "the smallest window is allowed " + home.ClientSize + home.MinimumSize); Take(7, "build-small"); Take(4, "settings-small");
         home.ClientSize = new(1700, 1050); Take(7, "build-large"); Take(4, "settings-large"); Take(8, "history-large");
         home.Bounds = rest; home.TestDock.TestPointer(home.TestDock.TestMiddle(2), GearDock.FullHeight - 40); home.Go(7, fromKeyboard: true); Until(() => false, 300);
         home.TestDock.ForceMotion = true; home.TestDock.TestPointer(home.TestDock.TestMiddle(2), GearDock.FullHeight - 40); home.TestDock.TestAdvance(800);
         using (var dock = Shot(home)) dock.Save(Path.Combine(folder, "g-dock.png"));
         home.TestDock.TestLeave(); home.TestDock.TestAdvance(900); home.TestDock.ForceMotion = false;
-        home.SetAccent("violet"); Until(() => home.TestMorph == null, 2000); using (var hue = Popup.Preview(home.TestApp, 96)) hue.Save(Path.Combine(folder, "g-panel-violet.png")); home.SetAccent("gold");
+        home.SetAccent("violet"); Until(() => home.TestArrived, 2000); using (var hue = Popup.Preview(home.TestApp, 96)) hue.Save(Path.Combine(folder, "g-panel-violet.png")); home.SetAccent("gold");
         using var panel = Popup.Preview(home.TestApp, 96); panel.Save(Path.Combine(folder, "g-panel.png"));
     }
 

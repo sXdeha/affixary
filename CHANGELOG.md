@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.19.2
+
+- **Full screen is truly smooth now.** The graphics card moves the window, so it follows the full rate of your screen. It starts right away, nothing tears at the end, and a second click on the way turns it around. The compact view uses the same movement.
+- Fixed the vertical stripes that showed up under the buttons when the window was pulled lower than its page. 1.19.1 brought them in.
+- The orb grows and shrinks with the window while you pull, instead of changing its size after you let go.
+
 ## 1.19.1
 
 - Fixed the white strip at the bottom of the window right after starting.

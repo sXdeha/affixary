@@ -19,6 +19,8 @@ internal sealed partial class Home
     int WidthFor(Size size) => Math.Clamp((int)Math.Round(size.Width * 96d / DpiFor(size)) - (Compact ? 36 : 64), 620, 1112);
     float DockFor(Size size) { int dpi = DpiFor(size); return dpi / 96f * Math.Clamp((float)(size.Height * 96d / dpi / 600), .74f, 1f); }
 
+    Portrait? held;
+    Pose PullPose(Size size) => Guess(held!, size, (float)(PlainDpi * Growth(size)));
     void Pull()
     {
         var stage = morph;
@@ -27,13 +29,13 @@ internal sealed partial class Home
             // Everything still stands where it was laid out, the window is already larger or smaller.
             plan = laid;
             var before = Portrait();
-            if (stage == null) stage = morph = new WindowMorph(this); else stage.Halt();
-            stage.Pulled = true; stage.Hold(before);
+            stage ??= morph = new WindowMorph(this);
+            stage.Pulled = true; stage.Hold(before); held = before;
         }
         // A list is as wide as the window lets it be. It is laid out on the way too, but seldom enough to keep the pull smooth.
         if (Page is not (0 or 1 or 2 or 4 or 7) && Math.Abs(WidthFor(ClientSize) - WidthFor(laid)) > 56 && MotionClock.NowMs - relaid > 320) Relay(stage);
-        int dpi = DpiFor(ClientSize);
-        stage.Stretch(ClientSize, dpi, DockFor(ClientSize) / DockFor(laid), ClientSize.Width - 24 * dpi / 96f, MenuPoints(ClientSize));
+        // The letters grow with the hand and not from one whole size to the next.
+        stage.Stretch(PullPose(ClientSize));
         if (pause == null) { pause = new() { Interval = 90 }; pause.Tick += (_, _) => Land(); }
         pause.Stop(); pause.Start();
     }
@@ -58,17 +60,13 @@ internal sealed partial class Home
         float at = host.Top + body.Top;
         return (at + globe.Bottom, at + b.Top + b.Height / 2f);
     }
-    MenuGroups Groups()
+    // The columns where the groups of the menu end, the points they hold on to and the row where only the stone is left.
+    (int[] Ends, float[] Points, int Floor) Groups()
     {
-        var ground = new Canvas(Extent.Width, nav.Height);
-        Light.Fill(ground, nav.Location);
-        bareMenu = true;
-        try { using var g = Graphics.FromImage(ground.Image); nav.PaintPart(g, Point.Empty, new(Point.Empty, nav.Size), true); } finally { bareMenu = false; }
         var pages = nav.Controls.OfType<ActionButton>().Where(b => b.Kind is "nav" or "navOn").ToArray();
         var tools = nav.Controls.Cast<Control>().Where(c => c.Left > pages.Max(b => b.Right) - 2).ToArray();
         int first = pages.Min(b => b.Left), last = pages.Max(b => b.Right), end = corner.Length > 0 ? corner[0].Left : Extent.Width;
-        // The tools begin right at the first of them. Otherwise their empty left side would cover the pages in a narrower window.
-        return new(ground, [first, tools.Length > 0 ? tools.Min(c => c.Left) : last + 2, end, Extent.Width], MenuPoints(Extent)) { Floor = nav.Height - D(11) };
+        return ([first, tools.Length > 0 ? tools.Min(c => c.Left) : last + 2, end, Extent.Width], MenuPoints(Extent), nav.Height - D(11));
     }
     // The bar is painted without the stone, which belongs to the page or the tool above it.
     bool bareMenu;
@@ -81,7 +79,7 @@ internal sealed partial class Home
         {
             stage.Pulled = false; navFromKeyboard = true;
             Rebuild();
-            stage.Hold(Portrait()); stage.Pulled = true; stage.BringToFront();
+            held = Portrait(); stage.Hold(held); stage.Pulled = true; stage.BringToFront();
         }
         catch { morphing = false; EndMorph(); throw; }
         finally { morphing = false; }
@@ -99,14 +97,13 @@ internal sealed partial class Home
         if (IsDisposed || morph is not { Pulled: true } stage) return;
         // The page already stands behind its picture.
         if (laid == ClientSize) { plan = null; EndMorph(); return; }
-        var shown = stage.Shown();
         plan = null; morphing = true;
         try
         {
-            stage.Cover(shown); stage.Pulled = false;
+            stage.Pulled = false;
             navFromKeyboard = true;
             Rebuild();
-            if (ActionButton.Motion) stage.Play(Portrait(), Bounds, Bounds, Size - ClientSize, EndMorph, .9f, 240); else EndMorph();
+            if (ActionButton.Motion) stage.Play(Portrait(), EndMorph, .7f, 220); else EndMorph();
         }
         catch { morphing = false; EndMorph(); throw; }
         finally { morphing = false; }

@@ -191,13 +191,13 @@ internal static class MotionRecorder
             for (int row = 0; row < 2; row++)
             {
                 home.SetCompact(row == 0);
-                home.TestMorph!.TestPause();
+                home.TestFlight!.TestPause();
                 for (int i = 0; i < moments.Length; i++)
                 {
-                    var (at, picture) = home.TestMorph.TestAt(moments[i]);
+                    var (at, picture) = home.TestFlight.TestAt(moments[i]);
                     using (picture) g.DrawImage(picture, new Rectangle(i * 480, row * 330, picture.Width / 2, picture.Height / 2));
                 }
-                home.TestMorph.TestResume();
+                home.TestFlight.TestResume();
                 for (double end = MotionClock.NowMs + 700; MotionClock.NowMs < end;) { Application.DoEvents(); Thread.Sleep(1); }
             }
             sheet.Save(target);

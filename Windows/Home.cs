@@ -73,7 +73,7 @@ internal sealed partial class Home : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { StopSampling(); StopGlide(); StopArrival(); prepared?.Dispose(); pause?.Dispose(); stone?.Dispose(); EndMorph(); ready = false; hints.Dispose(); }
+        if (disposing) { StopSampling(); StopGlide(); StopArrival(); prepared?.Dispose(); pause?.Dispose(); stone?.Dispose(); EndMorph(); ready = false; hints.Dispose(); Compositor.Forget(); }
         base.Dispose(disposing);
         if (disposing) { Light.Dispose(); strip?.Dispose(); }
     }
@@ -123,14 +123,14 @@ internal sealed partial class Home : Form
             FitWindow(area);
             CenterToScreen(); ready = true; RefreshPage();
         };
-        ResizeEnd += (_, _) => { holding = false; Land(); if (morph == null && WindowState == FormWindowState.Normal) resting = Bounds; ResizeContent(true); };
+        ResizeEnd += (_, _) => { holding = false; Land(); if (flight == null && WindowState == FormWindowState.Normal) resting = Bounds; ResizeContent(true); };
         bool minimized = false;
         SizeChanged += (_, _) =>
         {
             if (!ready) return;
-            if (holding && Visible && WindowState == FormWindowState.Normal && lastWindowState == WindowState && morph is null or { Pulled: true } or { Goal: null } or { Calm: true }) { resting = Bounds; Pull(); return; }
-            if (morph is { Calm: true }) EndMorph();
-            if (morph != null) return;
+            if (holding && Visible && WindowState == FormWindowState.Normal && lastWindowState == WindowState && flight == null) { resting = Bounds; Pull(); return; }
+            if (flight != null) return;
+            EndMorph();
             if (WindowState == FormWindowState.Minimized) { minimized = true; return; }
             if (minimized && Page == 0) { minimized = false; RefreshPage(); return; }
             bool jumped = WindowState != lastWindowState; lastWindowState = WindowState;
@@ -309,6 +309,8 @@ internal sealed partial class Home : Form
     internal TransitionStage TestStage => Stage();
     internal void TestStep(int n) { pendingStageKind = StageTransitionKind.ItemTurn; pendingStageDir = Math.Sign(n); replyIndex += n; RefreshPage(); }
     internal WindowMorph? TestMorph => morph;
+    internal Flight? TestFlight => flight;
+    internal bool TestArrived => morph == null && flight == null;
     internal Size TestExtent => Extent;
     internal void TestGlide(int y) => GlideTo(y);
     internal void TestPressSwitch() => askToggle!.TestPress();
@@ -776,7 +778,7 @@ internal sealed partial class Home : Form
 
     internal void RefreshPage()
     {
-        if (morph != null && !morphing) EndMorph();
+        if ((morph != null || flight != null) && !morphing) EndMorph();
         if (!ready || IsDisposed || WindowState == FormWindowState.Minimized) return;
         // The page is laid out as soon as the hand on the edge rests.
         if (morph is { Pulled: true } && !morphing) return;
@@ -1119,6 +1121,7 @@ internal sealed partial class Home : Form
         {
             int r = Math.Clamp((int)((Room - (height - art)) / 2 / Orb.Reach), 34, open ? 46 : 78);
             y = open ? 0 : Math.Max(0, (Room - (height - art) - Sheet.OrbHigh(r)) / 2);
+            body.Flex = new(height - art, 34, open ? 46 : 78, open ? 0 : .5f);
             y = body.OrbAt(new("", 0, item == null ? Obsidian.InkGhost : item.Rarity is "Normal" or "" ? Gold : Obsidian.ItemInk(item), slot), cx, y, r) + 4;
         }
         else { body.SlotArt(slot, cx - art / 2, y, art); y += art + 4; }

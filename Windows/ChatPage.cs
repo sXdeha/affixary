@@ -100,6 +100,7 @@ internal sealed partial class Home
             if (S.ChatMode && !app.Api && !app.VendorMode && app.Capture.Listening && !queue) height += body.TextHeight(Words.ManualIdle, text, 13) + 6;
             int r = Math.Clamp((int)((room - (height - art)) / 2 / Orb.Reach), 34, 100);
             y = top + Math.Max(0, (room - (height - art) - Sheet.OrbHigh(r)) * 45 / 100);
+            body.Flex = new(top + height - art, 34, 100, .45f);
             y = body.OrbAt(new("", 0, Gold, judging ? app.DraftSlot : "", judging), cx, y, r) + 10;
         }
         else
@@ -154,7 +155,7 @@ internal sealed partial class Home
         body.Center(Words.WearingNow(r.Slot, r.Current?.Name), 0, y, W, 24, 15, Muted); y += 24;
         body.Mark(y);
         body.CenterItem(r.Next.Name, cx, y, W - 40, 27, 40, r.Next); y += 40;
-        if (orb is { } put) { y = body.OrbVerdict(put, cx, y, Cells(rows)); if (put.Flanks) rows = []; }
+        if (orb is { } put) { y = body.OrbVerdict(put, cx, y, Cells(rows)); if (put.Flanks) rows = []; if (put.Inside) body.Flex = new(put.Whole - Sheet.OrbHigh(put.R), 72, 132, .45f); }
         else { body.Mark(y, .9f); body.Word(action, cx, y, size, ink, W - 40); y += high; }
         body.Mark(y);
         y = body.CenterText(reason, cx, y, text, 15, Soft) + 12;
@@ -270,6 +271,7 @@ internal sealed partial class Home
         {
             int r = Math.Clamp((int)((room - (height - art)) / 2 / Orb.Reach), 34, 84);
             y = top + Math.Max(0, (room - (height - art) - Sheet.OrbHigh(r)) * 45 / 100);
+            body.Flex = new(top + height - art, 34, 84, .45f);
             y = body.OrbAt(new("", 0, Gold, app.DraftSlot, app.Asking), cx, y, r) + 6;
         }
         else { body.SlotArt(app.DraftSlot, cx - art / 2, y, art); y += art + 8; }

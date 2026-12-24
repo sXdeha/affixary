@@ -218,6 +218,7 @@ internal sealed class Backdrop : IDisposable
     // While this is set the light under one page is a plain color, so that page can be printed without it. Everything else keeps
     // its light: Windows may ask any other part of the window to paint in the middle of the printing.
     internal static (Control Page, Color Ink)? Flat;
+    internal Canvas? Copy() => now?.Clone();
     // The finished light copied into an empty picture whose corner stands at the given place.
     internal void Fill(Canvas into, Point at)
     {

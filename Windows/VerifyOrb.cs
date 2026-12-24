@@ -201,7 +201,7 @@ internal static class VerifyOrb
         foreach (string look in new[] { Orb.BlackId, Orb.Id, Orb.BlackId, Orb.Id })
         {
             home.SetTheme(look);
-            check(VerifyPolish.Until(() => home.TestMorph == null, 3000) && state.Theme == look && Orb.On == (look == Orb.Id), "the window changes to " + look);
+            check(VerifyPolish.Until(() => home.TestArrived, 3000) && state.Theme == look && Orb.On == (look == Orb.Id), "the window changes to " + look);
         }
         check(new Store(at).Load().Theme == Orb.Id && state.Accent == "gold", "the look is saved and the accent of black is kept");
         ActionButton.MotionOverride = false; home.Go(0); home.RefreshPage();

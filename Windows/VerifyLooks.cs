@@ -124,7 +124,7 @@ internal static class VerifyLooks
             check(seen.All(v => v >= low && v <= high) && still, "the light never leaves the range of the two looks, nothing flashes and nothing moves " + string.Join(" ", seen.Select(v => v.ToString("0.0"))));
         }
         morph.TestResume();
-        check(Until(() => home.TestMorph == null, 3000), "the change ends");
+        check(Until(() => home.TestArrived, 3000), "the change ends");
         Until(() => !MotionClock.Active, 2000);
         check(!MotionClock.Active, "nothing runs after the change");
         check(new Store(at).Load().Theme == Orb.Id, "the look is saved");
@@ -144,15 +144,15 @@ internal static class VerifyLooks
         home.Bounds = size; Until(() => false, 350);
         // Pressed again in the middle, it turns back from the picture on screen.
         home.SetTheme(Orb.BlackId); Until(() => false, 90); home.SetTheme(Orb.Id); home.SetTheme(Orb.BlackId);
-        check(Until(() => home.TestMorph == null, 3000) && !Orb.On && state.Theme == Orb.BlackId && state.Accent == "gold", "quick presses end on the last choice");
+        check(Until(() => home.TestArrived, 3000) && !Orb.On && state.Theme == Orb.BlackId && state.Accent == "gold", "quick presses end on the last choice");
         Until(() => !MotionClock.Active, 2000);
         check(!home.Controls.OfType<GlassBar>().Any(b => b.Visible), "black keeps the bar of Windows");
         using (var again = Shot(home)) check(Same(black, again), "black looks exactly as before");
         ActionButton.MotionOverride = false;
         home.SetTheme(Orb.Id);
-        check(home.TestMorph == null && Orb.On, "without animation effects the look changes at once");
+        check(home.TestArrived && Orb.On, "without animation effects the look changes at once");
         home.Go(0); home.Go(7); home.SetCompact(true);
-        check(home.TestMorph == null && Orb.On && home.Page == 7, "the pages and the compact view follow");
+        check(home.TestArrived && Orb.On && home.Page == 7, "the pages and the compact view follow");
         home.SetTheme(Orb.BlackId);
         home.Close();
     }

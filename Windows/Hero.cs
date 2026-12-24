@@ -98,6 +98,9 @@ internal sealed partial class Sheet
     internal (int Top, int Bottom)? GlobeBand;
     // The numbers beside it, with the side they stand on.
     internal readonly List<(Rectangle Area, int Side)> Flanks = [];
+    // How the orb takes what the rest of its page leaves free, so a window on its way knows its size before the page is laid out.
+    internal readonly record struct OrbRoom(float Others, int Least, int Most, float Share);
+    internal OrbRoom? Flex;
     internal static int OrbHigh(int r) => 2 * ((int)Math.Ceiling(r * Orb.Reach) + 1);
     internal int OrbAt(OrbScene scene, int cx, int y, int r)
     {
