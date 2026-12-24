@@ -194,6 +194,17 @@ static class DecisionFuzz {
                         if(Compare.All(p,more).First(y=>y.Slot==x.Slot).Fit<x.Fit-.01)bad("a useful line lowers the score",add+" "+pair);
                     }
                 }
+                // More Life, Strength, Energy Shield and Resistance never shorten a life, and less never prolongs it.
+                var hits=Endurance.For(p,item,x.Slot);Meet("biggest hit",hits.Length>0);
+                if(hits.Length>0 && p.At(x.Slot) is Item off && HandSwap.Falls(p,item,x.Slot)==null){
+                    string[] counts=["Life","Life %","Str","ES","ES %"];
+                    foreach(var h in hits){
+                        var keys=counts.Append(h.Key).ToArray();
+                        if(!double.IsFinite(h.After) || h.After<0 || h.Before<=0)bad("an impossible hit",pair);
+                        if(keys.All(k=>item[k]>=off[k]) && h.After<h.Before-.01)bad("more defence, a smaller hit",h+" "+pair);
+                        if(keys.All(k=>item[k]<=off[k]) && !item.Stats.Keys.Any(k=>k.StartsWith("Maximum ")) && h.After>h.Before+.01)bad("less defence, a bigger hit",h+" "+pair);
+                    }
+                }
                 foreach(var t in SwapTotal.For(p,item,x.Slot))if(t.Before==t.After)bad("an empty Resistance change",pair);
             }
         }
@@ -201,6 +212,59 @@ static class DecisionFuzz {
         foreach(var row in rows.Where(x=>x.Verdict!="KONTROL")){
             string ask=DecisionModel.ExplainPrompt(p,items[row.Candidate-1],row,s.ReplyLanguage);
             if(ask.Length>20000 || ask.Contains("  ,") || ask.Contains(", ,"))bad("a broken explanation request",ask);
+        }
+    }
+    // Several finds at once. The judge adds up both swaps by itself and never asks the application whether they fit.
+    static void Pairs(Random r,Profile p,State s,Action<string,string> bad){
+        int level=Math.Max(20,p.Level);
+        var finds=Enumerable.Range(0,7).Select(_=>{var slot=Slot[r.Next(Slot.Length)];return Reader.Parse(Make(r,Class(slot,r),level,r.Next(8)==0?"Magic":"Rare"));}).DistinctBy(i=>i.Raw).ToArray();
+        var item=r.Next(6)==0?Reader.Parse(Make(r,Weapons[r.Next(Weapons.Length)],level,"Rare")):finds[0];
+        var others=finds.Where(i=>i.Raw!=item.Raw).ToArray();
+        // An answer about an item that is worse in every line cannot be a yes, the application sees to that itself.
+        var likes=others.ToDictionary(i=>i.Raw,i=>Dominance.Of(i,p.At(Slots.For(i.Kind).First(x=>Slots.Shared(x))))<0?0:r.Next(3));
+        LootReply? Known(Item i){
+            var slot=Slots.For(i.Kind).First(x=>Slots.Shared(x));
+            return likes[i.Raw] switch{0=>null,1=>new(i.Name,"KORU","","-","-"){Certainty=.7,Slot=slot,Candidate=1,LocalGuard=r.Next(2)==0?"held":null},_=>new(i.Name,"TAK","","-","-"){Certainty=.7,Slot=slot,Candidate=1}};
+        }
+        string text=Answer(r,p,[item],out _),before=JsonSerializer.Serialize(p);
+        var request=new UniversalRequest(p,s,DecisionModel.Id,[item]){Pairs=new()};
+        int sent=0;
+        Pairing.Join(request,p,s,DecisionModel.Id,text,others,Known,body=>{
+            sent++;double yes=r.Next(4)==0?Chance(r):sent%2==1?.85:.15;
+            using var q=JsonDocument.Parse(body);
+            string at=q.RootElement.GetProperty("questions").TryGetProperty("slot",out var open)?open.GetProperty("criteria").EnumerateObject().ElementAt(r.Next(2)).Name:"none";
+            return Task.FromResult(new TransportResult(r.Next(20)==0?ApiError.Timeout:ApiError.None,PairingTests.Says(yes,at)));},()=>true).GetAwaiter().GetResult();
+        if(sent>4)bad("too many questions for one item",sent.ToString());
+        if(before!=JsonSerializer.Serialize(p))bad("trying a pair changed the character","");
+        if(request.Read(p,s,DecisionModel.Id,text) is not [var row])return;
+        Meet("pair asked",sent>0);
+        if(row.With is not {} with)return;
+        var other=others.Single(i=>i.Raw==with.Raw);
+        string info=$"{row.Verdict} {row.Slot} with {with.Slot} later {with.Later} sent {sent}\n  {p.Class} {p.Plan} level {p.Level} estimated {p.Estimated} totals {string.Join(" ",p.Totals.Select(x=>x.Key+"="+x.Value))}\n  A {item.Raw.Replace("\n"," | ")}\n  B {other.Raw.Replace("\n"," | ")}\n  a {p.At(row.Slot)?.Raw.Replace("\n"," | ")}\n  b {p.At(with.Slot)?.Raw.Replace("\n"," | ")}";
+        Meet(with.Later?"another one fits after this":"worn together");Meet("worn together, four questions",!with.Later && sent==4);Meet("worn together, none asked",!with.Later && sent==0);
+        if(row.Verdict!="TAK" || row.LocalGuard!=null || row.Out!=null)bad("a pair without a plain yes",info);
+        if(row.Slot==with.Slot || !Slots.For(item.Kind).Contains(row.Slot) || !Slots.For(other.Kind).Contains(with.Slot))bad("a pair in the wrong slots",info);
+        if(p.EffectiveLevel>0 && (item.Level>p.EffectiveLevel || other.Level>p.EffectiveLevel))bad("a pair above the level",info);
+        var swaps=new Dictionary<string,Item>{[row.Slot]=item,[with.Slot]=other};
+        // The judge reads an estimated sheet like a confirmed one here, because a pair is a promise.
+        var firm=JsonSerializer.Deserialize<Profile>(before)!;firm.SheetDerived=false;firm.SheetLevel=firm.EffectiveLevel;firm.SheetAt=DateTimeOffset.UtcNow;
+        if(Breaks(firm,swaps,true) is string harm)bad("a pair breaks the character",harm+" "+info);
+        if(!with.Later && Breaks(firm,new(){[row.Slot]=item},true)==null && Item.Res.All(k=>item[k]>=p.At(row.Slot)![k]) && item.Needs.Count==0 && Item.Attr.All(k=>item[k]>=p.At(row.Slot)![k]) && !item.Weapon)bad("a second item without a reason",info);
+        foreach(string t in new[]{row.Reason,Words.FitsAfter(with.Name,with.Slot)})if(Ugly(t,s.ReplyLanguage=="en") is string ugly)bad("text: "+ugly,t+" "+info);
+        if(JsonSerializer.Deserialize<LootReply>(JsonSerializer.Serialize(row))!=row)bad("a saved pair differs",info);
+        foreach(var h in Endurance.For(p,item,row.Slot,with))if(!double.IsFinite(h.After) || h.After<=0 || h.Before<=0)bad("an impossible hit of a pair",info);
+        if(!with.Later)foreach(var t in SwapTotal.For(p,item,row.Slot,with))
+            if(t.After!=p.Totals[t.Key]+(int)(swaps.Sum(x=>x.Value[t.Key]-p.At(x.Key)![t.Key])-(HandSwap.Falls(p,item,row.Slot)?[t.Key]??0)))bad("a wrong sum for two items",t+" "+info);
+        // The player puts one on, copies the other again and must not read the opposite.
+        foreach(bool turn in new[]{false,true}){
+            if(turn && (with.Later || sent!=4))continue;
+            var (a,at,b,bt)=turn?(other,with.Slot,item,row.Slot):with.Later?(other,with.Slot,item,row.Slot):(item,row.Slot,other,with.Slot);
+            var q=JsonSerializer.Deserialize<Profile>(before)!;q.Sync(bt,b,false);
+            // Only a verdict the model gave for that situation is a promise, a guard must not appear in any case.
+            var ask=new UniversalRequest(q,s,DecisionModel.Id,[a]){Pairs=request.Pairs};
+            var later=ask.Read(q,s,DecisionModel.Id,PairingTests.Says(request.Pairs!.Find(PairMemory.Key(q,a,q.At(at)!,at))!=null?.1:.9,at)).Single();
+            Meet("the promise was kept");
+            if(later.Slot==at && (later.Verdict!="TAK" || later.LocalGuard!=null))bad("the second item is refused after the first is worn",$"turn {turn} {later} {info}");
         }
     }
     internal static Dictionary<string,int> Run(int count,int seed,Action<string,string>? broken=null){
@@ -297,6 +361,7 @@ static class DecisionFuzz {
                 }
                 if(worn.Count>1 && Breaks(p,worn) is string sum)Bad("swaps that break the character together",sum);
                 if(broken!=null || n%4==0)More(r,p,s,items,rows,Bad);
+                for(int t=0;t<(broken==null?1:6);t++)Pairs(new Random(seed*7919+n*11+t),p,s,Bad);
                 if(items.Length>1)continue;
                 var one=rows[0];
                 // The items change places: with the same memory only one of them can win.

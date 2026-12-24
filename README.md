@@ -20,6 +20,8 @@ Press **Ctrl+C** on the item. Affixary compares it with what you are wearing, lo
 
 - **Gives a straight answer.** *Equip*, or what to do with the item instead: *Salvage*, *Disenchant* or *Sell*.
 - **Shows the trade.** Every stat you gain and lose against the piece you have on, including resistances that would drop below the cap.
+- **Says what it means for survival.** See the biggest hit you live through before and after the swap, estimated from your Life, Energy Shield and Resistances.
+- **Thinks in pairs.** When an item costs you a Resistance or an attribute that another recent find makes up for, the card says "Equip together" and names it.
 - **Reads modifier tiers.** Open the details to see which rolls are T1.
 - **Spots items worth improving.** A find with good modifiers for your build and room for more is marked Upgradable, with the next step to take.
 - **Knows your class and your Spirit.** It tells you how many more buffs fit, and which one you would lose.
@@ -27,6 +29,10 @@ Press **Ctrl+C** on the item. Affixary compares it with what you are wearing, lo
 - **Follows your build guide.** Import a guide from Maxroll or Mobalytics, or paste a Path of Building 2 code, and items are judged against that plan, at the stage you have reached.
 - **Points at your weakest slot.** The Build page tells you which piece to replace next and what to look for on it, and copies a search you can paste into any vendor window.
 - **Compares vendor items.** Copy a few in a row and see which one is worth the gold.
+
+![An Equip together card for a ring, with the boots that make up for the lost Fire Resistance, and the same card opened to show the biggest hit you survive](docs/images/pair.png)
+
+Here the ring costs 30% Fire Resistance, and boots copied a little earlier bring it back. The opened card on the right shows what both swaps do to the hits you can take.
 
 ![The Build page suggesting the amulet as the next upgrade](docs/images/build.png)
 
@@ -37,7 +43,8 @@ You need Windows 10 or 11 (64-bit) and the free [.NET 10 Desktop Runtime](https:
 1. Download **AffixarySetup** from the [latest release](https://github.com/sXdeha/affixary/releases/latest) and run it.
 2. Press **Set up free key** on the first screen. This connects Gemini Decision 2, the option we recommend: it answers fast and Google offers it with a free quota. See [Free verdicts with Gemini](#free-verdicts-with-gemini).
 3. In the game, hover each piece you are wearing and press **Ctrl+C**. Affixary now knows your gear.
-4. Copy anything you find. The verdict appears over the game.
+4. On the **Build** page, enter your Resistances, Life and Energy Shield once. Without them Affixary cannot warn you about caps, work out the biggest hit or find pairs.
+5. Copy anything you find. The verdict appears over the game.
 
 ### Free verdicts with Gemini
 
@@ -47,7 +54,7 @@ You need Windows 10 or 11 (64-bit) and the free [.NET 10 Desktop Runtime](https:
 
 What free means here:
 
-- Google sets the limits and can change them. When you reach one, Affixary tells you and you can continue later. See [Google's current limits](https://aistudio.google.com/docs/rate-limits).
+- Google sets the limits and can change them. When you reach one, Affixary tells you and you can continue later. Judging an item usually takes two questions, and a promising pair can take up to four more. See [Google's current limits](https://aistudio.google.com/docs/rate-limits).
 - Keep billing off in that Google project. Once billing is on, Google can charge for use.
 - On the free quota Google may use the item and build text you send to improve its products, and people may read it.
 - [Google's terms](https://aistudio.google.com/docs/terms) offer the API for professional use by people aged 18 or over. For apps used in the European Economic Area, the United Kingdom and Switzerland they require a paid plan.
@@ -87,6 +94,9 @@ The global ones can be changed in **Settings → Shortcuts**.
 ## Good to know
 
 - The verdict is advice from a language model, checked against the stats Affixary can read. It can be wrong, especially about unusual Uniques.
+- If a verdict looks wrong, choose **More → This verdict is wrong**. It is saved on your computer only, so you can look at it later or attach it to a bug report.
+- "Equip together" looks at what you copied in the last 30 minutes, two items at a time. Affixary cannot see whether you have sold one of them.
+- The biggest hit is an estimate and leaves out Armour, Evasion and Block.
 - Affixary does not know trade prices. Look up anything rare before you salvage it.
 - Automatic tracking of what you equip works best at 16:9.
 

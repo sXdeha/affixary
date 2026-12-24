@@ -102,6 +102,16 @@ internal static class MotionRecorder
                 for (int round = 1; round <= (w < 1000 ? 2 : 1); round++)
                 {
                     at = $"{w} r{round}";
+                    // Something new on a page that is open: a verdict, the gear in a slot, the next goal.
+                    var usual = app.Replies.ToArray();
+                    LootReply News(string name, bool wear) => new(name, wear ? "TAK" : "KORU", "Movement Speed ve Cold Resistance artıyor.", "+15% Movement Speed, +22% Cold Resistance", "-12 Life") { Slot = "Boots", Candidate = 1 };
+                    void Tell(LootReply one) { app.Replies.Clear(); app.Replies.Add(one); home.RefreshPage(); }
+                    Try("news verdict", () => Tell(News("Trail " + round, true)), 900);
+                    Try("news next", () => Tell(News("Step " + round, false)), 900);
+                    home.OpenSlot("Boots"); Wait(700);
+                    Try("news gear", () => { app.P.Record("Boots", Reader.Parse($"Item Class: Boots\nRarity: Rare\nNew Trail {round}{w}\nVelvet Slippers\n--------\nEnergy Shield: 2{round}\n--------\nItem Level: 44\n--------\n+4{round} to maximum Life")); home.RefreshPage(); }, 1100);
+                    app.Replies.Clear(); app.Replies.AddRange(usual); home.Go(0, fromKeyboard: false); Wait(500);
+                    if (Environment.GetEnvironmentVariable("LENS_ONLY") == "news") continue;
                     Try("build page", () => home.Go(7, fromKeyboard: false), 900);
                     Try("character", () => app.SwitchProfile(round % 2), 700);
                     Try("history page", () => home.Go(8, fromKeyboard: false));

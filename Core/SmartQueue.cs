@@ -77,6 +77,9 @@ public sealed record LootReply(string Name,string Verdict,string Reason,string G
     public bool Counted {get;init;}
     // What to do with an item that is not worn.
     public Disposal? Out {get;init;}
+    // Another find this verdict was given with, and the mark of the one that was tried. See Pairing.
+    public Companion? With {get;init;}
+    public string Tried {get;init;}="";
     internal static readonly Dictionary<string,string> Labels=new(){
         ["TAK"]="Bunu tak",["KORU"]="Üzerindeki kalsın",["KONTROL"]="Önce kontrol et",
         ["SAKLA"]="Sonraya sakla",["TAKILI"]="Zaten takılı",

@@ -33,6 +33,8 @@ internal readonly record struct LensCue(int Id,string Text,Color Ink)
         if(r.Worn)return Info(14,T("Zaten takılı","Already equipped"));
         // "Do not equip" alone leaves the player with the item. The next step has its own icon, motion and sound.
         if(r.Out is {} way)return way.Upgrade?new(26,way.Title,Amber):way.Trade?Info(13,way.Title):new(way.Way switch{"SALVAGE"=>6,"DISENCHANT"=>7,_=>2},way.Title,Coral);
+        // The other find closes the gap this item has alone.
+        if(r is {Verdict:"TAK",With.Later:false})return new(1,Words.EquipTogether,Mint);
         if(gap!=""&&r.Verdict is "TAK" or "GİY" or "KONTROL")return new(17,Odak.Headline(r,gap,item),Coral);
         if(r.Verdict=="VALUE"||r.Verdict is "BUY" or "TEMP"&&string.IsNullOrWhiteSpace(r.Price))
             return Info(13,T("Fiyatı doğrula","Verify price"));

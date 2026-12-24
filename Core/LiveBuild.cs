@@ -13,6 +13,8 @@ public sealed partial class Profile {
     public int SheetLevel {get;set;}
     public Dictionary<string,int> LastSheet {get;set;}=new();
     public DateTimeOffset? SheetAt {get;set;}
+    // Life and Energy Shield since the last sheet, moved along with every confirmed swap. Only an estimate, see Endurance.
+    public Dictionary<string,int> Carried {get;set;}=new();
     public Dictionary<string,DateTimeOffset> SeenAt {get;set;}=new();
     public List<Gem> Skills {get;set;}=[];
     public List<Gem> CopiedGems {get;set;}=[];
@@ -111,7 +113,7 @@ public sealed class LiveBuild {
     public readonly string SkillBonuses;
     public readonly string Context;
     public static string Signature(Profile p)=>JsonSerializer.Serialize(new{
-        p.MemoryId,p.Class,p.Ascendancy,p.Set,Plan=p.PlanPending?null:p.PlanKey,p.Act,p.Focus,p.PrimarySkill,phase=p.TargetBuild?.ResolveProgression(p),p.EffectiveLevel,p.Totals,p.Cap,p.SheetDerived,p.SheetLevel,p.SheetAt,Skills=p.Skills.Select(Gem.Identity),
+        p.MemoryId,p.Class,p.Ascendancy,p.Set,Plan=p.PlanPending?null:p.PlanKey,p.Act,p.Focus,p.PrimarySkill,phase=p.TargetBuild?.ResolveProgression(p),p.EffectiveLevel,p.Totals,p.Carried,p.Cap,p.SheetDerived,p.SheetLevel,p.SheetAt,Skills=p.Skills.Select(Gem.Identity),
         target=p.TargetBuild is {HasData:true} tb?tb.Digest():null,
         gear=SlotsFor(p).Select(s=>new{raw=p.Gear.GetValueOrDefault(s),source=p.Sources.GetValueOrDefault(s),time=p.SeenAt.GetValueOrDefault(s)})});
     public LiveBuild(Profile p):this(p,false){}

@@ -313,7 +313,10 @@ internal sealed partial class Session {
                     else if(back.Error!=ApiError.None)request.OneSided.Add(index);
                 }
             }
-            if(activeAsk!=job || !OwnsRequest(version,request.Owner,group) || !request.Matches(P,S,Model))return;
+            bool Mine()=>activeAsk==job && OwnsRequest(version,request.Owner,group) && request.Matches(P,S,Model);
+            if(!Mine())return;
+            if(response.Error==ApiError.None)await Pairing.Join(request,P,S,model,response.Text,Finds(group[0]),Known,body=>selected.Send(transport,model,secret,body,job.Token),Mine);
+            if(!Mine())return;
             string detail=response.Detail;
             if(response.Error==ApiError.None)success=Accept(request,response.Text,Math.Max(1,Environment.TickCount64-SentAt),out detail);
             if(!success){

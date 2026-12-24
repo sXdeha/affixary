@@ -24,7 +24,16 @@ internal sealed partial class Home
             RefreshPage();
         }
         var tools=body.Button(Words.MoreActions+"  ▾",W-76,2,76,()=>{},"quiet",30);
-        tools.Click+=(_,_)=>Choose(i=>{ if(i==2)Clear(); else Go(i==0?6:9); },canClear?[Words.Nav[6],Words.Nav[9],Words.ClearHistory]:[Words.Nav[6],Words.Nav[9]],tools);
+        tools.Click+=(_,_)=>
+        {
+            var list=new List<(string Title,Action Run)>{(Words.Nav[6],()=>Go(6)),(Words.Nav[9],()=>Go(9))};
+            // A record that cannot be read is still the player's, so its file can still be opened.
+            if(app.Wrong.Count is not 0)
+                list.Add((Words.WrongCallFile(app.Wrong.Count??0),()=>
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe","/select,\""+app.Wrong.FilePath+"\""){UseShellExecute=true})));
+            if(canClear)list.Add((Words.ClearHistory,Clear));
+            Choose(i=>list[i].Run(),list.Select(a=>a.Title),tools);
+        };
 
         bool vendorFilter=vendorOnly || log.Rows.Any(row=>row.Reply.Vendor);
         string[] filters = vendorFilter ? [Words.All, Words.English ? "Vendor" : "Satıcı", Words.ChangesTab] : [Words.All, Words.ChangesTab];

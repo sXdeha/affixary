@@ -3,6 +3,7 @@ namespace Lens;
 // 1.15.0. An item that loses today but carries modifiers this build wants and still has room to grow.
 // Local knowledge only. It is never a reason to wear the item and never says what a random modifier will be.
 public static class UpgradePath {
+    const int Near=10;
     // Below this many points a modifier does not move the build.
     const double Least=5;
     // Further behind than this one more modifier does not close the gap.
@@ -21,6 +22,8 @@ public static class UpgradePath {
         var steps=Steps(item);
         if(steps.Length==0 || Wanted(p,item,slot).Length<2)return null;
         var row=Compare.All(p,item).FirstOrDefault(r=>r.Slot==slot);
+        // Currency does not bring the attributes. A few missing points can come from a passive, more cannot.
+        if(item.Needs.Any(n=>p.Totals.TryGetValue(n.Key,out int total) && n.Value-(total-(p.ReadSlot(slot)?[n.Key]??0))>Near))return null;
         return row is {Current:not null,Gap:>=Reach}?new("UPGRADE",string.Join(", ",steps),false):null;
     }
     // Cheap steps first, at most two. Each one only when the item has room for it.

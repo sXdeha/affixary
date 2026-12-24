@@ -38,7 +38,7 @@ public static partial class Words {
         $"Allow sending copied items and build context to {name} ({model}) for this session? Your API account may be charged.":
         $"Bu oturumda kopyaladığın eşyalar ve build bilgileri {name} ({model}) API hizmetine gönderilsin mi? API hesabına ücret yansıyabilir.";
     public static string DecisionAdvice=>English?"Suggested: gemini-decision-2. Free quota, fast verdicts.":"Öneri: gemini-decision-2. Ücretsiz kotası var, hızlı karar verir.";
-    public static string BothWays=>English?" Each item is compared in both directions, which takes two requests.":" Her eşya iki yönde karşılaştırılır, bu iki istek demektir.";
+    public static string BothWays=>English?" Each item takes two requests, a pair of items up to four more.":" Her eşya iki istek, birlikte denenen çift en çok dört istek daha demektir.";
     public static string ExplainNotice=>English?$" “See why” also sends the item to {DecisionModel.Explainer}.":$" “Nedenini gör” dersen eşya {DecisionModel.Explainer} modeline de gider.";
     public static string Certainty(double value)=>English?$"{Math.Round(value*100)}% sure":$"%{Math.Round(value*100)} emin";
     public static string ExplainWhy=>English?"See why":"Nedenini gör";

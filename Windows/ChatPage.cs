@@ -35,12 +35,32 @@ internal sealed partial class Home
     }
 
     // Everything that is not the next step waits behind one quiet button.
-    void MoreMenu(List<Quiet> row) => row.Add(new(Words.MoreActions + "  ▾", () =>
+    void MoreMenu(List<Quiet> row, bool verdict = false) => row.Add(new(Words.MoreActions + "  ▾", () =>
     {
         var list = HomeActions();
         var anchor = body.Controls.OfType<ActionButton>().FirstOrDefault(b => b.AccessibleName == Words.MoreActions);
-        if (anchor != null) Choose(i => list[i].Run(), list.Select(a => a.Title), anchor, centered: true);
+        if (anchor == null) return;
+        if (verdict && Doubted() is { } shown) list.Insert(0, (Words.WrongCall, () => BeginInvoke(() =>
+        {
+            // The first menu closes before the second one opens in its place.
+            if (!anchor.IsDisposed) Choose(i => NoteWrong(shown.Reply, shown.Item, i == 0), Words.WrongCallKinds(WrongCall.Took(shown.Reply), shown.Item.Vendor), anchor, centered: true);
+        })));
+        Choose(i => list[i].Run(), list.Select(a => a.Title), anchor, centered: true);
     }, Name: Words.MoreActions));
+    // Only a verdict whose item and gear are still the ones it was made for can be noted.
+    internal (LootReply Reply, Item Item)? Doubted()
+    {
+        if (app.Replies.Count == 0) return null;
+        var r = app.Replies[Math.Clamp(replyIndex, 0, app.Replies.Count - 1)];
+        return r.Unreadable || r.NeedsGear || r.Archive != null || app.ItemForDisplay(r) is not { } item ? null : (r, item);
+    }
+    internal void NoteWrong(LootReply reply, Item item, bool verdict)
+    {
+        // The gear may have changed while the menu was open.
+        bool saved = ReferenceEquals(app.ItemForDisplay(reply), item) && app.Wrong.Add(WrongCall.From(P, item, reply, verdict));
+        homeNote = saved ? Words.WrongCallSaved : Words.WrongCallFailed; homeNoteWarn = !saved;
+        RefreshPage();
+    }
     void VendorChip(List<Quiet> row)
     {
         if (app.VendorMode) row.Add(new(Words.VendorShort + "  ✕", app.ToggleVendor, null, Words.ReturnToGearTracking, "on", Words.CompareVendor(true)));
@@ -108,6 +128,7 @@ internal sealed partial class Home
     {
         if (app.Selected is not Result r) return EmptyHome(0);
         dockSlot = r.Slot;
+        unseen = News(r);
         var known = Evaluation.Facts(P, r.Next);
         string reason = known?.Reason ?? (r.Current == null ? Words.SlotHelp(r.Slot) : Words.OfflineStats);
         string action = known?.Decision ?? (r.Current == null ? Words.MissingSlot : Words.StatsMode);

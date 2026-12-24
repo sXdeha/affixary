@@ -304,6 +304,8 @@ internal sealed partial class Home : Form
         to.DrawImage(shot, new Rectangle(dock.Left, dock.Top + top, dock.Width, dock.Height - top), new Rectangle(0, top, dock.Width, dock.Height - top), GraphicsUnit.Pixel);
     }
     internal GearDock TestDock => dock;
+    internal TransitionStage TestStage => Stage();
+    internal void TestStep(int n) { pendingStageKind = StageTransitionKind.ItemTurn; pendingStageDir = Math.Sign(n); replyIndex += n; RefreshPage(); }
     internal WindowMorph? TestMorph => morph;
     internal void TestPalette() => new CommandPalette(app, this) { StartPosition = FormStartPosition.Manual, Location = new(-3800, 200) }.Show(this);
     internal void TestGlide(int y) => GlideTo(y);
@@ -317,17 +319,17 @@ internal sealed partial class Home : Form
         TextBox Box(string text) => body.Controls.OfType<TextBox>().Single(b => b.Text == text);
         void Toggle() => body.Controls.OfType<ActionButton>().Single(b => b.AccessibleName == Words.ProfileMore(profileMore)).Exercise();
         int few = body.Controls.OfType<TextBox>().Count();
-        string notes = P.Notes; int life = P.Totals["Life"];
+        string notes = P.Notes; int mana = P.Totals["Mana"];
         Box(P.Plan).Text = "Typed goal";
         Toggle();
         int all = body.Controls.OfType<TextBox>().Count();
         bool kept = Box("Typed goal") != null && Box(notes) != null;
-        Box(life.ToString()).Text = (life + 11).ToString();
+        Box(mana.ToString()).Text = (mana + 11).ToString();
         Toggle();
         kept &= body.Controls.OfType<TextBox>().Count() == few && Box("Typed goal") != null;
         body.Controls.OfType<ActionButton>().First(b => b.AccessibleName == Words.SaveProfile).Exercise();
         ready = false;
-        return kept && few == 10 && all == 23 && P.Plan == "Typed goal" && P.Totals["Life"] == life + 11 && P.Notes == notes && notes != "";
+        return kept && few == 12 && all == 23 && P.Plan == "Typed goal" && P.Totals["Mana"] == mana + 11 && P.Notes == notes && notes != "";
     }
     internal void PreviewProfile(bool open) => profileMore = open;
 
@@ -493,7 +495,7 @@ internal sealed partial class Home : Form
         var gear = P.Equipped();
         var tiles = LiveBuild.SlotsFor(P).Select(s => new DockSlot(s, gear.TryGetValue(s, out var i) ? i.Name : "", gear.ContainsKey(s), P.Held.Any(h => h.Slot == s))).ToArray();
         if (DockPage) dock.Visible = true;
-        dock.Show(tiles, dockSlot, dockInk ?? Gold, scale, DockPage, instant);
+        dock.Show(tiles, dockSlot, dockInk ?? Gold, scale, DockPage, instant, P.MemoryId.ToString());
         dock.Judge(Page == 0 && app.Asking ? app.DraftSlot : "");
         dock.BringToFront();
     }
@@ -708,12 +710,13 @@ internal sealed partial class Home : Form
         return stage;
     }
     Action<double>? arrive;
-    Canvas? arriving;
+    Canvas? arriving, arrivingGround;
     void StopArrival()
     {
         if (arrive != null) MotionClock.Unsubscribe(arrive);
         arrive = null;
         arriving?.Dispose(); arriving = null;
+        arrivingGround?.Dispose(); arrivingGround = null;
     }
     // A press lasts some fifty milliseconds. The picture of the page that is about to leave is taken in that time.
     Canvas? prepared;
@@ -751,7 +754,8 @@ internal sealed partial class Home : Form
         // Decide how the change is shown before anything is rebuilt
         StageTransitionKind? stageKind = null;
         int stageDir = 1;
-        string itemSig = CurrentHomeItemSig(), detail = DetailSig();
+        string itemSig = CurrentHomeItemSig(), detail = DetailSig(), subject = SubjectSig();
+        bool news = false;
         bool canComposite = Visible && IsHandleCreated && host != null && !host.IsDisposed && body != null && !body.IsDisposed && !navFromKeyboard;
         if (canComposite)
         {
@@ -762,7 +766,9 @@ internal sealed partial class Home : Form
                 stageDir = nextSec != prevSec ? (nextSec > prevSec ? 1 : -1) : (Page > lastPage ? 1 : -1);
             }
             else if (pendingStageKind is StageTransitionKind explicitKind) { stageKind = explicitKind; stageDir = pendingStageDir; }
-            else if (Page == 0 && lastPage == 0 && !string.IsNullOrEmpty(lastItemSig) && lastItemSig != itemSig) stageKind = StageTransitionKind.ItemSwap;
+            else if (Page == 0 && lastPage == 0 && !string.IsNullOrEmpty(lastItemSig) && lastItemSig != itemSig) { stageKind = StageTransitionKind.ItemSwap; news = true; }
+            // The next goal or the item in the open slot has become another one while the player was looking at it.
+            else if (lastPage == Page && subject != "" && lastSubject != "" && subject != lastSubject) { stageKind = StageTransitionKind.ItemSwap; news = Whose(subject) == Whose(lastSubject); }
             else if (lastPage == Page && detail != lastDetail) stageKind = StageTransitionKind.SoftCrossfade;
         }
         pendingStageKind = null;
@@ -777,7 +783,7 @@ internal sealed partial class Home : Form
         prepared?.Dispose(); prepared = null;
         MotionClock.Mark("old picture");
         stage.Cancel();
-        dockSlot = ""; dockInk = null; still = 0;
+        dockSlot = ""; dockInk = null; still = 0; unseen = Page != 0;
 
         SuspendLayout();
         if (nav != null && !nav.IsDisposed && body != null && !body.IsDisposed)
@@ -803,6 +809,8 @@ internal sealed partial class Home : Form
 
         MotionClock.SetRedraw(host, false);
         var oldBody = body;
+        // On a page about the same thing only a number that has changed may turn.
+        (string, string)[] known = Page != 0 && lastPage == Page && oldBody != null ? [.. oldBody.Numbers.Select(n => (n.Label, n.Text))] : [];
         bool complete = false;
         try
         {
@@ -863,10 +871,20 @@ internal sealed partial class Home : Form
 
         if (pendingReveal is Rectangle && !navFromKeyboard) body.PrepareReveal();
 
+        // A verdict is told once. Coming back to it or repainting the page shows it at rest.
+        news &= unseen;
         bool stageStarted = false;
         if (before != null && stageKind is StageTransitionKind kind)
         {
             bool soft = kind == StageTransitionKind.SoftCrossfade;
+            (List<Beat> Parts, Telling? Told) Cut(Canvas picture)
+            {
+                var empty = arrivingGround = TransitionStage.Ground(region, Light);
+                var parts = PageBeats(region, kind, stageDir);
+                var told = news && !soft && ActionButton.Motion
+                    ? new Telling(picture, empty, parts, new(host.Left + body.Left - region.X, host.Top + body.Top - region.Y), body.Told.Area, body.Told.Ink, [.. body.Numbers.Where(n => !known.Contains((n.Label, n.Text)))], UiDpi / 96f) : null;
+                return (parts, told is { Any: true } ? told : null);
+            }
             if (Visible && ActionButton.Motion)
             {
                 // The new picture and the start of the change get a frame each, so the dock never waits for them.
@@ -874,6 +892,7 @@ internal sealed partial class Home : Form
                 dock.BringToFront();
                 stageStarted = true;
                 bool rested = false;
+                (List<Beat> Parts, Telling? Told)? cut = null;
                 arrive = _ =>
                 {
                     if (!rested) { rested = true; return; }
@@ -884,16 +903,22 @@ internal sealed partial class Home : Form
                         if (arriving == null) { StopArrival(); stage.Cancel(); }
                         return;
                     }
+                    // Cutting the news into its letters gets a frame of its own too.
+                    if (cut == null) { cut = Cut(arriving); if (news) return; }
+                    var (parts, told) = cut.Value;
                     var picture = arriving; arriving = null;
+                    var empty = arrivingGround!; arrivingGround = null;
                     StopArrival();
-                    stage.Start(region, null, picture, TransitionStage.Ground(region, Light), PageBeats(region, kind, stageDir), soft);
+                    stage.Start(region, null, picture, empty, parts, soft, told);
                     dock.BringToFront();
                 };
                 MotionClock.Subscribe(arrive);
             }
             else if (stage.Shoot(host, region, Light, live: false) is { } after)
             {
-                stage.Start(region, before, after, TransitionStage.Ground(region, Light), PageBeats(region, kind, stageDir), soft);
+                var (parts, told) = Cut(after);
+                var empty = arrivingGround!; arrivingGround = null;
+                stage.Start(region, before, after, empty, parts, soft, told);
                 stageStarted = true;
                 dock.BringToFront();
             }
@@ -909,11 +934,23 @@ internal sealed partial class Home : Form
         lastPage = Page;
         lastItemSig = CurrentHomeItemSig();
         lastDetail = DetailSig();
+        lastSubject = subject;
         navFromKeyboard = false;
         pendingReveal = null;
     }
 
-    string lastDetail = "";
+    string lastDetail = "", lastSubject = "";
+    // What Build and Equipment are about. A change of it is news, as long as the character is the same.
+    string SubjectSig()
+    {
+        if (Page == 1) return P.MemoryId + "|" + EquipSlot + "|" + (P.Equipped().GetValueOrDefault(EquipSlot) is { } item ? item.Name + "|" + string.Join(",", item.Stats.Select(s => s.Key + s.Value)) : "");
+        return Page == 7 ? P.MemoryId + "|" + (P.PlanPending ? "?" : BuildHealth.Analyze(P).TargetSlot) : "";
+    }
+    static string Whose(string subject) => subject.Split('|')[0];
+    // Verdicts that have already been on this page.
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> seen = [];
+    bool unseen;
+    bool News(object verdict) => seen.TryAdd(verdict, verdict);
     // What a page shows beyond its subject: opened sections, a reason that has arrived, a request on its way.
     string DetailSig()
     {
@@ -930,11 +967,12 @@ internal sealed partial class Home : Form
     {
         int X(int n) => host.Left + body.Left + D(n) - region.X;
         int Y(int n) => host.Top + body.Top + D(n) - region.Y;
-        int dx = kind == StageTransitionKind.PageSlide ? D(30) * dir : kind == StageTransitionKind.SettingsTab ? D(18) * dir : 0;
-        int dy = kind == StageTransitionKind.ItemSwap ? D(16) : 0;
+        int dx = kind switch { StageTransitionKind.PageSlide => D(30) * dir, StageTransitionKind.ItemTurn => D(26) * dir, StageTransitionKind.SettingsTab => D(18) * dir, _ => 0 };
+        // The offers lie below each other, so one further up comes from above.
+        int dy = kind == StageTransitionKind.ItemSwap ? D(16) * dir : 0;
         var list = new List<Beat>();
         int left = 0;
-        if (kind == StageTransitionKind.ItemSwap && still > 0)
+        if (kind is StageTransitionKind.ItemSwap or StageTransitionKind.ItemTurn && still > 0)
         {
             left = Math.Max(0, X(still));
             list.Add(new(new(0, 0, left, region.Height), 0, 0, 0, 1, true));
@@ -947,7 +985,8 @@ internal sealed partial class Home : Form
             if (top >= region.Height) break;
             starts.Add((top, beat.Scale, beat.Cuts));
         }
-        float delay = 30;
+        // A new subject waits until the old one is nearly gone, their lines stand in the same places.
+        float delay = kind is StageTransitionKind.ItemSwap or StageTransitionKind.ItemTurn ? 66 : 30;
         for (int i = 0; i < starts.Count; i++)
         {
             int top = starts[i].Top, bottom = i + 1 < starts.Count ? starts[i + 1].Top : region.Height, x = left;
@@ -958,7 +997,7 @@ internal sealed partial class Home : Form
                 list.Add(new(new(x, top, edge - x, bottom - top), at, dx, dy, starts[i].Scale));
                 x = edge; at += 30;
             }
-            delay = Math.Min(150, delay + 26);
+            delay = Math.Min(150, delay + (delay < 66 || kind is not (StageTransitionKind.ItemSwap or StageTransitionKind.ItemTurn) ? 26 : 20));
         }
         return list;
     }
@@ -1082,6 +1121,7 @@ internal sealed partial class Home : Form
             {
                 body.Mark(y, 1, body.Columns(stats, cx, y + 4, Math.Min(W, 640)));
                 y += 72;
+                body.Mark(y);
             }
         }
         else

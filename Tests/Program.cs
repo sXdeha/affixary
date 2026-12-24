@@ -4,6 +4,7 @@ using System.Globalization;
 CultureInfo.CurrentCulture=new CultureInfo("tr-TR");
 // Rewrites the expected readings after an intended parser change. Review the diff before committing.
 if(args.Length==2 && args[0]=="--corpus"){File.WriteAllText(Path.Combine(args[1],"expected.txt"),CorpusTests.Dump(args[1]));return;}
+if(args.Length==2 && args[0]=="--replay"){EnduranceTests.Replay(args[1]);return;}
 if(args.Length>=1 && args[0]=="--fuzz"){
     int cases=args.Length>1?int.Parse(args[1]):4000,seed=args.Length>2?int.Parse(args[2]):1;string only=args.Length>3?args[3]:"";
     var shown=new Dictionary<string,int>();

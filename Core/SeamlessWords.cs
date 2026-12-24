@@ -13,7 +13,7 @@ public static partial class Words {
     public static string ModelLabel=>"Model";
     public static string ProfileFormHint=>English?"Class, Level and goal are enough to start. Leave unknown values blank.":"Başlamak için Class, Level ve hedef yeter. Bilmediğin değerleri boş bırak.";
     public static string ProfileMore(bool open)=>open?(English?"Hide details  ▴":"Diğer bilgileri gizle  ▴"):(English?"More details  ▾":"Diğer bilgiler  ▾");
-    public static string ProfileMoreHint(int filled)=>(English?"Attributes, Life, defences, Act, League and notes":"Attribute, Life, savunma, Act, League ve notlar")+
+    public static string ProfileMoreHint(int filled)=>(English?"Attributes, defences, Act, League and notes":"Attribute, savunma, Act, League ve notlar")+
         (filled==0?"":English?"   ·   "+filled+" filled":"   ·   "+filled+" alan dolu");
     public static string ResistanceForm=>English?"Resistance   ·   uncapped, with equipped gear":"Resistance   ·   uncapped, takılı ekipman dahil";
     public static string MissingRecords=>English?"Also missing   ·   ":"Diğer eksik kayıtlar   ·   ";
@@ -45,8 +45,7 @@ public static partial class Words {
     public static string LookAt(string slot){
         string key=slot.StartsWith("Main")?"Main":slot.StartsWith("Off")?"Off":slot.StartsWith("Ring")?"Ring":slot;
         return English?key switch{"Main"=>"See weapon","Off"=>"See off hand",_=>"See "+key.ToLowerInvariant()}:
-            key switch{"Main"=>"Silaha bak","Off"=>"Off Hand’e bak","Helmet"=>"Miğfere bak","Body"=>"Zırha bak","Gloves"=>"Eldivene bak",
-                "Boots"=>"Botlara bak","Belt"=>"Kemere bak","Amulet"=>"Kolyeye bak",_=>"Yüzüğe bak"};
+            "Bu slota bak";
     }
     public static (string Text,bool Accent)[] GearFine=>English?[("Your gear has ",false),("no urgent gap",true)]:[("Ekipmanında ",false),("acil bir açık",true),(" yok",false)];
     public static string GearFineNote=>English?"Copy an item you found to compare it.":"Bulduğun eşyayı kopyalayıp karşılaştırabilirsin.";
@@ -55,9 +54,9 @@ public static partial class Words {
     public static string WearingNow(string slot,string? worn)=>worn==null?slot:slot+(English?"   ·   wearing ":"   ·   takılı olan: ")+worn;
     public static string AllDifferences(int n)=>(English?"All changes":"Tüm farklar")+" ("+n+")";
     public static string FewerDifferences=>English?"Show fewer":"Daha az göster";
-    public static string EnterResists=>English?"Enter resistances":"Dirençleri gir";
-    public static string ResistsFine=>English?"Resistances capped":"Dirençler tamam";
-    public static string ResistsShort(int n)=>English?(n==1?"1 resistance low":n+" resistances low"):n+" direnç düşük";
+    public static string EnterResists=>English?"Enter resistances":"Resistance gir";
+    public static string ResistsFine=>English?"Resistances capped":"Resistance tamam";
+    public static string ResistsShort(int n)=>English?(n==1?"1 resistance low":n+" resistances low"):n+" Resistance düşük";
     public static string AddSkillShort=>English?"Add skills":"Skill ekle";
     public static string AddGuideShort=>English?"Add build guide":"Build rehberi ekle";
     public static string GapsRow=>English?"Build check":"Eksikler";

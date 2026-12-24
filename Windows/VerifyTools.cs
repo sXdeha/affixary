@@ -1,4 +1,5 @@
 #if VERIFY_UI
+using System.Text.Json;
 using System.Drawing.Imaging;
 using System.IO.Compression;
 using System.Text;
@@ -22,6 +23,8 @@ internal static class VerifyTools {
                 Decision(folder,app,check,lang,take,leave);
                 Sense(folder,app,check,lang);
                 Guards(folder,app,check,lang);
+                Hits(folder,app,check,lang);
+                Pairs(folder,check,lang);
                 Code(folder,app,check,lang);
             }
         }
@@ -70,6 +73,155 @@ internal static class VerifyTools {
             };
             all.Preview(Path.Combine(folder,$"tools-all-{i}-{lang}.png"),1010,680,0,0);
         }
+    }
+    // Answers by the item that is asked about and by the totals in that question, which is all a model learns about the other slots.
+    internal sealed class Oracle(Func<string,string,double> yes):HttpMessageHandler{
+        internal int Calls;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage message,CancellationToken stop){
+            Calls++;
+            using var body=JsonDocument.Parse(await message.Content!.ReadAsStringAsync(stop));
+            string text=body.RootElement.GetProperty("input").GetString()!.Replace("\r","");
+            int at=text.LastIndexOf("Candidate @1",StringComparison.Ordinal);
+            double sure=yes(text[at..].Split("Rarity: Rare\n")[1].Split('\n')[0].Split("\\n")[0],text[..at]);
+            object odds=new{choice=sure>.5?"EQUIP":"KEEP",probabilities=new{EQUIP=sure,KEEP=1-sure}};
+            object answers=body.RootElement.GetProperty("questions").TryGetProperty("slot",out _)?new{decision=odds,slot=new{choice="Ring_L",probabilities=new{Ring_L=.95,Ring_R=.05}}}:new{decision=odds};
+            return new(System.Net.HttpStatusCode.OK){Content=new StringContent(JsonSerializer.Serialize(new{answers}))};
+        }
+    }
+    // 1.16.0. Two finds worn at once, through the real session with a played model.
+    static void Pairs(string folder,Action<bool,string> check,string lang){
+        Item Make(string kind,string name,string mods)=>Reader.Parse($"Item Class: {kind}\nRarity: Rare\n{name}\nTest Base\n--------\n{(kind=="Boots"?"Evasion Rating: 120\n--------\n":"")}Item Level: 62\n--------\n{mods}");
+        var state=new State{ShowOverlay=false,ChatMode=true,UseApi=true,QuickChecks=false,ReplySound=false,ProviderId="google",UiLanguage=lang,ReplyLanguage=lang};
+        Words.Apply(state);
+        var p=state.Active;p.Name="Maren";p.Class="Ranger";p.Ascendancy="Deadeye";p.Plan=Profile.Plans[2];p.Level=p.SheetLevel=62;p.SheetAt=DateTimeOffset.UtcNow;
+        p.Record("Ring L",Make("Rings","Old Loop","+40 to maximum Life\n+30% to Fire Resistance"));
+        p.Record("Ring R",Make("Rings","Other Loop","+90 to maximum Life\n+30% to Cold Resistance"));
+        p.Record("Boots",Make("Boots","Old Walk","+45 to maximum Life\n+20% to Cold Resistance\n20% increased Movement Speed"));
+        foreach(string k in Item.Res)p.Totals[k]=k=="Chaos res"?-10:75;
+        p.Totals["Lightning res"]=58;p.Totals["Life"]=2040;p.SheetDerived=false;
+        var ring=Make("Rings","Bright Loop","+95 to maximum Life\n+34% to Lightning Resistance\nAdds 5 to 9 Physical Damage to Attacks");
+        var boots=Make("Boots","Storm Stride","+30 to maximum Life\n+20% to Cold Resistance\n+32% to Fire Resistance\n20% increased Movement Speed");
+        // The model leaves each one alone and takes each one beside the other. The worn item is asked about with the opposite answer.
+        static bool Booted(string text)=>text.Contains("Fire Resistance 107%") || text.Contains("Fire Resistance 77%");
+        static bool Ringed(string text)=>text.Contains("Lightning Resistance 92%");
+        var oracle=new Oracle((name,worn)=>name switch{"Bright Loop"=>Booted(worn)?.8:.3,"Storm Stride"=>Ringed(worn)?.75:.35,
+            "Old Loop"=>Booted(worn)?.2:.7,_=>Ringed(worn)?.25:.65});
+        using var client=new HttpClient(oracle);string clip="";
+        using var app=new Session(new Store(Path.Combine(folder,"pairs-"+Guid.NewGuid().ToString("N"))),state,()=>clip){TestBridge=true};
+        app.Capture.PreviewListening();app.SaveCredential("google",DecisionModel.Id,"synthetic-test-token",false);app.LoadRoute();app.Simulation=client;
+        if(!app.AutoAsk)app.ToggleAsk();
+        LootReply Copy(Item item){
+            clip=item.Raw;app.AutoInspect(null);app.Queue.ClearWaiting();
+            if(!app.TryCache([item])){
+                app.Queue.Add(item,0,false);var work=app.SimulateRequest(app.Queue.Take(1,false));
+                long until=Environment.TickCount64+5000;while(!work.IsCompleted && Environment.TickCount64<until){Application.DoEvents();Thread.Sleep(2);}
+                work.GetAwaiter().GetResult();
+            }
+            return app.Replies.Single();
+        }
+        // The Build page calls the Resistances fine only when all three elements are entered.
+        IEnumerable<Control> All(Control c)=>c.Controls.Cast<Control>().SelectMany(x=>All(x).Prepend(x));
+        void Chip(string want,string what){using var home=new Home(app,7);bool seen=false;home.PageCheck=(body,_)=>seen|=body.Painted.Any(t=>t.Contains(want)) || All(body).Any(c=>c.Text.Contains(want));home.Preview(Path.Combine(folder,$"tools-chip-{lang}.png"),1010,680,7,0);check(seen,what+" "+lang);}
+        var sheet=new Dictionary<string,int>(app.P.Totals);
+        app.P.Totals["Lightning res"]=80;Chip(Words.ResistsFine,"all three elements at the cap are fine");
+        app.P.Totals.Remove("Cold res");Chip(Words.EnterResists,"a missing element is asked for");
+        app.P.Totals["Fire res"]=40;Chip(Words.ResistsShort(1),"a low element comes first");
+        app.P.Totals=sheet;
+        var alone=Copy(boots);
+        check(alone is {Verdict:"KORU",With:null} && oracle.Calls==2,"boots alone stay off with the usual two questions "+lang+" "+alone.Verdict+oracle.Calls);
+        string before=ReviewLog.BuildKey(app.P);
+        var both=Copy(ring);
+        check(both is {Verdict:"TAK",With:{Slot:"Boots",Name:"Storm Stride",Later:false}} && oracle.Calls==8,"the ring is worn together with the boots copied before it "+lang+" "+both.Verdict+oracle.Calls);
+        check(ReviewLog.BuildKey(app.P)==before && !app.Confirmable(both) && LensCue.For(both,ring,"Dex").Text==Words.EquipTogether,"nothing is recorded, and one key cannot confirm two items "+lang);
+        app.ClearConversation();app.LoadRoute();if(!app.AutoAsk)app.ToggleAsk();
+        check(Copy(ring) is {Verdict:"TAK",With:not null,Cached:true} && oracle.Calls==8,"the same copy is answered from the record "+lang);
+        foreach(bool open in new[]{false,true}){
+            using var pop=new Popup(app,null,"GPT  /  ",app.Replies){TestOffscreen=true};
+            pop.TestPicture(96).Dispose();
+            if(pop.Expanded!=open)pop.ToggleDetails();
+            using var shot=pop.TestPicture(120);shot.Save(Path.Combine(folder,$"tools-pair-{(open?"open":"small")}-{lang}.png"),ImageFormat.Png);
+            check(pop.TestPainted.Any(t=>t.Contains("Storm Stride")) && !pop.TestPainted.Any(t=>t.Contains("75% → 45%")),"the panel names the boots and counts both "+lang+open);
+        }
+        foreach(bool small in new[]{false,true}){
+            state.CompactView=small;
+            using var home=new Home(app,0);home.PageCheck=(body,_)=>check(body.Painted.Any(t=>t.Contains("Storm Stride")),"the window names the boots "+lang+small);
+            home.Preview(Path.Combine(folder,$"tools-pair-{(small?"compact":"wide")}-{lang}.png"),small?700:1010,small?540:680,0,0);
+        }
+        state.CompactView=false;
+        using(var home=new Home(app,8))home.Preview(Path.Combine(folder,$"tools-pair-history-{lang}.png"),1010,680,8,0);
+        // The boots go on. The ring is judged for the new character and wins as promised, without the first answer being asked for again.
+        app.ApplyAutomatic("Boots",boots,false);app.ClearConversation();app.LoadRoute();if(!app.AutoAsk)app.ToggleAsk();
+        var kept=Copy(ring);
+        check(kept is {Verdict:"TAK",With:null,LocalGuard:null},"with the boots on, the ring is worn by itself "+lang+" "+kept.Verdict);
+        app.UndoAutomatic();app.ClearConversation();app.LoadRoute();if(!app.AutoAsk)app.ToggleAsk();
+        // Another order: a ring only the guard held back, then boots that win alone.
+        app.P.Level=app.P.SheetLevel=63;
+        oracle=null!;
+        var second=new Oracle((name,_)=>name is "Bright Loop" or "Storm Stride"?.8:.2);using var other=new HttpClient(second);app.Simulation=other;app.Recent.Clear();
+        var held=Copy(ring);
+        check(held is {Verdict:"KORU",LocalGuard.Length:>0,Out:null},"the guard holds the ring back "+lang+" "+held.Verdict);
+        int calls=second.Calls;var first=Copy(boots);
+        check(first is {Verdict:"TAK",With:{Later:true,Name:"Bright Loop"}} && second.Calls==calls+2,"the boots win and free the ring, without another question "+lang+" "+first.Verdict);
+        using(var pop=new Popup(app,null,"GPT  /  ",app.Replies){TestOffscreen=true}){
+            using var shot=pop.TestPicture(120);shot.Save(Path.Combine(folder,$"tools-pair-later-{lang}.png"),ImageFormat.Png);
+            check(pop.TestPainted.Any(t=>t.Contains("Bright Loop")),"the panel says that the ring fits afterwards "+lang);
+        }
+    }
+    // 1.16.0. The biggest hit on the cards, and a verdict the player calls wrong.
+    static void Hits(string folder,Session app,Action<bool,string> check,string lang){
+        var p=app.P;string plan=p.Plan;var gear=new Dictionary<string,string>(p.Gear);var totals=new Dictionary<string,int>(p.Totals);
+        Item Ring(string name,string mods)=>Reader.Parse($"Item Class: Rings\nRarity: Rare\n{name}\nTest Base\n--------\nItem Level: 62\n--------\n{mods}");
+        p.Plan=Profile.Plans[3];
+        foreach(string slot in LiveBuild.SlotsFor(p))if(p.Gear.ContainsKey(slot) && p.At(slot)!["ES"]>0)p.Gear.Remove(slot);
+        p.Record("Ring L",Ring("Old Loop","+60 to maximum Life\n+30% to Fire Resistance"));
+        p.Totals=new(totals){["Fire res"]=70,["Cold res"]=60,["Lightning res"]=58,["Chaos res"]=-10,["Life"]=1940};p.Totals.Remove("ES");
+        p.SheetAt=DateTimeOffset.UtcNow;p.SheetLevel=p.EffectiveLevel;p.SheetDerived=false;
+        var ring=Ring("Bright Loop","+95 to maximum Life\n+34% to Lightning Resistance\n+12% to Cold Resistance");
+        string decision="{\"decision\":{\"choice\":\"KEEP\",\"probabilities\":{\"EQUIP\":0.3,\"KEEP\":0.7}},\"slot\":{\"choice\":\"Ring_L\",\"probabilities\":{\"Ring_L\":0.95}}}";
+        var state=new State{UseApi=true,ProviderId="google",ReplyLanguage=lang,UiLanguage=lang};
+        var card=new UniversalRequest(p,state,DecisionModel.Id,[ring]).Read(p,state,DecisionModel.Id,decision).Single() with{Route=app.Route};
+        var rows=Endurance.For(p,ring,card.Slot);
+        check(rows.Length==4 && Endurance.Weakest(rows) is {Name:"Fire",Change:<0},"the example ring moves every element "+lang);
+        app.TestSuggest([ring],[card]);
+        foreach(bool open in new[]{false,true}){
+            using var pop=new Popup(app,null,"GPT  /  ",[card]){TestOffscreen=true};
+            pop.TestPicture(96).Dispose();
+            if(pop.Expanded!=open)pop.ToggleDetails();
+            using var shot=pop.TestPicture(120);
+            shot.Save(Path.Combine(folder,$"tools-hits-{(open?"open":"small")}-{lang}.png"),ImageFormat.Png);
+            check(pop.TestPainted.Any(t=>t==rows[0].Text) && pop.TestPainted.Any(t=>t==rows[3].Text)==open && pop.TestPainted.Any(t=>t.Contains(Words.BiggestHitsNote))==open,"the panel shows one hit, the details show all "+lang+open);
+            check(pop.TestPainted.Contains(Words.AfterSwap)==open,"the closed card keeps to one line "+lang+open);
+        }
+        foreach(bool small in new[]{false,true}){
+            app.S.CompactView=small;
+            using var home=new Home(app,0);
+            home.PageCheck=(body,_)=>{
+                check(body.Painted.Any(t=>t==rows[0].Text) && !body.Painted.Any(t=>t==rows[3].Text) && !body.Painted.Contains(Words.AfterSwap),"the window shows the weakest element "+lang+small);
+                if(small)return;
+                check(home.Doubted() is {} shown && ReferenceEquals(shown.Reply,app.Replies[0]) && shown.Item.Raw==ring.Raw && app.Wrong.Count==0,"a fresh verdict can be called wrong "+lang);
+                home.NoteWrong(app.Replies[0],home.Doubted()!.Value.Item,true);
+                check(home.TestBody.Painted.Any(t=>t.Contains(Words.WrongCallSaved)) && app.Wrong.Count==1,"the window says that it was noted "+lang);
+            };
+            home.Preview(Path.Combine(folder,$"tools-hits-{(small?"compact":"wide")}-{lang}.png"),small?700:1010,small?540:680,0,0);
+        }
+        app.S.CompactView=false;
+        using(var home=new Home(app,0)){
+            home.PageCheck=(body,_)=>body.Controls.OfType<ActionButton>().First(b=>b.Text.StartsWith(lang=="en"?"All changes":"Tüm farklar",StringComparison.Ordinal)).Exercise();
+            home.Preview(Path.Combine(folder,$"tools-hits-all-{lang}.png"),1010,1000,0,0);
+        }
+        var item=app.ItemForDisplay(app.Replies[0])!;
+        p.Totals["Fire res"]=10;
+        using(var home=new Home(app,0))home.PageCheck=(_,_)=>{
+            check(home.Doubted()==null,"after a change of the gear the old verdict is not noted "+lang);
+        };
+        check(app.ItemForDisplay(app.Replies[0])==null && app.Wrong.Clear() && app.Wrong.Count==0,"the records can be deleted "+lang);
+        foreach(bool small in new[]{false,true}){
+            app.S.CompactView=small;
+            using var form=new Home(app,0);form.PageCheck=(_,_)=>{form.Go(3);check(new[]{"Life","ES"}.All(k=>form.TestBody.Painted.Contains(k) || form.TestBody.Controls.Cast<Control>().Any(c=>c.Text==k || c.AccessibleName==k)),"Life and Energy Shield stand in the main form "+lang+small);};form.Preview(Path.Combine(folder,$"tools-form-{(small?"compact":"wide")}-{lang}.png"),small?700:1010,small?540:680,0,0);
+        }
+        app.S.CompactView=false;
+        using(var menu=Home.BuildMenu(_=>{},Words.WrongCallKinds(true,false),120))check(menu.Items.Count==2,"two answers are offered "+lang);
+        p.Plan=plan;p.Gear=gear;p.Totals=totals;
     }
     // 1.15.1. Cards that count both hands, list every change on both sides and settle a line by line comparison.
     static void Guards(string folder,Session app,Action<bool,string> check,string lang){

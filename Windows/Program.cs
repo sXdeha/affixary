@@ -141,7 +141,7 @@ internal sealed partial class Session : ApplicationContext
     readonly bool testing;
     Item[] suggestions=[];
     string suggestionsBuild="";
-    internal bool Confirmable(LootReply? r)=>r is {Verdict:"TAK",Local:false,Vendor:false,RequestId:not null} &&
+    internal bool Confirmable(LootReply? r)=>r is {Verdict:"TAK",Local:false,Vendor:false,RequestId:not null,With:not {Later:false}} &&
         r.Route==Route && Replies.Contains(r) && r.Candidate>0 && r.Candidate<=suggestions.Length &&
         suggestions[r.Candidate-1].Name==r.Name && P.At(r.Slot)!=null && !P.Gear.ContainsValue(suggestions[r.Candidate-1].Raw) &&
         LiveBuild.SlotsFor(P).Contains(r.Slot) && ReviewLog.BuildKey(P)==suggestionsBuild;

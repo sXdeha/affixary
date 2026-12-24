@@ -146,6 +146,20 @@ public sealed record SwapProjection(SheetChange[] Changes,string[] Unknown,strin
         }
         return new(changes.ToArray(),unknown.ToArray(),guard){Unsure=partial};
     }
-    internal string Context()=>string.Join(", ",Changes.Select(x=>$"{ChatDraft.StatName(x.Key)} {x.Before}->{x.After}")
-        .Concat(Unknown.Select(k=>k=="slot"?"slot unknown":ChatDraft.StatName(k)+" ?")));
+    // The totals after the swap for the request. Only a value that really cannot be told stays open. The guards above keep their own, stricter rule.
+    internal static string Context(Profile p,string slot,Item next){
+        if(For(p,slot,next).Unknown.Contains("slot"))return "slot unknown";
+        var old=p.ReadSlot(slot)!;var falls=HandSwap.Falls(p,next,slot);
+        var unclear=SheetEffect.Unclear(next);unclear.UnionWith(SheetEffect.Unclear(old));
+        if(falls!=null)unclear.UnionWith(SheetEffect.Unclear(falls));
+        var parts=new List<string>();
+        foreach(string key in Item.Attr.Concat(Item.Res)){
+            double delta=next[key]-old[key]-(falls?[key]??0);
+            if(delta==0)continue;
+            bool known=!unclear.Contains(key) && falls?.Unidentified!=true && ResistanceRisk.Known(p,key) && delta==Math.Truncate(delta);
+            parts.Add(ChatDraft.StatName(key)+(known?$" {p.Totals[key]}->{p.Totals[key]+(int)delta}":" ?"));
+        }
+        // The line with the recorded totals already says when they are estimated. Repeating it made the model answer that information is missing.
+        return string.Join(", ",parts);
+    }
 }

@@ -78,10 +78,14 @@ public sealed partial class Profile
         if(old!=null)LastRemovedRaw[slot]=old.Raw; else LastRemovedRaw.Remove(slot);
         Changes.Insert(0,new(slot,old?.Name,item?.Name,DateTime.Now));
         if(Changes.Count>40)Changes.RemoveAt(40);
+        // Life and Energy Shield are estimated while the old gear is still in place.
+        var moved=item!=null && old!=null && Endurance.Pool(this) is {} now?Endurance.Swapped(this,now,item,old):null;
         if(item==null) Gear.Remove(slot); else Gear[slot]=item.Raw;
         // Baseline sync describes an item already worn. A confirmed swap changes the sheet.
         if((swap || item==null || old!=null || replacesHeld) && (Slots.Shared(slot)||Slots.Set(slot)==Set)){
             SheetDerived=true;
+            Carried.Clear();
+            if(moved is {} then){Carried["Life"]=(int)Math.Round(then.Life);Carried["ES"]=(int)Math.Round(then.Shield);}
             if(item==null || old==null || old.Unidentified || item.Unidentified)Totals.Clear();
             else {
                 // Forget only totals that an unreadable line may have changed. Rarity alone proves nothing.
@@ -278,6 +282,7 @@ public class Store(string folder)
                p.Changes==null || p.Changes.Any(c=>c==null || !Slots.All.Contains(c.Slot)))throw new InvalidDataException();
             if(!Profile.Focuses.Contains(p.Focus) || p.PrimarySkill is null or {Length:>64} || p.Act==null)throw new InvalidDataException(Words.InvalidBuildPreference);
             if(!Profile.Kinds.Contains(p.PlanKind))p.PlanKind="";
+            if(p.Carried==null || p.Carried.Values.Any(v=>v<0))p.Carried=new();
             if(p.LastLogLevel is <0 or >100 || p.Skills==null || p.CopiedGems==null || p.SeenAt==null || p.Skills.Concat(p.CopiedGems).Any(g=>g==null || !g.Valid))throw new InvalidDataException();
             if(string.IsNullOrWhiteSpace(p.Plan) || p.Plan.Length>80 || p.Plan.Any(char.IsControl) || p.Set is not ("I" or "II") || p.Level is <0 or >100 || p.Totals==null || p.Changes==null || string.IsNullOrWhiteSpace(p.Name))throw new InvalidDataException();
             if(p.Undo==null || p.Sources==null || p.Undo.Count>12)throw new InvalidDataException();

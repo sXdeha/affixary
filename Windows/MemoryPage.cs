@@ -55,13 +55,15 @@ internal sealed partial class Home
         bool uncertain = guide != null && (guide.DetectConflicts(P).Count > 0 || guide.Warnings.Count > 0 || !guide.Verified);
         var res = Item.Res.Where(P.Totals.ContainsKey).ToArray();
         int low = res.Count(k => P.Totals[k] < P.Cap && k != "Chaos res");
+        // Capped is a statement about all three elements.
+        bool gaps = Item.Res.Any(k => k != "Chaos res" && !P.Totals.ContainsKey(k));
         var row = new List<Quiet>
         {
             new(skillCount == 0 ? Words.AddSkillShort : Words.SkillCount(skillCount), () => Toggle("skills", !skillsOpen), skillsOpen ? White : P.CopiedGems.Count > 0 ? Good : null, Words.SkillsSupports),
             new(guide == null ? Words.AddGuideShort : string.IsNullOrWhiteSpace(guide.Title) ? Words.GuideRow : Short(guide.Title, 30),
                 () => { if (guide == null) OpenGuideDialog(false); else Toggle("guide", !guideOpen); }, guideOpen && guide != null ? White : uncertain ? Warn : null, Words.GuideRow),
-            new(res.Length == 0 ? Words.EnterResists : low > 0 ? Words.ResistsShort(low) : Words.ResistsFine,
-                () => { if (P.Totals.Count == 0) { profileMore = true; Go(3); } else Toggle("stats", !statsOpen); }, statsOpen ? White : res.Length == 0 || low > 0 ? Warn : null, Words.StatsRow),
+            new(low > 0 ? Words.ResistsShort(low) : gaps ? Words.EnterResists : Words.ResistsFine,
+                () => { if (P.Totals.Count == 0) { profileMore = true; Go(3); } else Toggle("stats", !statsOpen); }, statsOpen ? White : gaps || low > 0 ? Warn : null, Words.StatsRow),
         };
         if (!P.PlanPending) row.Add(new(Words.GapsRow, () => Go(5)));
         body.Mark(y);

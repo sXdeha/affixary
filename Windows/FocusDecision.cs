@@ -60,6 +60,7 @@ internal sealed partial class Home
         int count = app.Replies.Count, w = W, room = Room;
         replyIndex = Math.Clamp(replyIndex, 0, count - 1);
         var r = app.Replies[replyIndex];
+        unseen = News(r);
         var candidate = app.ItemForDisplay(r);
         string slot = Odak.SlotFor(r, candidate);
         // A choice model writes no reasons. Its text here comes from Affixary, and an explanation is fetched on request.
@@ -124,8 +125,12 @@ internal sealed partial class Home
         int cx = x + (w - x) / 2, wide = w - x, text = Math.Min(wide - 40, 640);
         bool all = ReferenceEquals(expandedStats, r) && rows.Count > 0;
         int textH = lines.Sum(l => body.TextHeight(l.Text, text, l.Size, names) + 6) + (note == "" ? 0 : body.TextHeight(note, text, 15, names) + 30);
-        var totals = r.Local || r.Unreadable || r.Archive != null ? [] : SwapTotal.For(P, comparable, slot);
-        int fixedH = 24 + 38 + (shop ? 26 : 0) + textH + (rows.Count > 0 ? 70 : 0) + (totals.Length > 0 ? 30 : 0) + (explainable ? 50 : 0) + 38;
+        var totals = r.Local || r.Unreadable || r.Archive != null ? [] : SwapTotal.For(P, comparable, slot, r.With);
+        var hits = r.Local || r.Unreadable || r.Archive != null ? [] : Endurance.For(P, comparable, slot, r.With);
+        bool weak = Endurance.Weakest(hits) != null;
+        // One line at most. The hit already contains the Resistances, so they wait under "All changes".
+        if (weak && !all) totals = [];
+        int fixedH = 24 + 38 + (shop ? 26 : 0) + textH + (rows.Count > 0 ? 70 : 0) + (totals.Length > 0 ? 30 : 0) + (weak ? 30 : 0) + (explainable ? 50 : 0) + 38;
         // The verdict takes what the other parts leave, within reason.
         int most = shop ? 72 : 104, tallest = Math.Clamp((int)((room - fixedH) / 1.16), 44, most);
         var (size, high) = body.FitWord(cue.Text, Math.Min(wide - 24, 780), note != "" || all ? Math.Min(tallest, 64) : tallest, 24);
@@ -133,7 +138,7 @@ internal sealed partial class Home
 
         if (count > 1)
         {
-            void Step(int n) { pendingStageKind = StageTransitionKind.ItemSwap; pendingStageDir = n >= 0 ? 1 : -1; replyIndex = (replyIndex + n + count) % count; RefreshPage(); }
+            void Step(int n) { pendingStageKind = StageTransitionKind.ItemTurn; pendingStageDir = n >= 0 ? 1 : -1; replyIndex = (replyIndex + n + count) % count; RefreshPage(); }
             body.Button("‹", w - 116, 0, 32, () => Step(-1), "quiet", 32).Font = body.FontAt(21);
             body.Center($"{replyIndex + 1} / {count}", w - 84, 0, 52, 32, 13, Soft);
             body.Button("›", w - 32, 0, 32, () => Step(1), "quiet", 32).Font = body.FontAt(21);
@@ -155,6 +160,7 @@ internal sealed partial class Home
             y += 66;
         }
         if (totals.Length > 0) { body.Mark(y); y = body.Outcome(totals, cx, y, Math.Min(wide, 660)) + 8; }
+        if (weak && !all) { body.Mark(y); y = body.Hits(hits, false, cx, y, Math.Min(wide, 660)) + 8; }
         body.Mark(y);
         if (explainable)
         {
@@ -174,7 +180,7 @@ internal sealed partial class Home
         if (ownReason) row.Add(new(Words.ModelReason + (openReason ? "   ▴" : "   ▾"), () => { expandedReason = openReason ? null : r; RefreshPage(); }));
         row.Add(new(Words.ShowPanel, app.Replay));
         VendorChip(row);
-        MoreMenu(row);
+        MoreMenu(row, verdict: true);
         body.Mark(y);
         QuietRow(y, row, out y, cx, wide);
         y = StatusLine(y);
@@ -185,6 +191,7 @@ internal sealed partial class Home
             body.Mark(y);
             y = body.DeltaTable([.. rows.OrderByDescending(d => d.Positive == true)], cx - table / 2, y + 6, table, baseline) + 8;
             if (baseline && rows.Any(d => d.Current == "" || d.Candidate == "")) { body.Center(Words.UnknownCells, x, y, wide, 18, 12, Muted); y += 22; }
+            if (hits.Length > 0) { body.Mark(y); y = body.Hits(hits, true, cx, y + 6, table) + 8; }
             if (candidate != null && ModTiers.Of(candidate) is { Length: > 0 } tiers) { body.Mark(y); y = body.Tiers(tiers, cx, y + 6, table); }
         }
         return Math.Max(y, railEnd);

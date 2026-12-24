@@ -42,12 +42,14 @@ internal static class VerifyPolish {
     const string Gear="Item Class: Boots\nRarity: Rare\nOld Trail\nLeather Boots\n--------\nEvasion Rating: 33\n--------\nItem Level: 31\n--------\n+10 to maximum Life\n+30% to Fire Resistance";
     static Item Boots(string name,int life)=>Reader.Parse(Gear.Replace("Old Trail",name).Replace("+10","+"+life));
     internal static void Run(string folder,Action<bool,string> check){
+        if(Environment.GetEnvironmentVariable("LENS_ONLY")=="news"){News(folder,check);return;}
         foreach(string lang in new[]{"tr","en"})Window(folder,check,lang);
         Speed(folder,check);
         Menus(check);
         Sending(folder,check);
         VerifyUpdates.Run(folder,check);
         Panel(folder,check);
+        News(folder,check);
         foreach(float unit in new[]{1f,1.25f,1.5f,2f,.8f})Dock(folder,check,unit);
         Marks(check);
         Knob(folder,check);
@@ -478,6 +480,130 @@ internal static class VerifyPolish {
                 calm.Turn(1);check(calm.TestShow is not {} show || show.Length<200,"without animation effects a card changes with a short fade at most");
             }
         }finally{ActionButton.MotionOverride=old;if(Directory.Exists(at))Directory.Delete(at,true);}
+    }
+    // 1.16.0. What the card does well, on the pages: something new is told once, walking around stays quick.
+    static void News(string folder,Action<bool,string> check){
+        bool? old=ActionButton.MotionOverride;ActionButton.MotionOverride=true;
+        string at=Path.Combine(folder,"news-"+Guid.NewGuid().ToString("N"));
+        static int Worst(Bitmap a,Bitmap b){
+            int worst=0;
+            for(int y=0;y<Math.Min(a.Height,b.Height);y+=2)for(int x=0;x<Math.Min(a.Width,b.Width);x++){
+                var p=a.GetPixel(x,y);var q=b.GetPixel(x,y);
+                worst=Math.Max(worst,Math.Max(Math.Abs(p.R-q.R),Math.Max(Math.Abs(p.G-q.G),Math.Abs(p.B-q.B))));
+            }
+            return worst;
+        }
+        static (int Mint,int Coral) Inks(Bitmap image,int top,int bottom){
+            int mint=0,coral=0;
+            for(int y=top;y<Math.Min(bottom,image.Height);y+=2)for(int x=0;x<image.Width;x+=2){
+                var p=image.GetPixel(x,y);
+                if(p.G>85 && p.G-p.R>30)mint++;else if(p.R>85 && p.R-p.G>30)coral++;
+            }
+            return (mint,coral);
+        }
+        try{
+            var state=new State{ChatMode=true,ShowOverlay=false,UiLanguage="tr",ReplyLanguage="tr"};Words.Apply(state);
+            var p=state.Active;p.Class="Monk";p.Level=48;p.Set="I";p.Plan="Chaos dagger";p.PlanPending=false;
+            state.Profiles.Add(new Profile{Name="Vespera",Class="Ranger",Level=62,Set="I",Plan="Lightning Arrow",PlanPending=false});
+            p.Record("Boots",Boots("Old Trail",10));
+            using var app=new Session(new Store(at),state,()=>throw new Exception("Unexpected clipboard access")){TestBridge=true};
+            using var home=new Home(app,0){StartPosition=FormStartPosition.Manual,Location=new(-6000,100),ShowInTaskbar=false};
+            home.Show();home.Location=new(-6000,100);home.ClientSize=new(928,624);app.Window=home;Until(()=>false,250);
+            var stage=home.TestStage;
+            bool Rest()=>Until(()=>!stage.IsAnimating && !home.TestDock.Moving,4000);
+            LootReply Verdict(string name,bool wear)=>new(name,wear?"TAK":"KORU",wear?"Movement Speed ve Cold Resistance artıyor.":"Fire Resistance açığını büyütüyor.",wear?"+15% Movement Speed, +22% Cold Resistance":"+9 Intelligence",wear?"-12 Life":"-30% Fire Resistance"){Slot="Boots",Candidate=1};
+            // Waits until the pictures of a change exist, then stops the time.
+            bool Started(){bool made=Until(()=>{using var goal=stage.TestGoal();return goal!=null;},1500);stage.TestHold();return made;}
+            void Film(string name){
+                float[] moments=[0,60,110,150,200,260,330,420,520,640];
+                using var sheet=new Bitmap(5*460,2*270);
+                using(var g=Graphics.FromImage(sheet)){
+                    g.Clear(Color.FromArgb(46,54,62));g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    for(int i=0;i<moments.Length;i++){using var shot=stage.SampleAt(Math.Min(moments[i],(float)stage.Length))!;g.DrawImage(shot,new Rectangle(i%5*460,i/5*270,456,shot.Height*456/shot.Width));}
+                }
+                sheet.Save(Path.Combine(folder,"news-"+name+".png"));
+            }
+            string off="";
+            bool Lands(){
+                using var end=stage.SampleAt((float)stage.Length)!;using var goal=stage.TestGoal()!;off="";
+                if(Worst(end,goal)<=3)return true;
+                int l=9999,t=9999,r=0,b=0;
+                for(int y=0;y<end.Height;y++)for(int x=0;x<end.Width;x++){var p=end.GetPixel(x,y);var q=goal.GetPixel(x,y);if(Math.Abs(p.G-q.G)>3||Math.Abs(p.R-q.R)>3||Math.Abs(p.B-q.B)>3){l=Math.Min(l,x);r=Math.Max(r,x);t=Math.Min(t,y);b=Math.Max(b,y);}}
+                off=$" ({Worst(end,goal)} at {l},{t}-{r},{b} of {end.Width}x{end.Height}, tells {stage.Tells})";return false;
+            }
+            void Tell(Home on,LootReply one){app.Replies.Clear();app.Replies.Add(one);app.AnswerText="Test";on.RefreshPage();}
+            void Go(){stage.TestResume();Rest();}
+
+            Tell(home,Verdict("Storm Trail",true));
+            check(Started() && stage.Tells,"a new verdict is told letter by letter on the page");
+            Film("verdict");
+            check(stage.Length<720,"the page is told in less than three quarters of a second");
+            using(var read=stage.SampleAt(330)!)using(var end=stage.SampleAt((float)stage.Length)!)
+                check(Inks(read,0,end.Height).Mint>Inks(end,0,end.Height).Mint*.75,"the verdict on the page can be read after a third of a second");
+            check(Lands(),"the last moment of the page is the finished page");
+            Go();
+            home.RefreshPage();check(!stage.IsAnimating,"painting the same verdict again moves nothing");
+            home.Go(8,fromKeyboard:false);Rest();home.Go(0,fromKeyboard:false);
+            check(Started() && !stage.Tells,"coming back to a verdict does not tell it again");Go();
+
+            Tell(home,Verdict("Ember Step",false));
+            check(Started() && stage.Tells,"the next verdict is news again");
+            Film("next");
+            bool mixed=false;
+            // The light that runs over the word later colors the edges of its letters, so the look ends before it.
+            for(float ms=0;ms<280;ms+=10){using var shot=stage.SampleAt(ms)!;var (mint,coral)=Inks(shot,shot.Height*24/100,shot.Height*42/100);mixed|=mint>14 && coral>14;}
+            check(!mixed,"two verdicts never share the page");
+            // A press in the middle continues from the picture on screen.
+            using(var before=stage.SampleAt(180)!){
+                Tell(home,Verdict("Storm Trail II",true));
+                check(stage.IsAnimating,"news in the middle of news takes over");
+                Started();using var first=stage.SampleAt(0)!;
+                check(Worst(before,first)<=3,"it takes over from the picture on screen");
+            }
+            Go();
+
+            app.Replies.Clear();app.Replies.AddRange([Verdict("Storm Trail III",true),Verdict("Ember Step II",false)]);home.RefreshPage();Started();Go();
+            home.TestStep(1);
+            check(Started() && !stage.Tells && stage.Length<520,"the arrows between verdicts stay quick");
+            Film("turn");
+            mixed=false;for(float ms=0;ms<420;ms+=10){using var shot=stage.SampleAt(ms)!;var (mint,coral)=Inks(shot,shot.Height*24/100,shot.Height*42/100);mixed|=mint>14 && coral>14;}
+            check(!mixed,"the arrows never show two verdicts at once");
+            check(Lands(),"a turned page ends on its finished picture");Go();
+
+            home.Go(1,fromKeyboard:false);Rest();home.OpenSlot("Boots");Rest();
+            p.Record("Boots",Boots("New Trail",48));home.RefreshPage();
+            check(Started() && stage.Tells,"new gear in the open slot turns its numbers");
+            check(home.TestDock.Rings,"a ring of light leaves the tile that was recorded");
+            Film("gear");check(Lands(),"the numbers stop exactly on the finished ones");Go();
+            check(!home.TestDock.Rings && !home.TestDock.Moving,"the ring goes out and the dock rests");
+            home.Go(7,fromKeyboard:false);Rest();
+            string goal=home.TestDock.Selected;
+            foreach(var slot in LiveBuild.SlotsFor(p).Where(x=>x!=goal).ToArray())p.Record(slot,null);
+            home.RefreshPage();Rest();goal=home.TestDock.Selected;
+            p.Record(goal,Reader.Parse("Item Class: Boots\nRarity: Rare\nGoal Piece\nLeather Boots\n--------\nEvasion Rating: 330\n--------\nItem Level: 48\n--------\n+90 to maximum Life\n30% increased Movement Speed\n+38% to Fire Resistance\n+36% to Cold Resistance"));home.RefreshPage();
+            check(home.TestDock.Selected!=goal,"the goal moves on after "+goal);
+            check(Started() && stage.Tells,"the next goal is told when it changes");Film("goal");check(Lands(),"the goal ends on its finished picture");Go();
+            app.SwitchProfile(1);
+            check(!home.TestDock.Rings,"another character is no new record");
+            Started();check(!stage.Tells,"another character is no news");Go();
+            check(Until(()=>!MotionClock.Active,1500),"nothing runs after the news");
+
+            home.SetCompact(true);Until(()=>false,700);home.Go(0,fromKeyboard:false);Rest();
+            Tell(home,Verdict("Compact Trail",true));
+            check(Started() && stage.Tells && Lands(),"the compact view tells its news and ends on the finished page"+off);Go();
+            using(var large=new Home(app,0){TestDpi=144,StartPosition=FormStartPosition.Manual,Location=new(-6000,100),ShowInTaskbar=false}){
+                large.Show();large.Location=new(-6000,100);large.ClientSize=new(1392,936);Until(()=>false,250);
+                stage=large.TestStage;Tell(large,Verdict("Ember Large",false));
+                check(Started() && stage.Tells && Lands(),"at 150% the news ends on the finished page"+off);Film("large");stage.TestResume();
+                Until(()=>!stage.IsAnimating,2000);large.Close();
+            }
+            stage=home.TestStage;
+            ActionButton.MotionOverride=false;
+            home.Go(0,fromKeyboard:false);Tell(home,Verdict("Calm Trail",true));
+            check(home.TestBody.Painted.Contains("Calm Trail") && !stage.Tells && Until(()=>!stage.IsAnimating,600),"without animation effects news only fades");
+            home.Close();
+        }catch(Exception e){check(false,"news: "+e);}
+        finally{ActionButton.MotionOverride=old;if(Directory.Exists(at))Directory.Delete(at,true);}
     }
     static void Speed(string folder,Action<bool,string> check){
         string at=Path.Combine(folder,"speed-"+Guid.NewGuid().ToString("N"));

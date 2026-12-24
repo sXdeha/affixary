@@ -109,6 +109,9 @@ static class SenseTests {
         check(UpgradePath.For(caster,bolt,"Ring L")==null,"modifiers of another build do not count");
         check(UpgradePath.For(p,Reader.Parse(find.Raw+"\nCorrupted"),"Boots")==null,"a corrupted item cannot be improved");
         check(UpgradePath.For(p,Reader.Parse(find.Raw.Replace("Item Level: 60","Requires: Level 60\n--------\nItem Level: 60")),"Boots")==null,"an item for a much later level is not suggested");
+        var near=Hero(47,"Ranger",1);near.Record("Boots",worn);Seal(near);near.Totals["Str"]=20;
+        Item Heavy(int need)=>Reader.Parse(find.Raw.Replace("Item Level: 60",$"Requires: Level 40, {need} Str\n--------\nItem Level: 60"));
+        check(UpgradePath.For(near,Heavy(90),"Boots")==null && UpgradePath.For(near,Heavy(25),"Boots")!=null,"no currency for an item the character is far from being able to wear");
         check(UpgradePath.For(p,Make("Boots","+6 to Strength\n+5 to maximum Life",shown:"Evasion Rating: 90"),"Boots")==null,"weak modifiers are not worth a currency");
         check(UpgradePath.Steps(Make("Boots","+6 to Strength","Magic Trail","Magic","Evasion Rating: 90"))[0]=="Orb of Augmentation" &&
             UpgradePath.Steps(Make("Boots","+6 to Strength\n+5 to maximum Life","Magic Trail","Magic","Evasion Rating: 90"))[0]=="Regal Orb","a magic item is filled first and then becomes rare");

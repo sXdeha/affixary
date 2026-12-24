@@ -76,6 +76,7 @@ internal static class Odak
         if (item == null || slot == "") yield break;
         var mods = r.Out is { Upgrade: true } ? UpgradePath.Wanted(p, item, slot) : r.Out is { Trade: true } ? ModTiers.Strong(item) : [];
         if (mods.Length > 0) yield return (r.Out!.Upgrade ? Words.FitsBuild(mods.Take(3)) : Words.TopRolls(mods.Take(3)), Theme.Good);
+        if (r.Archive == null && r.With is { Later: true } next) yield return (Words.FitsAfter(next.Name, next.Slot), Theme.Good);
         // Spirit is only a number until the player knows what it can hold.
         if (r.Archive == null && !r.Local && SpiritSense.Note(p, item, slot) is { Length: > 0 } spirit) yield return (spirit, item["Spirit"] > (p.At(slot)?["Spirit"] ?? 0) ? Theme.Good : Theme.Warn);
     }

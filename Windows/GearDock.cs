@@ -32,6 +32,9 @@ internal sealed class GearDock : Control
     Spring[] pick = [];
     double[] hop = [];
     int[] hops = [];
+    // The moment in which the tile of a new record lands. A ring of light leaves it, like the icon on the card.
+    double[] lands = [];
+    string owner = "";
     double[] sized = [], lefts = [];
     Spring gain, rise, press, label, labelX, labelW;
     double pointer, mouse;
@@ -60,6 +63,7 @@ internal sealed class GearDock : Control
 
     #if VERIFY_UI
     internal bool Moving => moving;
+    internal bool Rings => lands.Any(x => x >= 0);
     internal (float Left, float Size)[] Tiles { get { Arrange(); return [.. lefts.Select((x, i) => ((float)x, (float)sized[i]))]; } }
     internal float TestTop => Baseline - (float)(sized.Length == 0 ? 0 : sized.Max());
     internal void TestPointer(float x, float y) { OnMouseMove(new(MouseButtons.None, 0, (int)(x * unit), (int)(y * unit), 0)); }
@@ -86,19 +90,21 @@ internal sealed class GearDock : Control
     #endif
 
     internal static int Reserve => (int)(Bar + Foot) + 4;
-    internal void Show(DockSlot[] next, string selected, Color ink, float scale, bool wanted, bool instant = false)
+    internal void Show(DockSlot[] next, string selected, Color ink, float scale, bool wanted, bool instant = false, string whose = "")
     {
         bool rebuilt = next.Length != slots.Length;
         if (rebuilt)
         {
             pick = new Spring[next.Length]; hop = new double[next.Length]; hops = new int[next.Length];
             sized = new double[next.Length]; lefts = new double[next.Length];
-            Array.Fill(hop, -1);
+            lands = new double[next.Length];
+            Array.Fill(hop, -1); Array.Fill(lands, -1);
         }
-        else for (int i = 0; i < next.Length; i++)
+        // Another character brings other gear, that is no news.
+        else if (whose == owner) for (int i = 0; i < next.Length; i++)
             // A new record makes its tile jump once.
-            if (next[i].Name == slots[i].Name && next[i].Worn && next[i].Item != slots[i].Item) Hop(i, 1);
-        slots = next;
+            if (next[i].Name == slots[i].Name && next[i].Worn && next[i].Item != slots[i].Item) { Hop(i, 1); if (Animate) lands[i] = hop[i] + HopMs * .94; }
+        slots = next; owner = whose;
         unit = scale;
         tone = ink;
         Selected = selected;
@@ -154,7 +160,7 @@ internal sealed class GearDock : Control
     }
     internal void Settle()
     {
-        for (int i = 0; i < pick.Length; i++) { pick[i].Land(); hop[i] = -1; hops[i] = 0; }
+        for (int i = 0; i < pick.Length; i++) { pick[i].Land(); hop[i] = lands[i] = -1; hops[i] = 0; }
         gain.Land(); rise.Land(); press.Land(); label.Land(); labelX.Land(); labelW.Land(); pointer = mouse;
         Sleep();
     }
@@ -184,6 +190,7 @@ internal sealed class GearDock : Control
         for (int i = 0; i < pick.Length; i++)
         {
             rests &= pick[i].Rests(.003);
+            if (lands[i] >= 0) { if (time - lands[i] >= RingMs) lands[i] = -1; else rests = false; }
             if (hop[i] < 0) continue;
             rests = false;
             if (time - hop[i] < HopMs) continue;
@@ -204,7 +211,7 @@ internal sealed class GearDock : Control
     internal Rectangle? Raised => tall && Visible ? new Rectangle(0, 0, Width, Height - (int)Math.Ceiling((Bar + Foot + 1) * unit)) : null;
     // A slot is held down. The window uses the moment until the finger lifts.
     internal Action? Pressing;
-    const double HopMs = 460;
+    const double HopMs = 460, RingMs = 440;
 
     float Wide => Width / unit;
     float Baseline => Height / unit - Foot - Pad;
@@ -421,6 +428,18 @@ internal sealed class GearDock : Control
             using var light = new LinearGradientBrush(RectangleF.Inflate(bar, 1, 1), Color.FromArgb(46, 255, 255, 255), Color.FromArgb(10, 255, 255, 255), 90f);
             using var rim = new Pen(light, 1);
             g.FillPath(fill, shape); g.DrawPath(rim, shape);
+        }
+        // The rings lie on the bar, under every tile.
+        for (int i = 0; i < slots.Length; i++)
+        {
+            float t = lands[i] < 0 ? 0 : (float)((time - lands[i]) / RingMs);
+            if (t is <= 0 or >= 1) continue;
+            float size = (float)sized[i], grown = 11 * FluidSpring.Ease(t * .8f), light = (1 - t) * (1 - t);
+            var box = RectangleF.Inflate(new((float)lefts[i], ground - size, size, size), grown, grown);
+            using var ring = Round(box, size * .27f + grown);
+            using var glow = new SolidBrush(Color.FromArgb((int)(70 * light), Good));
+            using var line = new Pen(Color.FromArgb((int)(210 * light), Good), 1 + 1.4f * light);
+            g.FillPath(glow, ring); g.DrawPath(line, ring);
         }
         for (int i = 0; i < slots.Length; i++)
         {

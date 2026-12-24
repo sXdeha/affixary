@@ -103,6 +103,11 @@ static class GuardTests {
         var lost=Ask(With("+30 to Intelligence\n+20 to maximum Mana"),staff,.9);
         check(lost.Losses.Contains("30 Intelligence") && lost.Losses.Contains("30 Energy Shield") && lost.Gains=="60% Spell Damage","the card counts what leaves with the focus: "+lost.Losses);
         var bow=Hero(1,("Main I",Reader.Parse("Item Class: Bows\nRarity: Rare\nOld Bow\nTest Bow\n--------\nPhysical Damage: 20-40\nAttacks per Second: 1.20\n--------\nItem Level: 60\n--------\n+5 to Strength")),("Off I",Make("Quivers","+20 to maximum Life","Old Quiver")));
+        // A great weapon beside a shield needs a passive. A bow takes the shield off, whose requirement then no longer counts.
+        var titan=Hero(1,("Main I",mace("Two Hand Maces","Left Maul","+9 to Strength")),("Off I",Make("Shields","+5 to maximum Life","Old Wall",shown:"Armour: 90",needs:"Level 18, 57 Str")));
+        titan.Totals["Str"]=64;titan.SheetDerived=false;titan.SheetAt=DateTimeOffset.UtcNow;
+        var longbow=Reader.Parse("Item Class: Bows\nRarity: Rare\nLong Bow\nTest Bow\n--------\nPhysical Damage: 60-120\nAttacks per Second: 1.20\n--------\nItem Level: 60\n--------\n+5 to maximum Life");
+        check(HandSwap.Falls(titan,longbow,"Main I")?.Name=="Old Wall" && Ask(titan,longbow,.9) is {Verdict:"TAK",LocalGuard:null},"the shield beside a great weapon comes off for a bow and holds nothing back");
         check(HandSwap.Falls(bow,Reader.Parse(bow.At("Main I")!.Raw.Replace("Old Bow","New Bow")),"Main I")==null,"a bow keeps its quiver");
         string maul(string name)=>$"Item Class: Two Hand Maces\nRarity: Rare\n{name}\nTest Maul\n--------\nPhysical Damage: 40-80\nAttacks per Second: 1.10\n--------\nItem Level: 60\n--------\n+5 to Strength";
         var giant=Hero(2,("Main I",Reader.Parse(maul("Old Maul"))),("Off I",Make("Shields","+20 to maximum Life","Old Wall",shown:"Armour: 90")));

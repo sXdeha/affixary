@@ -74,6 +74,7 @@ public static class DecisionHeadline
         bool en = Words.English;
         return reply.Verdict switch
         {
+            "TAK" when reply.With is { Later: false } => Words.EquipTogether,
             "TAK" or "GİY" => en ? "Equip now" : "Şimdi tak",
             "KORU" => en ? "Keep current gear" : "Mevcut eşyada kal",
             "SAKLA" => FormatStash(reply.Conditions, en),

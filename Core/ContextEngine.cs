@@ -55,7 +55,7 @@ internal static class ContextEngine {
                 if(item.Raw==current.Raw){if(items.Count>1)b.AppendLine(Prompts.IdenticalText(slot));}
                 else if(p.Sources.GetValueOrDefault(slot)!=AutoGear.Drop){
                     if(!vendor)ChatDraft.AppendChanges(b,item,current,slot);
-                    string projection=SwapProjection.For(p,slot,item).Context();
+                    string projection=SwapProjection.Context(p,slot,item);
                     if(projection!="")b.Append("Sheet ").Append(slot).Append(": ").AppendLine(projection);
                 }
             }

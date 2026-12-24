@@ -1,6 +1,8 @@
 namespace Lens;
 internal sealed partial class Session {
     internal ReviewLog Reviews;
+    // Next to the profile, on this computer only.
+    internal WrongCalls Wrong=>new(Path.GetDirectoryName(Disk.FilePath)!);
     ReviewLog LoadReviews()=>new(Path.GetDirectoryName(Disk.FilePath)!,P.MemoryId);
     internal bool VendorMode;
     internal bool Reconnecting;
@@ -68,6 +70,12 @@ internal sealed partial class Session {
             if(rows.Length!=items.Length || rows.Any(r=>r.Local || r.ProviderId!=Service.Id || r.Route!=Route ||
                 r.RequestId!=rows[0].RequestId || !Guid.TryParseExact(r.RequestId,"N",out _)))return false;
             suggestions=items;suggestionsBuild=ReviewLog.BuildKey(P);
+        }
+        // A saved verdict also depends on the other finds. The model is asked again when a new one could change it.
+        if(items is [{Vendor:false} one] && rows is [{Local:false,Certainty:not null} saved]){
+            if(Pairing.Open(saved) || saved.With is {Later:false}){
+                if(Pairing.Mark(Pairing.Find(P,one,Finds(one),Known))!=saved.Tried && (AutoAsk || saved.With!=null))return false;
+            }else if(saved.Verdict=="TAK")rows=[saved with{With=Pairing.Later(P,one,saved.Slot,Finds(one),Known)}];
         }
         if(rows.Length==1 && rows[0].Local && Evaluation.Facts(P,items[0]) is LootReply local)
             rows=[local with{Cached=true}];

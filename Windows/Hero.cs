@@ -13,6 +13,10 @@ internal sealed partial class Sheet
     readonly List<Font> own = [];
     Font Own(int px, FontStyle style) { var f = new Font(Obsidian.Serif, px, style, GraphicsUnit.Pixel); own.Add(f); return f; }
 
+    // The headline of the page and its numbers, for a page that tells something new.
+    internal (Rectangle Area, Color Ink) Told { get; private set; }
+    internal readonly List<(Rectangle Area, string Text, string Label, Font Face, Color Ink)> Numbers = [];
+
     // One line of the serif face. Parts marked as accent are italic. It shrinks until it fits.
     internal int Headline(int cx, int y, int maxW, int size, params (string Text, bool Accent)[] runs)
     {
@@ -26,6 +30,7 @@ internal sealed partial class Sheet
             size -= 2;
         }
         int x = Pad + Px(cx) - total / 2, h = plain.Height, top = Px(y);
+        Told = (new(x, top, total, h), White);
         #if VERIFY_UI
         Painted.Add(string.Concat(runs.Select(r => r.Text)));
         #endif
@@ -56,6 +61,7 @@ internal sealed partial class Sheet
         Painted.Add(text);
         #endif
         var box = new Rectangle(Pad + Px(cx) - w / 2, Px(y), w + Px(4), h);
+        Told = (box, ink);
         Later(g => TextRenderer.DrawText(g, text, font, box, ink, Tight | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.PreserveGraphicsTranslateTransform));
     }
     internal void CenterItem(string name, int cx, int y, int maxW, int size, int h, Item? item)
@@ -109,16 +115,27 @@ internal sealed partial class Sheet
     }
 
     // "Fire 31% → 49%" for every Resistance a swap moves, in centered lines. Returns the bottom.
-    internal int Outcome(IReadOnlyList<SwapTotal> totals, int cx, int y, int maxW, int size = 14)
+    internal int Outcome(IReadOnlyList<SwapTotal> totals, int cx, int y, int maxW, int size = 14) => totals.Count == 0 ? y :
+        Facts(Words.AfterSwap, [.. totals.Select(t => (t.Name, t.Text, t.Hurts ? Theme.Bad : t.Better ? Theme.Good : Theme.Muted))], cx, y, maxW, size);
+
+    // The biggest hit the character survives. One line for the weakest element, every element once the details are open.
+    internal int Hits(IReadOnlyList<Endurance> rows, bool all, int cx, int y, int maxW, int size = 14)
     {
-        if (totals.Count == 0) return y;
+        Color Ink(Endurance e) => !e.Matters ? Theme.Muted : e.Change < 0 ? Theme.Bad : Theme.Good;
+        if (!all) return Endurance.Weakest(rows) is { } weak ? Facts("", [(Words.BiggestHit(weak.Name), weak.Text, Ink(weak))], cx, y, maxW, size) : y;
+        if (rows.Count == 0) return y;
+        y = Facts(Words.BiggestHits, [.. rows.Select(e => (e.Name, e.Text, Ink(e)))], cx, y, maxW, size);
+        return CenterText(Words.BiggestHitsNote, cx, y + 1, maxW, 12, Theme.Muted) + 4;
+    }
+    int Facts(string lead, IReadOnlyList<(string Name, string Text, Color Ink)> facts, int cx, int y, int maxW, int size)
+    {
         const int gap = 18, high = 22;
         var parts = new List<(string Name, string Value, Color Ink, int NameW, int W)>();
-        parts.Add((Words.AfterSwap, "", Theme.Muted, Measure(Words.AfterSwap, size), Measure(Words.AfterSwap, size) + 2));
-        foreach (var t in totals)
+        if (lead != "") parts.Add((lead, "", Theme.Muted, Measure(lead, size), Measure(lead, size) + 2));
+        foreach (var t in facts)
         {
             int name = Measure(t.Name, size) + 7;
-            parts.Add((t.Name, t.Text, t.Hurts ? Theme.Bad : t.Better ? Theme.Good : Theme.Muted, name, name + Measure(t.Text, size, true) + 4));
+            parts.Add((t.Name, t.Text, t.Ink, name, name + Measure(t.Text, size, true) + 4));
         }
         for (int i = 0; i < parts.Count;)
         {
@@ -151,6 +168,7 @@ internal sealed partial class Sheet
         {
             var c = cells[i];
             Center(c.Value, x, y, cell, size + 9, size, c.Ink, true, true);
+            Numbers.Add((new(Pad + Px(x), Px(y), Px(cell), Px(size + 9)), c.Value, c.Label, FontAt(size, true, true), c.Ink));
             Center(c.Label, x + 3, y + size + 9, cell - 6, 20, 13, Obsidian.InkMuted);
             x += cell;
             if (i < edges.Length) edges[i] = x;

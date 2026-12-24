@@ -39,8 +39,8 @@ internal sealed partial class Home
     sealed record ProfileDraft(Dictionary<string, string> Values, string Plan, string Set, string Kind, bool Pending, bool Reviewing, bool Confirmed, string Before);
     ProfileDraft? profileDraft;
     bool profileMore;
-    static readonly string[] MainTotals = ["Fire res", "Cold res", "Lightning res", "Chaos res", "Cap"];
-    static readonly string[] MoreTotals = ["Str", "Dex", "Int", "Life", "Mana", "ES", "Armour", "Evasion", "Spirit"];
+    static readonly string[] MainTotals = ["Fire res", "Cold res", "Lightning res", "Chaos res", "Cap", "Life", "ES"];
+    static readonly string[] MoreTotals = ["Str", "Dex", "Int", "Mana", "Armour", "Evasion", "Spirit"];
     static readonly string[] MoreFields = ["Act", "Area", "League", .. MoreTotals, "Notes"];
 
     int Builds()
@@ -142,11 +142,12 @@ internal sealed partial class Home
 
         body.Label(Words.ResistanceForm, 0, 268, W - 162);
         int span = (W + 12) / 5;
-        void Totals(string[] keys, int y)
+        void Totals(string[] keys, int y, int row)
         {
-            for (int i = 0; i < keys.Length; i++) Input(keys[i], keys[i], i % 5 * span, y + i / 5 * 64, span - 12, 7, true);
+            int step = (W + 12) / row;
+            for (int i = 0; i < keys.Length; i++) Input(keys[i], keys[i], i % row * step, y + i / row * 64, step - 12, 7, true);
         }
-        Totals(MainTotals, 292);
+        Totals(MainTotals, 292, MainTotals.Length);
 
         bool reviewing = kept?.Reviewing ?? false;
         ObsidianCheck? confirm = null;
@@ -191,7 +192,7 @@ internal sealed partial class Home
             Input("Act", "Act", 0, y, 110, 20);
             Input("Area", "Area", 122, y, (W - 134) / 2, 50);
             Input("League", "League", 134 + (W - 134) / 2, y, (W - 134) / 2, 50);
-            Totals(MoreTotals, y + 64);
+            Totals(MoreTotals, y + 64, 5);
             Input("Notes", Words.PrivateNotesManageSkillsIn, 0, y + 192, W, 260);
             y += 266;
         }
@@ -253,6 +254,7 @@ internal sealed partial class Home
             p.Totals = stats;
             if (recalibrate)
             {
+                p.Carried.Clear();
                 p.SheetAt = DateTimeOffset.UtcNow; p.SheetDerived = false; p.SheetLevel = p.EffectiveLevel;
                 if (stats.Count > 0) p.LastSheet = new(stats);
             }

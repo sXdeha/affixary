@@ -253,9 +253,9 @@ internal static class Verify
                 using(var form185=new Home(session185,0))
                     Check(form185.ExerciseGoal("Spark Sorceress")==Words.PlanKinds[1],"typed goal still shows spell scoring, "+language);
                 Check(session185.P is {Plan:"Spark Sorceress",PlanKind:"Spells",Caster:true} && disk185.Load().Active.Caster,"typed goal is saved with spell scoring, "+language);
-                session185.P.Notes="Kept note";session185.P.Totals["Life"]=1234;session185.P.Act="Act 3";
+                session185.P.Notes="Kept note";session185.P.Totals["Mana"]=1234;session185.P.Act="Act 3";
                 using(var form192=new Home(session185,0))
-                    Check(form192.ExerciseDetails() && disk185.Load().Active is {Notes:"Kept note",Act:"Act 3"} saved192 && saved192.Totals["Life"]==1245,"closed profile details keep typed and hidden values, "+language);
+                    Check(form192.ExerciseDetails() && disk185.Load().Active is {Notes:"Kept note",Act:"Act 3"} saved192 && saved192.Totals["Mana"]==1245,"closed profile details keep typed and hidden values, "+language);
                 home185.PreviewProfile(true);
                 home185.Preview(Path.Combine(folder,$"profile-open-{language}.png"),860,760,3,0);
                 home185.PreviewProfile(false);
@@ -405,6 +405,8 @@ internal static class Verify
                     Check(OpacityOf(motion)==255 && OpacityOf(controls)==255 && motion.Top<=startTop,"panel and controls reach full opacity with upward micro-lift");
 
                     // Interruptible F8 expand + mid-flight collapse morph
+                    // The panel may still be growing when it is already fully opaque.
+                    Await(()=>!motion.IsMorphing);
                     int compactH=motion.Height;
                     motion.ToggleDetails();
                     Check(motion.Expanded && motion.IsMorphing,"F8 expand starts smooth morph");
@@ -412,7 +414,7 @@ internal static class Verify
                     motion.ToggleDetails();
                     Check(!motion.Expanded,"F8 mid-flight collapse interrupts morph cleanly");
                     Await(()=>!motion.IsMorphing);
-                    Check(!motion.IsMorphing && motion.Height==compactH,"F8 morph settles at exact compact height");
+                    Check(!motion.IsMorphing && motion.Height==compactH,"F8 morph settles at exact compact height"+(motion.Height==compactH?"":$", {motion.Height} for {compactH}"));
 
                     // Interruptible mid-close reversal
                     controls.TestClick(true);

@@ -241,16 +241,8 @@ internal sealed partial class Popup : Form
         for (int i = 0; i < columnParts.Length && i < columnCells.Length; i++)
         {
             var (text, ink) = columnCells[i];
-            int cell = Enumerable.Range(0, 10).Max(d => TextRenderer.MeasureText(d.ToString(), columnFace!, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width) + 6;
-            using var strip = new Bitmap(cell * 10, columnValue.Y, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
-            using (var g = Graphics.FromImage(strip))
-            {
-                g.Clear(Color.Black);
-                for (int d = 0; d < 10; d++) Draw(g, d.ToString(), columnFace!, new Rectangle(d * cell, 0, cell, columnValue.Y), ink, false, true);
-            }
+            var (digits, cell) = Pixels.Digits(columnFace!, columnValue.Y, ink);
             var part = columnParts[i];
-            var digits = Pixels.From(strip);
-            for (int y = 0; y < digits.H; y++) foreach (ref uint p in digits.Row(y)) p &= 0xFFFFFF;
             columns.Add((part, new Rectangle(part.X, columnValue.X, part.Width, columnValue.Y), text, digits, cell));
         }
     }

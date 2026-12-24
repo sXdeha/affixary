@@ -31,6 +31,25 @@ public static partial class Words
         string plain = System.Text.RegularExpressions.Regex.Replace(guard, @" (?:Takmadan önce|Recover) [^.]*\.$", "");
         return plain == guard ? guard : slot + ": " + plain;
     }
+    // 1.16.0
+    public static string BiggestHit(string element) => English ? $"Biggest {element} hit you survive" : $"Dayanabildiğin en büyük {element} vuruşu";
+    public static string BiggestHits => English ? "Biggest hit you survive" : "Dayanabildiğin en büyük vuruş";
+    public static string BiggestHitsNote => English ? "From Life, Energy Shield and Resistances, without Armour or Evasion." : "Life, Energy Shield ve Resistance ile hesaplandı, Armour ve Evasion hariç.";
+    static string Listed(string[] parts) => parts.Length < 2 ? string.Concat(parts) : string.Join(", ", parts[..^1]) + (English ? " and " : " ve ") + parts[^1];
+    public static string EquipTogether => English ? "Equip together" : "Birlikte tak";
+    public static string WearTogether(string name, string slot, string[] stats) => English
+        ? $"{name} ({slot}) makes up for the lost {Listed(stats)}." : $"{name} ({slot}), {Listed(stats)} kaybını kapatıyor.";
+    public static string WearFirst(string name, string slot, string[] stats) => English
+        ? $"Put on {name} ({slot}) first. It brings the {Listed(stats)} you need." : $"Önce {name} ({slot}) tak. Gereken {Listed(stats)} onda var.";
+    public static string FitsAfter(string name, string slot) => English ? $"After this you can wear {name} ({slot}) as well." : $"Bundan sonra {name} ({slot}) da takılabilir.";
+    public static string WrongCall => English ? "This verdict is wrong" : "Bu karar yanlış";
+    // What the player would have done instead. The first one is the opposite of the verdict.
+    public static string[] WrongCallKinds(bool take, bool vendor) => vendor
+        ? English ? [take ? "I should not buy it" : "I should buy it", "The verdict is right, the text is wrong"] : [take ? "Almamam gerekirdi" : "Almam gerekirdi", "Karar doğru, yazılanlar yanlış"]
+        : English ? [take ? "I should not wear it" : "I should wear it", "The verdict is right, the text is wrong"] : [take ? "Takmamam gerekirdi" : "Takmam gerekirdi", "Karar doğru, yazılanlar yanlış"];
+    public static string WrongCallSaved => English ? "Noted. The record stays on this computer." : "Not alındı. Kayıt bu bilgisayarda kalır.";
+    public static string WrongCallFailed => English ? "The note could not be saved." : "Not kaydedilemedi.";
+    public static string WrongCallFile(int n) => English ? $"Show wrong verdicts ({n})" : $"Yanlış kararları göster ({n})";
     public static string HandFalls(string name) => English ? $"It needs both hands, so {name} comes off too." : $"İki elle tutuluyor, Off Hand'deki {name} çıkar.";
     public static string HandNeeds(string name, int need, string stat, double left) => string.Format(Culture, English
         ? "{0} needs {1} {2}, {3:0} would be left." : "{0} için {1} {2} gerekiyor, {3:0} kalır.", name, need, stat, left);

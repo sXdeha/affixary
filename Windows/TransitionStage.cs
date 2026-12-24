@@ -7,7 +7,8 @@ internal enum StageTransitionKind
 {
     PageSlide,       // Another page: the parts arrive one after another from the side of the menu they belong to
     SettingsTab,     // Another category inside the settings page
-    ItemSwap,        // A new verdict, offer or slot: the parts rise into place, the headline settles from a smaller size
+    ItemSwap,        // Another subject on the same page: the parts rise into place, the headline settles from a smaller size
+    ItemTurn,        // The next or previous verdict: everything moves to the side the arrow points away from, like a card that is turned
     SoftCrossfade    // Reduced motion: opacity only
 }
 
@@ -23,9 +24,12 @@ internal sealed class TransitionStage : Control
     internal const float Out = 150, Part = 340, Soft = 170;
     Canvas? from, to, ground, frame;
     Beat[] beats = [];
+    Telling? told;
     double total;
     FrameTime time;
     int drift;
+    // How long the old page can be seen. A page with a verdict clears sooner, so the two are never read together.
+    float clears = Out;
     bool reduced, active;
     readonly Action<double> tickHandler;
     internal bool IsAnimating => active;
@@ -103,15 +107,17 @@ internal sealed class TransitionStage : Control
         Invalidate();
     }
     bool held;
-    internal void Start(Rectangle region, Canvas? before, Canvas after, Canvas empty, IEnumerable<Beat> parts, bool soft)
+    internal void Start(Rectangle region, Canvas? before, Canvas after, Canvas empty, IEnumerable<Beat> parts, bool soft, Telling? news = null)
     {
         if (held && before == null) { before = frame; frame = null; held = active = false; }
         else Stop();
         from = before; to = after; ground = empty;
         reduced = soft || !ActionButton.Motion;
         beats = reduced ? [new(new(0, 0, region.Width, region.Height), 0, 0, 0, 1, true)] : [.. parts];
+        told = reduced ? null : news;
+        clears = !reduced && beats.Any(b => b.Scale != 1) || told != null ? Telling.Clear : Out;
         drift = reduced ? 0 : -beats.Where(b => !b.Still).Select(b => b.Dx).DefaultIfEmpty(0).Max(Math.Abs) * Math.Sign(beats.Sum(b => b.Dx)) / 2;
-        total = reduced ? Soft : beats.Max(b => b.Delay) + Part;
+        total = reduced ? Soft : Math.Max(beats.Select(b => b.Delay).DefaultIfEmpty(0).Max() + Part, told?.Length ?? 0);
         frame = new Canvas(region.Width, region.Height);
         Bounds = region;
         time.Reset();
@@ -142,6 +148,7 @@ internal sealed class TransitionStage : Control
         Visible = false;
         from?.Dispose(); to?.Dispose(); ground?.Dispose(); frame?.Dispose();
         from = to = ground = frame = null;
+        told = null;
         if (ran) Step?.Invoke(1);
     }
 
@@ -150,7 +157,7 @@ internal sealed class TransitionStage : Control
     {
         if (from == null || to == null || ground == null || frame == null) return;
         // The old page fades into the light and leans a little toward the side it leaves by.
-        float clear = Obsidian.Ease(Math.Min(1, ms / Out));
+        float clear = Obsidian.Ease(Math.Min(1, ms / clears));
         int stay = 256 - (int)(256 * clear), lean = (int)Math.Round(drift * clear);
         frame.CopyFrom(ground);
         if (stay > 0 && !reduced)
@@ -167,6 +174,7 @@ internal sealed class TransitionStage : Control
             if (b.Scale != 1 && move < .995f) Scaled(b, move, alpha);
             else Shifted(b, (int)Math.Round(b.Dx * (1 - move)), (int)Math.Round(b.Dy * (1 - move)), (int)(256 * alpha));
         }
+        told?.Draw(frame, ms);
         Step?.Invoke(reduced ? Obsidian.Ease(Math.Min(1, ms / Soft)) : clear);
     }
 
@@ -200,7 +208,7 @@ internal sealed class TransitionStage : Control
         var src = Rectangle.Intersect(b.Area, new(0, 0, to!.W, to.H));
         if (src.Width <= 0 || src.Height <= 0) return;
         float s = b.Scale + (1 - b.Scale) * move;
-        var dst = new RectangleF(src.X + src.Width * (1 - s) / 2, src.Y + src.Height * (1 - s) / 2 + b.Dy * (1 - move), src.Width * s, src.Height * s);
+        var dst = new RectangleF(src.X + src.Width * (1 - s) / 2 + b.Dx * (1 - move), src.Y + src.Height * (1 - s) / 2 + b.Dy * (1 - move), src.Width * s, src.Height * s);
         using var g = Graphics.FromImage(frame!.Image);
         using var fade = new ImageAttributes();
         fade.SetColorMatrix(new ColorMatrix { Matrix33 = Math.Clamp(alpha, 0, 1) });
@@ -220,6 +228,10 @@ internal sealed class TransitionStage : Control
 
     #if VERIFY_UI
     internal double Length => total;
+    internal bool Tells => told != null;
+    internal void TestHold() => MotionClock.Unsubscribe(tickHandler);
+    internal void TestResume() { time.Reset(); MotionClock.Subscribe(tickHandler); }
+    internal Bitmap? TestGoal() => to == null ? null : new Bitmap(to.Image);
     internal Bitmap? SampleAt(float ms)
     {
         if (frame == null) return null;

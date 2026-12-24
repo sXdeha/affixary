@@ -51,7 +51,7 @@ internal static class Loadout {
         }
         return rows;
     }
-    static string? Combined(Profile p,IReadOnlyList<Item> items,LootReply[] rows){
+    internal static string? Combined(Profile p,IReadOnlyList<Item> items,LootReply[] rows){
         bool firm=rows.All(r=>r.Certainty!=null);
         var next=rows.ToDictionary(r=>r.Slot,r=>items[r.Candidate-1]);
         // A new weapon for both hands empties the other one, also when that hand was to get something new.

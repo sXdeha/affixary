@@ -11,7 +11,7 @@ public sealed class UniversalRequest {
     public readonly Guid Owner;
     public readonly string Build,Route,Language,ProviderId,Prompt;
     public readonly Item[] Items;
-    public static string RouteFor(State s,string model)=>(s.UseApi && DecisionModel.Is(s.ProviderId,model)?"u7/":"u1/")+s.ProviderId+(s.UseApi?"/api/"+model:"/manual");
+    public static string RouteFor(State s,string model)=>(s.UseApi && DecisionModel.Is(s.ProviderId,model)?"u8/":"u1/")+s.ProviderId+(s.UseApi?"/api/"+model:"/manual");
     // The model only picks options. Its answer is completed locally, see DecisionModel.
     public bool Choice {get;}
     internal readonly bool PreferGold;
@@ -19,6 +19,10 @@ public sealed class UniversalRequest {
     public PairMemory? Pairs;
     public readonly Dictionary<int,double> Reverse=new();
     public readonly HashSet<int> OneSided=new();
+    // Set for a single item only. Together holds when the model agreed to the pair, Later is a note next to a plain "wear it".
+    public (Pairing.Plan Plan,double Sure)? Together;
+    public Companion? Later;
+    public string Tried="";
     // The swapped question for one item, or null when none is needed. answer is the first reply, for items with two slots.
     public (string Slot,string Body)? Mirror(Profile p,string model,int index,string? answer){
         var item=Items[index];
@@ -115,6 +119,15 @@ public sealed class UniversalRequest {
             if(number<0 && direction==1 || next[key]-old[key]!=direction*Math.Abs(number))return true;
         }
         return false;
+    }
+    // The item alone stays off. With the other find the hole is closed, and the model agreed to that.
+    LootReply Joined(Profile p,LootReply row){
+        row=row with{Tried=Tried};
+        if(row is {Verdict:"TAK",LocalGuard:null})return row with{With=Later};
+        if(Together is not var (plan,sure) || !Pairing.Open(row))return row;
+        var (gains,losses)=ItemFacts.Sides(plan.Item,p.ReadSlot(plan.Slot),HandSwap.Falls(p,plan.Item,plan.Slot));
+        return row with{Verdict="TAK",Slot=plan.Slot,With=new(plan.OtherSlot,plan.Other.Name,plan.Other.Raw),Certainty=sure,Counted=false,Out=null,LocalGuard=null,ProtectFromSale=false,
+            Conditions="",Evidence=Evidence.Conditional,Gains=gains,Losses=losses,Reason=Pairing.Text(plan)};
     }
     static bool Nothing(string value)=>value is "?" or "-" || value.Equals("None",StringComparison.OrdinalIgnoreCase) || value.Equals("Yok",StringComparison.OrdinalIgnoreCase);
     static string Body(string response){
@@ -274,6 +287,7 @@ public sealed class UniversalRequest {
                     validated[j]=validated[j] with{LocalGuard=guard,Certainty=pick.Certainty,NeedsGear=pick.NeedsGear,Counted=pick.Counted,Out=row.LocalGuard==null?pick.Out:null,Worn=pick.Worn,
                         Verdict=left?Items[row.Candidate-1].Vendor?"PASS":"KORU":validated[j].Verdict,
                         Evidence=left?Evidence.Conditional:validated[j].Evidence,Reason=guard??pick.Note};
+                    if(Items.Length==1)validated[j]=Joined(p,validated[j]);
                 }
             }
             error=ReplyIssue.None;detail="";

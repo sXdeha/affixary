@@ -322,7 +322,7 @@ internal static class Warmup
             catch (Exception) { /* The page does the same work itself. */ }
             foreach (var type in new[] { typeof(Home), typeof(Sheet), typeof(GearDock), typeof(TransitionStage), typeof(WindowMorph), typeof(Canvas), typeof(Backdrop),
                 typeof(ActionButton), typeof(ObsidianSwitch), typeof(FocusArt), typeof(BuildHealth), typeof(BuildFit), typeof(LiveBuild), typeof(PanelShow), typeof(Pixels), typeof(Light), typeof(LensCue), typeof(Popup), typeof(OverlayClose) }) Prepare(type);
-            try { PanelShow.Warm(); }
+            try { PanelShow.Warm(); Telling.Warm(); }
             catch (Exception) { /* The first verdict does the same work itself. */ }
         }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Warmup" };
         thread.Start();

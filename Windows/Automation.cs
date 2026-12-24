@@ -20,7 +20,14 @@ internal sealed partial class Session
         Recent.RemoveAll(x=>x.Raw==r.Next.Raw);
         Recent.Insert(0,r.Next);
         if(Recent.Count>16)Recent.RemoveAt(16);
+        foreach(string old in copied.Keys.Where(k=>!Recent.Any(x=>x.Raw==k)).ToArray())copied.Remove(old);
+        copied[r.Next.Raw]=Environment.TickCount64;
     }
+    // Finds the player most likely still has. The game does not say when one is sold, so older copies are left out.
+    readonly Dictionary<string,long> copied=new();
+    internal const long Kept=30*60*1000;
+    internal Item[] Finds(Item item)=>Recent.Where(x=>x.Raw!=item.Raw && !P.Gear.ContainsValue(x.Raw) && copied.TryGetValue(x.Raw,out long at) && Environment.TickCount64-at<Kept).ToArray();
+    internal LootReply? Known(Item item)=>Reviews.Find(P,[item],null,Route).FirstOrDefault();
     internal void Recheck(Item item){
         Reset();Results=Compare.All(P,item);Open(2);
     }

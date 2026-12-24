@@ -68,7 +68,7 @@ public sealed class DropAttempt(Profile profile,Item item,InventoryPoint origin,
     }
 }
 
-public record AutoChange(string Slot,string? Before,string? Source,Dictionary<string,int> Totals,DateTimeOffset? Seen=null,bool Derived=false,HeldItem? Held=null);
+public record AutoChange(string Slot,string? Before,string? Source,Dictionary<string,int> Totals,DateTimeOffset? Seen=null,bool Derived=false,HeldItem? Held=null,Dictionary<string,int>? Carried=null);
 public static class AutoGear
 {
     public const string Drop="Inferred", Copy="Slot copy";
@@ -82,10 +82,10 @@ public static class AutoGear
             p.SeenAt[slot]=DateTimeOffset.UtcNow;
             return true;
         }
-        var restore=new AutoChange(slot,previous,origin,new(p.Totals),p.SeenAt.TryGetValue(slot,out var seen)?seen:null,p.SheetDerived,p.Held.Find(h=>h.Slot==slot));
+        var restore=new AutoChange(slot,previous,origin,new(p.Totals),p.SeenAt.TryGetValue(slot,out var seen)?seen:null,p.SheetDerived,p.Held.Find(h=>h.Slot==slot),new(p.Carried));
         var history=p.Undo.ToList();
         p.Record(slot,item,previous!=null);
-        if(drop && previous==null)p.Totals.Clear();
+        if(drop && previous==null){p.Totals.Clear();p.Carried.Clear();}
         p.Sources[slot]=drop?Drop:Copy;
         history.Insert(0,restore);p.Undo=history.Take(12).ToList();
         return true;
@@ -98,7 +98,7 @@ public static class AutoGear
         p.Record(change.Slot,change.Before==null?null:Reader.Parse(change.Before));
         if(change.Source!=null)p.Sources[change.Slot]=change.Source;
         else p.Sources.Remove(change.Slot);
-        p.Totals=new(change.Totals);p.SheetDerived=change.Derived;
+        p.Totals=new(change.Totals);p.Carried=change.Carried==null?new():new(change.Carried);p.SheetDerived=change.Derived;
         if(change.Seen is DateTimeOffset seen)p.SeenAt[change.Slot]=seen;else p.SeenAt.Remove(change.Slot);
         if(change.Held!=null)p.Held.Add(change.Held);
         p.Undo=rest;

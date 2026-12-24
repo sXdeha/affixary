@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.16.0
+
+- **Two finds, worn together.** A great ring used to be turned down because it cost you 30% Fire Resistance, even when the boots you copied a minute earlier would have covered it. Affixary now adds up both swaps. If the hole is closed and the model prefers both items that way, the card says "Equip together" and names the other item. It works for Resistances and for attributes you are missing, and if you copy the boots last, their card tells you that the ring fits afterwards.
+- It looks at items you copied in the last 30 minutes, always two at a time, and only with the decision model. Vendor offers are left out. When a pair looks promising, up to four more questions go to the model, and they count towards your free limit. Affixary cannot see whether you have sold the other item.
+- **The biggest hit you survive.** Enter your Life and Energy Shield once on the Build page, and each verdict shows what the swap does to you, for example "Biggest Fire hit you survive ≈6,470 → 3,290". The card stays short with one line for your weakest element. The other elements and the Resistances are in the details. The decision model gets the same numbers.
+- The numbers follow your Life, Energy Shield and Resistances. Armour, Evasion and Block are not part of them. After a confirmed swap Affixary carries your Life and Energy Shield on as an estimate, so you do not have to type them again every time.
+- **"This verdict is wrong".** You find it under More on the Home page. It saves the item, your gear and the verdict on your computer, without your character name or notes. Nothing is sent. The More menu of the History page opens the file.
+- **Better numbers for the model.** After your first swap, or beside a line Affixary could not read, the request showed "?" instead of your new Resistances. It now shows the totals whenever they can be calculated, and a two-handed weapon counts what your off hand loses.
+- **Upgradable** is no longer said about an item whose attributes you are far from reaching.
+- A bow is no longer refused because of an item in your other hand that would come off anyway.
+- The Build page said "Resistances capped" when only one of them was entered. It now asks for the missing ones.
+- **The window moves like the card.** A new verdict on the Home page arrives letter by letter and its numbers count up. The same happens when the next goal on the Build page changes or when you put on new gear. Only numbers that changed move. Browsing, menus and shortcuts stay as quick as before.
+- When Affixary saves an item you put on, its slot at the bottom lands with a ring of light. Switching characters no longer makes every slot jump.
+- The arrows between verdicts now slide to the side you pressed.
+
 ## 1.15.1
 
 This version is about the decisions themselves. I ran tens of thousands of them with made-up characters and items, and these are the mistakes that turned up. A smaller set now runs before every release.

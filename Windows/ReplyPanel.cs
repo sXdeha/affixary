@@ -608,7 +608,11 @@ internal sealed partial class Popup
         else if (review && ReferenceEquals(app.ExplainFor, card) && app.ExplainNote != "") Block(app.ExplainNote, 0, Odak.Note, false, Warn, 8);
         if (summary.Count > 0) { y += 4; y = Deltas(s, summary, y); }
         // Only for an item that was just judged. An old record may belong to other gear.
-        if (review && SwapTotal.For(app.P, candidate, slot) is { Length: > 0 } totals) y = s.Outcome(totals, cx, y + 4, w - 6) + 6;
+        // One line at most on the closed card. The hit already contains the Resistances, so they wait in the details.
+        var hits = review ? Endurance.For(app.P, candidate, slot, card.With) : [];
+        bool one = !Expanded && Endurance.Weakest(hits) != null;
+        if (review && !one && SwapTotal.For(app.P, candidate, slot, card.With) is { Length: > 0 } totals) y = s.Outcome(totals, cx, y + 4, w - 6) + 6;
+        if (one || Expanded && hits.Length > 0) y = s.Hits(hits, Expanded, cx, y, w - 6) + 6;
         if (guided && !Expanded) return y + 12;
 
         if (card.Doctor)

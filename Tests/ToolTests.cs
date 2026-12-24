@@ -14,6 +14,8 @@ static class ToolTests {
         Tiers(check);
         SenseTests.Run(check);
         GuardTests.Run(check);
+        EnduranceTests.Run(check);
+        PairingTests.Run(check);
     }
     static void Tiers(Action<bool,string> check){
         // The game printed its own tier on these real items of the current patch. Without the headers the lookup must agree or stay silent.

@@ -94,8 +94,8 @@ public static class HandSwap {
     // The recorded item of the other hand that comes off, or null.
     public static Item? Falls(Profile p,Item next,string slot)=>slot.StartsWith("Main",StringComparison.Ordinal) && p.Partner(slot) is string partner &&
         Held(p,partner) && p.ReadSlot(partner) is Item other && !Together(next.Kind,other.Kind) && !OneHanded(p,next.Kind) &&
-        // A record that does not even fit the weapon worn now is left over from an older one.
-        (p.ReadSlot(slot) is not Item now || Together(now.Kind,other.Kind))?other:null;
+        // A record that does not even fit the weapon worn now is left over from an older one. A great weapon in one hand does fit.
+        (p.ReadSlot(slot) is not Item now || Together(now.Kind,other.Kind) || OneHanded(p,now.Kind) && other.Kind!="Quiver")?other:null;
     // The values both hands give now, without the damage of a second weapon.
     public static Item? Both(Item? worn,Item? other){
         if(worn==null || other is not {Unidentified:false})return worn;

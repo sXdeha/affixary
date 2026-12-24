@@ -28,6 +28,27 @@ internal sealed class Pixels(int w, int h)
         for (int y = 0; y < made.H; y++) image.Row(y)[..made.W].CopyTo(made.Row(y));
         return made;
     }
+    // One part of a picture. The part has to lie inside of it.
+    internal static Pixels From(Canvas image, Rectangle part)
+    {
+        var made = new Pixels(part.Width, part.Height);
+        for (int y = 0; y < made.H; y++) image.Row(part.Y + y).Slice(part.X, made.W).CopyTo(made.Row(y));
+        return made;
+    }
+    // The ten digits side by side in one face and color, so a number can turn like a counter.
+    internal static (Pixels Strip, int Cell) Digits(Font face, int high, Color ink)
+    {
+        int cell = Enumerable.Range(0, 10).Max(d => TextRenderer.MeasureText(d.ToString(), face, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width) + 6;
+        using var strip = new Bitmap(cell * 10, high, PixelFormat.Format32bppRgb);
+        using (var g = Graphics.FromImage(strip))
+        {
+            g.Clear(Color.Black);
+            for (int d = 0; d < 10; d++) Theme.Draw(g, d.ToString(), face, new Rectangle(d * cell, 0, cell, high), ink, false, true);
+        }
+        var digits = From(strip);
+        for (int y = 0; y < digits.H; y++) foreach (ref uint p in digits.Row(y)) p &= 0xFFFFFF;
+        return (digits, cell);
+    }
     // What stands on the ground. Letters also take a little light away at their edges, that is the same sum the other way around.
     internal Pixels Without(Pixels ground)
     {
@@ -137,8 +158,8 @@ internal sealed class PanelShow : IDisposable
     // The moment in which the icon lands. Light, sparks and sound belong to it.
     internal const float Contact = 120;
     readonly record struct Part(Rectangle Area, float At, float Long, float X, float Y, float From, bool Lively);
-    readonly record struct Digit(int Goal, Rectangle Place, float CellX, float At, float Long, float Way);
-    sealed record Reel(Rectangle Area, Pixels Strip, int Cell, List<Digit> Digits);
+    internal readonly record struct Digit(int Goal, Rectangle Place, float CellX, float At, float Long, float Way);
+    internal sealed record Reel(Rectangle Area, Pixels Strip, int Cell, List<Digit> Digits);
 
     readonly Pixels glow, ink, shade;
     readonly Pixels? before, beforeGlow;
@@ -220,7 +241,7 @@ internal sealed class PanelShow : IDisposable
             {
                 var c = columns[i];
                 float when = start + 225 * pace + 60 * i;
-                if (c.Strip != null && Roll(c.Value, c.Text, c.Strip, c.Cell, when) is { } reel)
+                if (c.Strip != null && Roll(ink, c.Value, c.Text, c.Strip, c.Cell, when) is { } reel)
                 {
                     reels.Add(reel.Reel);
                     foreach (var rest in reel.Others) parts.Add(new(rest, when, 260, 0, 0, 1, false));
@@ -269,7 +290,7 @@ internal sealed class PanelShow : IDisposable
     }
     // Where the signs of a word begin and end. The thin edge of a letter may reach into the next one.
     const int Bright = 64;
-    static List<(int From, int To)> Signs(Pixels image, Rectangle area)
+    internal static List<(int From, int To)> Signs(Pixels image, Rectangle area, int bright = Bright)
     {
         var found = new List<(int, int)>();
         area.Intersect(new(0, 0, image.W, image.H));
@@ -277,14 +298,14 @@ internal sealed class PanelShow : IDisposable
         for (int x = area.X; x <= area.Right; x++)
         {
             bool lit = false;
-            for (int y = area.Y; x < area.Right && y < area.Bottom && !lit; y++) { uint p = image.Row(y)[x]; lit = (p & 0xFF) > Bright || (p >> 8 & 0xFF) > Bright || (p >> 16 & 0xFF) > Bright; }
+            for (int y = area.Y; x < area.Right && y < area.Bottom && !lit; y++) { uint p = image.Row(y)[x]; lit = (p & 0xFF) > bright || (p >> 8 & 0xFF) > bright || (p >> 16 & 0xFF) > bright; }
             if (lit && from < 0) from = x;
             else if (!lit && from >= 0) { found.Add((from, x)); from = -1; }
         }
         return found;
     }
     // The word is cut between its letters, every column belongs to one of them. Letters that touch travel together.
-    static List<Rectangle> Letters(Rectangle area, List<(int From, int To)> signs)
+    internal static List<Rectangle> Letters(Rectangle area, List<(int From, int To)> signs)
     {
         var found = new List<Rectangle>();
         if (signs.Count == 0) return found;
@@ -296,10 +317,14 @@ internal sealed class PanelShow : IDisposable
         return found;
     }
     // A number turns into place like a counter. It is used only when every sign of the finished text was found on the picture.
-    (Reel Reel, List<Rectangle> Others)? Roll(Rectangle area, string text, Pixels strip, int cell, float at)
+    internal static (Reel Reel, List<Rectangle> Others)? Roll(Pixels ink, Rectangle area, string text, Pixels strip, int cell, float at, float pace = 1)
     {
-        var signs = Signs(ink, area); var letters = Letters(area, signs);
         text = text.Replace(" ", "");
+        // Two digits can touch with their soft edges. Then only their bright middle counts.
+        int bright = Bright;
+        var signs = Signs(ink, area);
+        while (signs.Count < text.Length && bright < 170) signs = Signs(ink, area, bright += 35);
+        var letters = Letters(area, signs);
         if (signs.Count != text.Length || !text.Any(char.IsAsciiDigit)) return null;
         var digits = new List<Digit>(); var rest = new List<Rectangle>();
         bool down = text[0] is '−' or '-';
@@ -307,7 +332,7 @@ internal sealed class PanelShow : IDisposable
         {
             if (!char.IsAsciiDigit(text[i])) { rest.Add(letters[i]); continue; }
             int d = text[i] - '0';
-            if (Signs(strip, new(d * cell, 0, cell, strip.H)) is not [var sign]) return null;
+            if (Signs(strip, new(d * cell, 0, cell, strip.H), bright) is not [var sign]) return null;
             // The turning digit has to stop exactly on the finished one.
             int place = 0; long best = long.MaxValue;
             for (int x = signs[i].From - 1; x <= signs[i].From + 1; x++)
@@ -318,14 +343,14 @@ internal sealed class PanelShow : IDisposable
                         if (x + px >= 0 && x + px < ink.W) off += Math.Abs((int)(ink.Row(area.Y + y)[x + px] >> 8 & 255) - (int)(strip.Row(y)[sign.From + px] >> 8 & 255));
                 if (off < best) { best = off; place = x; }
             }
-            digits.Add(new(d, letters[i], place - (sign.From - d * cell), at + 26 * digits.Count, 480 + 50 * digits.Count, (down ? -1 : 1) * (6 + 4 * digits.Count)));
+            digits.Add(new(d, letters[i], place - (sign.From - d * cell), at + 26 * pace * digits.Count, (480 + 50 * digits.Count) * pace, (down ? -1 : 1) * (6 + 4 * digits.Count)));
         }
         return (new(area, strip, cell, digits), rest);
     }
 
-    static float Smooth(float t) { t = Math.Clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+    internal static float Smooth(float t) { t = Math.Clamp(t, 0, 1); return t * t * (3 - 2 * t); }
     // Goes a little past its goal and comes back.
-    static float Lively(float t) => t >= 1 ? 1 : 1 - MathF.Exp(-5.2f * t) * MathF.Cos(7.4f * t);
+    internal static float Lively(float t) => t >= 1 ? 1 : 1 - MathF.Exp(-5.2f * t) * MathF.Cos(7.4f * t);
 
     /// <summary>Makes the picture of this moment for a window of the given size.</summary>
     internal void Compose(int w, int h, Action<Graphics>? outline)
@@ -356,8 +381,8 @@ internal sealed class PanelShow : IDisposable
 
         if (before != null) Leave(w, h);
         foreach (var part in parts) Draw(part, w, h, mid);
-        foreach (var reel in reels) Turn(reel, w, h, mid);
-        if (speaks && !word.IsEmpty) Shine(w, h, mid);
+        foreach (var reel in reels) Turn(frame, ink, shade, reel, Ms, u, w, h, mid, 0);
+        if (speaks && !word.IsEmpty) Shine(frame, ink, word, cue.Ink, (Ms - shineAt) / ShineLong, u, w, h, mid, 0);
         using (var g = Graphics.FromImage(frame.Image))
         {
             g.SetClip(new Rectangle(0, 0, w, h));
@@ -381,7 +406,8 @@ internal sealed class PanelShow : IDisposable
     }
 
     // Adds a rectangle of the picture at any fraction of a pixel.
-    void Put(Pixels from, Rectangle area, float dx, float dy, float alpha, int w, int h)
+    void Put(Pixels from, Rectangle area, float dx, float dy, float alpha, int w, int h) => Put(frame, from, from == ink ? shade : null, area, dx, dy, alpha, w, h);
+    internal static void Put(Canvas frame, Pixels from, Pixels? shade, Rectangle area, float dx, float dy, float alpha, int w, int h)
     {
         int k = (int)(256 * Math.Clamp(alpha, 0, 1));
         if (k <= 0) return;
@@ -395,7 +421,7 @@ internal sealed class PanelShow : IDisposable
             {
                 int row = area.Y + oy + y;
                 if (row >= h || area.Y + y >= from.H) break;
-                if (from == ink) Light.Take(frame.Row(row)[x0..x1], shade.Row(area.Y + y)[(x0 - ox)..(x1 - ox)], part);
+                if (shade != null) Light.Take(frame.Row(row)[x0..x1], shade.Row(area.Y + y)[(x0 - ox)..(x1 - ox)], part);
                 Light.Add(frame.Row(row)[x0..x1], from.Row(area.Y + y)[(x0 - ox)..(x1 - ox)], part);
             }
         }
@@ -412,11 +438,11 @@ internal sealed class PanelShow : IDisposable
         if (t >= 1) { Put(ink, p.Area, mid, 0, 1, w, h); return; }
         float dx = mid + p.X * (1 - way), dy = p.Y * (1 - way), size = p.From + (1 - p.From) * way;
         if (Math.Abs(size - 1) < .004f) { Put(ink, p.Area, dx, dy, alpha, w, h); return; }
-        Stretch(p.Area, dx, dy, size, alpha, w, h);
+        Stretch(frame, ink, p.Area, dx, dy, size, alpha, w, h);
     }
     // One letter at another size. It grows from its middle.
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    void Stretch(Rectangle a, float dx, float dy, float size, float alpha, int w, int h)
+    internal static void Stretch(Canvas frame, Pixels ink, Rectangle a, float dx, float dy, float size, float alpha, int w, int h)
     {
         float cx = a.X + a.Width / 2f, cy = a.Y + a.Height * .56f;
         int x0 = Math.Max(0, (int)(cx + dx - a.Width * size / 2 - 1)), x1 = Math.Min(w - 1, (int)(cx + dx + a.Width * size / 2 + 1));
@@ -448,15 +474,15 @@ internal sealed class PanelShow : IDisposable
         float dx = act == Act.Turn ? -dir * 54 * u * t * t : 0;
         Put(before!, new(0, still, before!.W, Math.Max(0, before.H - still)), (w - before.W) / 2 + dx, act == Act.Arrive ? -10 * u * t * t : 0, 1 - Smooth(t), w, h);
     }
-    void Turn(Reel reel, int w, int h, int mid)
+    internal static void Turn(Canvas frame, Pixels ink, Pixels shade, Reel reel, float ms, float u, int w, int h, int mid, int down)
     {
         float line = reel.Area.Height * .86f, soft = 5 * u;
         foreach (var d in reel.Digits)
         {
-            float t = (Ms - d.At) / d.Long;
+            float t = (ms - d.At) / d.Long;
             if (t <= 0) continue;
-            if (t >= 1) { Put(ink, d.Place, mid, 0, 1, w, h); continue; }
-            float q = 1 - Math.Min(1, t), way = 1 - q * q * q * q, at = d.Goal - d.Way * (1 - way), alpha = Smooth((Ms - d.At) / 120);
+            if (t >= 1) { Put(frame, ink, shade, d.Place, mid, down, 1, w, h); continue; }
+            float q = 1 - Math.Min(1, t), way = 1 - q * q * q * q, at = d.Goal - d.Way * (1 - way), alpha = Smooth((ms - d.At) / 120);
             int low = (int)MathF.Floor(at);
             float part = at - low;
             for (int n = 0; n < 2; n++)
@@ -470,7 +496,7 @@ internal sealed class PanelShow : IDisposable
                     if (share <= .003f) continue;
                     for (int y = 0; y < reel.Strip.H; y++)
                     {
-                        int row = y + iy + s, to = reel.Area.Y + row;
+                        int row = y + iy + s, to = reel.Area.Y + row + down;
                         if (row < 0 || row >= reel.Area.Height || to < 0 || to >= h) continue;
                         float edge = Math.Min(1, Math.Min(row + .5f, reel.Area.Height - row - .5f) / soft);
                         int x = (int)d.CellX + mid, x0 = Math.Max(0, x), x1 = Math.Min(w, x + reel.Cell);
@@ -481,15 +507,15 @@ internal sealed class PanelShow : IDisposable
         }
     }
     // A band of light runs once over the finished word.
-    void Shine(int w, int h, int mid)
+    internal static void Shine(Canvas frame, Pixels ink, Rectangle word, Color tone, float t, float u, int w, int h, int mid, int down)
     {
-        float t = (Ms - shineAt) / ShineLong;
         if (t is <= 0 or >= 1) return;
         float wide = 46 * u, x = word.X - wide + (word.Width + 2 * wide + word.Height * .4f) * Smooth(t);
-        float peak = Math.Max(cue.Ink.R, Math.Max(cue.Ink.G, cue.Ink.B));
-        for (int y = word.Y; y < Math.Min(word.Bottom, Math.Min(h, ink.H)); y++)
+        float peak = Math.Max(tone.R, Math.Max(tone.G, tone.B));
+        for (int y = word.Y; y < Math.Min(word.Bottom, Math.Min(h - down, ink.H)); y++)
         {
-            var from = ink.Row(y); var to = frame.Row(y);
+            if (y + down < 0) continue;
+            var from = ink.Row(y); var to = frame.Row(y + down);
             float at = x - (y - word.Y) * .4f;
             for (int px = Math.Max(word.X, (int)(at - wide)); px < Math.Min(word.Right, (int)(at + wide)); px++)
             {

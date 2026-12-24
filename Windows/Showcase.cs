@@ -45,6 +45,76 @@ internal static class Showcase
         return pop.TestPicture((int)(96 * scale));
     }
 
+    // A ring and boots that only work together, judged by the real session with a played model.
+    static Session Pair(string dir)
+    {
+        var state = new State { UiLanguage = "en", ReplyLanguage = "en", ChatMode = true, UseApi = true, ProviderId = "google", ShowOverlay = false, PanelScale = 100, QuickChecks = false, ReplySound = false };
+        Words.Apply(state);
+        var p = state.Active;
+        p.Name = "Maren"; p.Class = "Ranger"; p.Ascendancy = "Deadeye"; p.Level = p.SheetLevel = 62; p.SheetAt = DateTimeOffset.UtcNow; p.Set = "I";
+        p.Plan = Profile.Plans[2];
+        void Wear(string slot, string raw) => p.Record(slot, Reader.Parse(raw));
+        Wear("Boots", Text("Boots", "Old Trail", "Laced Boots", "Evasion Rating: 121", 44, "+45 to maximum Life\n+20% to Cold Resistance\n20% increased Movement Speed"));
+        Wear("Ring L", Text("Rings", "Morbid Loop", "Ruby Ring", "Quality: +5%", 45, "+30% to Fire Resistance\n+40 to maximum Life"));
+        Wear("Ring R", Text("Rings", "Frost Coil", "Sapphire Ring", "Quality: +5%", 45, "+30% to Cold Resistance\n+90 to maximum Life"));
+        foreach (string k in Item.Res) p.Totals[k] = 75;
+        p.Totals["Lightning res"] = 52; p.Totals["Chaos res"] = 21; p.Totals["Life"] = 2040; p.SheetDerived = false;
+        var boots = Reader.Parse(Text("Boots", "Storm Trail", "Laced Boots", "Evasion Rating: 121", 50, "+30 to maximum Life\n+20% to Cold Resistance\n+32% to Fire Resistance\n20% increased Movement Speed"));
+        var ring = Reader.Parse(Text("Rings", "Bright Loop", "Topaz Ring", "Quality: +5%", 52, "+95 to maximum Life\n+24% to Lightning Resistance"));
+        static bool Booted(string text) => text.Contains("Fire Resistance 107%") || text.Contains("Fire Resistance 77%");
+        static bool Ringed(string text) => text.Contains("Lightning Resistance 76%");
+        var model = new HttpClient(new VerifyTools.Oracle((name, worn) => name switch { "Bright Loop" => Booted(worn) ? .86 : .3, "Storm Trail" => Ringed(worn) ? .82 : .35, "Morbid Loop" => Booted(worn) ? .14 : .7, _ => Ringed(worn) ? .18 : .65 }));
+        string clip = "";
+        var app = new Session(new Store(dir), state, () => clip) { TestBridge = true };
+        app.Capture.PreviewListening();
+        app.SaveCredential("google", DecisionModel.Id, "synthetic-test-token", false); app.LoadRoute(); app.Simulation = model;
+        if (!app.AutoAsk) app.ToggleAsk();
+        foreach (var item in new[] { boots, ring })
+        {
+            clip = item.Raw; app.AutoInspect(null); app.Queue.ClearWaiting(); app.Queue.Add(item, 0, false);
+            var work = app.SimulateRequest(app.Queue.Take(1, false));
+            for (long until = Environment.TickCount64 + 5000; !work.IsCompleted && Environment.TickCount64 < until; Thread.Sleep(2)) Application.DoEvents();
+            work.GetAwaiter().GetResult();
+        }
+        if (app.Replies is not [{ Verdict: "TAK", With: not null }]) throw new InvalidOperationException("The pair was not found.");
+        return app;
+    }
+
+    static Bitmap PairPanel(Session app, bool open)
+    {
+        using var pop = new Popup(app, null, "GPT  /  ", app.Replies) { TestOffscreen = true };
+        pop.TestPicture(96).Dispose();
+        if (pop.Expanded != open) pop.ToggleDetails();
+        var image = pop.TestPicture(144);
+        // "See why" belongs to the clickable window above the card.
+        pop.ClientSize = image.Size;
+        using var tools = new OverlayClose(pop);
+        tools.Bounds = tools.TargetBoundsFor(new Rectangle(Point.Empty, image.Size)); tools.Shape();
+        using var bar = new Bitmap(tools.Width, tools.Height);
+        using (var g = Graphics.FromImage(bar)) tools.RenderTools(g);
+        using (var g = Graphics.FromImage(image))
+        using (var button = tools.Region!.Clone())
+        {
+            button.Intersect(new Rectangle(0, tools.Height / 2, tools.Width, tools.Height));
+            button.Translate(tools.Left, tools.Top); g.Clip = button;
+            g.DrawImageUnscaled(bar, tools.Location);
+        }
+        return image;
+    }
+
+    // Two pictures side by side, centred on the same line.
+    static void Beside(Bitmap a, Bitmap b, string path, Color light)
+    {
+        int tall = Math.Max(a.Height, b.Height);
+        using var stage = Stage(a.Width + b.Width + 220, tall + 150, light);
+        using (var g = Graphics.FromImage(stage))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Lay(g, a, new Rectangle(80, 66 + (tall - a.Height) / 2, a.Width, a.Height), 18); Lay(g, b, new Rectangle(140 + a.Width, 66 + (tall - b.Height) / 2, b.Width, b.Height), 18);
+        }
+        Save(stage, path);
+    }
+
     // Rounded, softly lit from above, with a quiet shadow, so that a black window stands out on a dark page.
     static void Lay(Graphics g, Image image, Rectangle at, int radius)
     {
@@ -84,7 +154,7 @@ internal static class Showcase
             Bitmap Page(int page, int tab, int w = 1010, int h = 680)
             {
                 string file = Path.Combine(root, Guid.NewGuid() + ".png");
-                using (var home = new Home(app, page)) home.Preview(file, w, h, page, tab);
+                using (var home = new Home(app, page) { TestDpi = 120 }) home.Preview(file, w, h, page, tab);
                 using var read = new Bitmap(file); return new Bitmap(read);
             }
             Color warm = Color.FromArgb(74, 66, 92);
@@ -104,16 +174,11 @@ internal static class Showcase
             var cards = Replies();
             using (var a = Panel(app, cards[0], 1.5f))
             using (var b = Panel(app, cards[1], 1.5f))
-            using (var stage = Stage(a.Width + b.Width + 220, Math.Max(a.Height, b.Height) + 150, Color.FromArgb(58, 70, 84)))
-            {
-                using (var g = Graphics.FromImage(stage))
-                {
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    int tall = Math.Max(a.Height, b.Height);
-                    Lay(g, a, new Rectangle(80, 66 + (tall - a.Height) / 2, a.Width, a.Height), 18); Lay(g, b, new Rectangle(140 + a.Width, 66 + (tall - b.Height) / 2, b.Width, b.Height), 18);
-                }
-                Save(stage, Path.Combine(folder, "panel.png"));
-            }
+                Beside(a, b, Path.Combine(folder, "panel.png"), Color.FromArgb(58, 70, 84));
+            using var pair = Pair(Path.Combine(root, "pair"));
+            using (var a = PairPanel(pair, false))
+            using (var b = PairPanel(pair, true))
+                Beside(a, b, Path.Combine(folder, "pair.png"), Color.FromArgb(52, 92, 72));
         }
         catch (Exception e) { File.WriteAllText(Path.Combine(folder, "error.txt"), e.ToString()); }
         if (Directory.Exists(root)) Directory.Delete(root, true);
