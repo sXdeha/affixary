@@ -15,6 +15,8 @@ internal sealed class Portrait : IDisposable
     internal int[] Ends = []; internal float[] Points = [];
     // Below this row of the menu only the stone and its light stand. They go with their tool, also under the corner.
     internal int Floor;
+    // Who is playing reaches down to that row with the line of the level. Up to this column the menu is one piece.
+    internal int Who;
     // A finished picture without parts, for a change that turns around on its way.
     internal Canvas? Whole;
 
@@ -88,9 +90,13 @@ internal sealed class Portrait : IDisposable
             // The names stand on their own line and the stone on the lower edge, however high the menu is.
             float line = pose.Mid - Mid * k, low = nav - Nav * k;
             float[] pins = [pose.Left, middle, w - pose.Right, w];
-            for (int i = 0, begin = 0; i < 4; begin = Ends[i++]) Add(menu, begin, 0, Ends[i], Floor, k, k, pins[i] - Points[i] * k, line);
+            for (int i = 0, begin = 0; i < 4; begin = Ends[i++]) 
+            {
+                if (i == 0) Add(menu, 0, 0, Who, Nav, k, k, pins[0] - Points[0] * k, line);
+                Add(menu, i == 0 ? Who : begin, 0, Ends[i], Floor, k, k, pins[i] - Points[i] * k, line);
+            }
             int split = Math.Max(Ends[0], Ends[1] - Nav * 2 / 3);
-            Add(menu, 0, Floor, split, Nav, k, k, pins[1] - Points[1] * k, low);
+            Add(menu, Who, Floor, split, Nav, k, k, pins[1] - Points[1] * k, low);
             Add(menu, split, Floor, W, Nav, k, k, pins[2] - Points[2] * k, low);
         }
         return list;

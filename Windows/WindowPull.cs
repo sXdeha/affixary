@@ -61,12 +61,13 @@ internal sealed partial class Home
         return (at + globe.Bottom, at + b.Top + b.Height / 2f);
     }
     // The columns where the groups of the menu end, the points they hold on to and the row where only the stone is left.
-    (int[] Ends, float[] Points, int Floor) Groups()
+    (int[] Ends, float[] Points, int Floor, int Who) Groups()
     {
         var pages = nav.Controls.OfType<ActionButton>().Where(b => b.Kind is "nav" or "navOn").ToArray();
         var tools = nav.Controls.Cast<Control>().Where(c => c.Left > pages.Max(b => b.Right) - 2).ToArray();
         int first = pages.Min(b => b.Left), last = pages.Max(b => b.Right), end = corner.Length > 0 ? corner[0].Left : Extent.Width;
-        return ([first, tools.Length > 0 ? tools.Min(c => c.Left) : last + 2, end, Extent.Width], MenuPoints(Extent), nav.Height - D(11));
+        return ([first, tools.Length > 0 ? tools.Min(c => c.Left) : last + 2, end, Extent.Width], MenuPoints(Extent), nav.Height - D(11),
+            Math.Min(first, nav.Controls.OfType<ActionButton>().Where(b => b.Kind is "who" or "brand").Select(b => b.Right).DefaultIfEmpty(0).Max()));
     }
     // The bar is painted without the stone, which belongs to the page or the tool above it.
     bool bareMenu;
@@ -114,10 +115,10 @@ internal sealed partial class Home
     void Rebuild()
     {
         // The field the player types in keeps the caret.
-        var field = ActiveControl as TextBox; int at = field == null ? -1 : body.Controls.OfType<TextBox>().ToList().IndexOf(field);
+        var field = ActiveControl as TextBox; int at = field == null ? -1 : Everything.OfType<TextBox>().ToList().IndexOf(field);
         var (start, length) = field == null ? (0, 0) : (field.SelectionStart, field.SelectionLength);
         keepForm?.Invoke(); RefreshPage();
-        if (at >= 0 && body.Controls.OfType<TextBox>().ElementAtOrDefault(at) is { } next && next != field)
+        if (at >= 0 && Everything.OfType<TextBox>().ElementAtOrDefault(at) is { } next && next != field)
         {
             next.Select(); next.Select(Math.Min(start, next.TextLength), Math.Min(length, Math.Max(0, next.TextLength - start)));
         }

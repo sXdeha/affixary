@@ -12,7 +12,7 @@ internal sealed class OverlayClose : Form
     internal OverlayClose(Popup parent)
     {
         popup = parent;
-        shown = new Eased(this);
+        shown = new Eased(this); row = new Eased(this);
         lights = [.. Enum.GetValues<Tool>().Select(_ => new Eased(this))];
         AccessibleName = Words.CloseOverlay;
         AccessibleRole = AccessibleRole.PushButton;
@@ -64,6 +64,8 @@ internal sealed class OverlayClose : Form
     internal float TestOpen => shown.Now;
     internal Rectangle TestCross => Rect(0);
     internal Rectangle TestKey => Rect(DetailOffset);
+    internal Rectangle TestExplainRect => ExplainRect;
+    internal Rectangle TestPin => Rect(PinOffset);
     #endif
     float Open => popup.Bridge || Pointed ? 1 : shown.Now;
     void Over(Tool tool)
@@ -84,7 +86,10 @@ internal sealed class OverlayClose : Form
         return Rectangle.FromLTRB(popupBounds.Left + D(10), button.Top, button.Right, bottom);
     }
 
-    int Head => popup.ExplainRow ? Math.Min(Height, D(30)) : Height;
+    int Head => Math.Min(Height, D(30));
+    // The button belongs to the lower edge of the opened card. It comes when the card has its size, never on the way there.
+    bool Row => popup.ExplainRow && popup.Stands && Height > D(90);
+    readonly Eased row;
     string ExplainText => popup.ExplainBusy ? Words.Explaining : Words.ExplainWhy;
     Rectangle ExplainRect
     {
@@ -98,7 +103,8 @@ internal sealed class OverlayClose : Form
     (Size Size, Rectangle Button, float Orb) shaped;
     internal void Shape()
     {
-        var button = popup.ExplainRow ? ExplainRect : Rectangle.Empty;
+        var button = Row ? ExplainRect : Rectangle.Empty;
+        row.Go(button.IsEmpty ? 0 : 1, button.IsEmpty ? 1 : 200);
         float hole = popup.OrbPlace?.R ?? 0;
         if (shaped == (Size, button, hole)) return;
         shaped = (Size, button, hole);
@@ -126,7 +132,7 @@ internal sealed class OverlayClose : Form
     {
         if (!Bounds.Contains(screen)) return false;
         var p = new Point(screen.X - Left, screen.Y - Top);
-        return p.Y < Head || popup.ExplainRow && ExplainRect.Contains(p);
+        return p.Y < Head || Row && ExplainRect.Contains(p);
     }
 
     internal void Align()
@@ -162,7 +168,7 @@ internal sealed class OverlayClose : Form
     Tool Hit(Point p)
     {
         if (!ClientRectangle.Contains(p)) return Tool.None;
-        if (p.Y >= Head) return popup.ExplainRow && ExplainRect.Contains(p) ? Tool.Explain : Tool.None;
+        if (p.Y >= Head) return Row && ExplainRect.Contains(p) ? Tool.Explain : Tool.None;
         if (Rect(0).Contains(p)) return Tool.Close;
         if (Rect(PinOffset).Contains(p)) return Tool.Pin;
         if (popup.Bridge && ImportRect.Contains(p)) return Tool.Import;
@@ -243,7 +249,7 @@ internal sealed class OverlayClose : Form
     #endif
 
     #if VERIFY_UI
-    internal bool HasExplain => popup.ExplainRow && Region != null && Region.IsVisible(new Point(ExplainRect.X + 4, ExplainRect.Y + 4)) && !Region.IsVisible(new Point(ExplainRect.X + 4, ExplainRect.Y - 4));
+    internal bool HasExplain => Row && Region != null && Region.IsVisible(new Point(ExplainRect.X + 4, ExplainRect.Y + 4)) && !Region.IsVisible(new Point(ExplainRect.X + 4, ExplainRect.Y - 4));
     internal void TestExplain()
     {
         var r = ExplainRect; int x = r.X + r.Width / 2, y = r.Y + r.Height / 2;
@@ -262,7 +268,7 @@ internal sealed class OverlayClose : Form
         {
             using var fill = new SolidBrush(down ? Hex(0x451D1D) : Color.FromArgb((int)(255 * hot), Hex(0x281414)));
             float side = Math.Min(rect.Width, rect.Height) - 3 * d;
-            g.FillEllipse(fill, rect.X + (rect.Width - side) / 2, rect.Y + (rect.Height - side) / 2, side, side);
+            g.FillEllipse(fill, rect.X + (rect.Width - 1 - side) / 2, rect.Y + (rect.Height - 1 - side) / 2, side, side);
         }
         using var pen = new Pen(Obsidian.Mix(Obsidian.InkMuted, Obsidian.Sell, hot), 1.4f * d) { StartCap = LineCap.Round, EndCap = LineCap.Round };
         float x = rect.Left + rect.Width / 2f - 0.5f, y = rect.Top + rect.Height / 2f - 0.5f, r = d * 4.5f;
@@ -291,14 +297,21 @@ internal sealed class OverlayClose : Form
             bool gold = face == Gold || face == Obsidian.AccentLight;
             Orb.Plate(g, new RectangleF(r.X, r.Y, r.Width - 1, r.Height - 1), r.Height / 2f, popup.PanelDpi / 96f, face == Obsidian.PillHover || face == Obsidian.AccentLight ? 1 : 0, 0, 1, gold ? Gold : edge);
         }
-        if (popup.ExplainRow)
+        if (whole ? popup.ExplainRow && popup.Stands : Row)
         {
-            var r = ExplainRect;
+            var r = ExplainRect; var place = Rectangle.Inflate(r, D(3), D(3));
             bool busy = popup.ExplainBusy;
             using var wordFont = Obsidian.CreateFont(D(13), true);
             if (pressed && down == Tool.Explain) r.Inflate(-D(1), -D(1));
             Pill(r, Obsidian.Mix(Obsidian.Pill, Obsidian.PillHover, busy ? 0 : Lit(Tool.Explain)));
             Draw(g, ExplainText, wordFont, r, busy ? Obsidian.InkMuted : Obsidian.Ink, false, true);
+            if (!whole && row.Now < 1)
+            {
+                using var bare = new Bitmap(place.Width, place.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+                using (var on = Graphics.FromImage(bare)) popup.PaintGround(on, new Point(D(10) + place.X, D(4) + place.Y), false);
+                using var veil = new System.Drawing.Imaging.ImageAttributes(); veil.SetColorMatrix(new() { Matrix33 = 1 - row.Now });
+                g.DrawImage(bare, place, 0, 0, place.Width, place.Height, GraphicsUnit.Pixel, veil);
+            }
         }
 
         // The mark of the application. Its light breathes while an answer is on its way.
@@ -310,9 +323,9 @@ internal sealed class OverlayClose : Form
             {
                 var kr = new Rectangle(Rect(DetailOffset).X + 1, D(4), D(Side) - 2, Height - D(8));
                 if (full) Pill(kr, Obsidian.Mix(Obsidian.Pill, Obsidian.PillHover, Lit(Tool.Details)), popup.Expanded ? Gold : null);
-                Draw(g, "F8", monoSmall, kr, popup.Expanded ? Obsidian.Ink : full ? Obsidian.InkSoft : Obsidian.InkMuted, false, true);
+                DrawMiddle(g, "F8", monoSmall, kr, popup.Expanded ? Obsidian.Ink : full ? Obsidian.InkSoft : Obsidian.InkMuted);
             }
-            if (popup.Pages > 1) Draw(g, popup.Number + "/" + popup.Pages, monoBody, new Rectangle(Rect(PrevOffset).Right - D(4), 0, Rect(NextOffset).Left - Rect(PrevOffset).Right + D(8), Height), White, false, true);
+            if (popup.Pages > 1) DrawMiddle(g, popup.Number + "/" + popup.Pages, monoBody, new Rectangle(Rect(PrevOffset).Right - D(4), 0, Rect(NextOffset).Left - Rect(PrevOffset).Right + D(8), Height), White);
             if (popup.Pinned) Pin(g, Rect(PinOffset).X);
             PaintIcon(g, Rect(0), full ? Lit(Tool.Close) : 0, full && pressed && down == Tool.Close);
         }
@@ -322,9 +335,9 @@ internal sealed class OverlayClose : Form
             {
                 using var brush = new SolidBrush(popup.Pinned ? Color.FromArgb(40, Gold) : Color.FromArgb((int)(255 * Lit(Tool.Pin)), Obsidian.Elevated));
                 int side = Math.Min(D(Side) - 2, Height - D(6));
-                g.FillEllipse(brush, x + (D(Side) - side) / 2, (Height - side) / 2, side, side);
+                g.FillEllipse(brush, x + (D(Side) - side) / 2f, (Height - side) / 2f, side - 1, side - 1);
             }
-            int s = D(17); Orb.Sign(g, popup.Pinned ? "\uE77A" : "\uE718", new(x + (D(Side) - s) / 2, (Height - s) / 2, s, s), popup.Pinned ? Gold : Obsidian.Mix(Obsidian.InkSoft, Obsidian.Ink, Lit(Tool.Pin)));
+            Orb.Sign(g, popup.Pinned ? "\uE77A" : "\uE718", new RectangleF(x, 0, D(Side), Height), popup.Pinned ? Gold : Obsidian.Mix(Obsidian.InkSoft, Obsidian.Ink, Lit(Tool.Pin)), D(17));
         }
         void State(Graphics g)
         {
@@ -351,9 +364,9 @@ internal sealed class OverlayClose : Form
             {
                 var r = Rect(offset);
                 bool left = offset == PrevOffset;
-                int x = r.X + r.Width / 2, y = Height / 2, d = D(4) * (left ? -1 : 1);
+                float x = r.X + (r.Width - 1) / 2f, y = (Height - 1) / 2f, d = D(4) * (left ? -1 : 1);
                 using var arrow = new Pen(Obsidian.Mix(Obsidian.InkSoft, White, Lit(left ? Tool.Prev : Tool.Next)), Math.Max(1.4f, 1.5f * Height / 30f)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-                g.DrawLines(arrow, [new Point(x - d / 2, y - D(4)), new Point(x + d / 2, y), new Point(x - d / 2, y + D(4))]);
+                g.DrawLines(arrow, (PointF[])[new(x - d / 2, y - D(4)), new(x + d / 2, y), new(x - d / 2, y + D(4))]);
             }
             if (!popup.Pinned) Pin(g, Rect(PinOffset).X);
         }

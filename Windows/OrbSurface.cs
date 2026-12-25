@@ -280,10 +280,10 @@ internal static partial class Orb
     // ---- Signs -----------------------------------------------------------------------------------------------------
 
     /// <summary>The signs of the buttons, cut with a chisel instead of taken from the symbol font. Unknown ones come from the font.</summary>
-    internal static bool Sign(Graphics g, string sign, Rectangle box, Color ink)
+    internal static bool Sign(Graphics g, string sign, RectangleF box, Color ink, float size = 0)
     {
         if (sign.Length != 1) return false;
-        float s = Math.Min(box.Width, box.Height), cx = box.X + box.Width / 2f, cy = box.Y + box.Height / 2f, u = Math.Clamp(s / 18f, .7f, 3);
+        float s = size > 0 ? size : Math.Min(box.Width, box.Height), cx = box.X + box.Width / 2f, cy = box.Y + box.Height / 2f, u = Math.Clamp(s / 18f, .7f, 3);
         if (sign[0] is '\uE718' or '\uE77A') u *= .82f;
         var state = g.Save(); Smooth(g);
         using var pen = new Pen(ink, 1.35f * u) { LineJoin = LineJoin.Miter, StartCap = LineCap.Flat, EndCap = LineCap.Flat };
@@ -313,17 +313,19 @@ internal static partial class Orb
                 g.DrawLines(pen, (PointF[])[new(cx + 2 * u, cy - 4.2f * u), new(cx - 2.2f * u, cy), new(cx + 2 * u, cy + 4.2f * u)]);
                 break;
             case '\uE70D': // open
-                g.DrawLines(pen, (PointF[])[new(cx - 4.2f * u, cy - 2 * u), new(cx, cy + 2.2f * u), new(cx + 4.2f * u, cy - 2 * u)]);
+                g.DrawLines(pen, (PointF[])[new(cx - 4.2f * u, cy - 2.3f * u), new(cx, cy + 1.9f * u), new(cx + 4.2f * u, cy - 2.3f * u)]);
                 break;
             case '\uE718': case '\uE77A': // pin, and pinned
             {
-                g.TranslateTransform(cx, cy); if (sign[0] == '\uE718') g.RotateTransform(40);
+                // The leaning pin is heavier on one side. What is seen of it stands in the middle, not the point it turns around.
+                g.TranslateTransform(cx, cy); if (sign[0] == '\uE718') { g.TranslateTransform(-.95f * u, .95f * u); g.RotateTransform(40); } else g.TranslateTransform(0, .35f * u);
                 PointF[] head = [new(-3 * u, -7 * u), new(3 * u, -7 * u), new(2.2f * u, -1.4f * u), new(4.4f * u, 1.4f * u), new(-4.4f * u, 1.4f * u), new(-2.2f * u, -1.4f * u)];
                 if (sign[0] == '\uE77A') g.FillPolygon(fill, head); else g.DrawPolygon(pen, head);
                 g.FillPolygon(fill, (PointF[])[new(-.8f * u, 1.4f * u), new(.8f * u, 1.4f * u), new(0, 7.6f * u)]);
                 break;
             }
             case '\uE896': // a new version
+                cy -= .35f * u;
                 g.DrawLine(pen, cx, cy - 7 * u, cx, cy + 1 * u);
                 g.FillPolygon(fill, (PointF[])[new(cx - 4.2f * u, cy - .8f * u), new(cx + 4.2f * u, cy - .8f * u), new(cx, cy + 4.4f * u)]);
                 g.DrawLine(pen, cx - 5.6f * u, cy + 7 * u, cx + 5.6f * u, cy + 7 * u);

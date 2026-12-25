@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.21.1
+
+- **Icons sit where they should.** The pin and the F8 key on the card are centered now, and so are the other icons that were slightly off.
+- **The tabs stay put.** In Settings, Build and History the bar at the top no longer moves when you scroll the page.
+- **No more cut text.** The level line under your character name stays whole while the window changes to compact and back.
+- **No more flicker on the card.** "See why" used to jump to the top for a split second when the card opened. It now fades in at its own place.
+
 ## 1.21.0
 
 **Finding your way**

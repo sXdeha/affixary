@@ -249,6 +249,8 @@ internal sealed class Backdrop : IDisposable
     // While this is set the light under one page is a plain color, so that page can be printed without it. Everything else keeps
     // its light: Windows may ask any other part of the window to paint in the middle of the printing.
     internal static (Control Page, Color Ink)? Flat;
+    // A part of the window that follows a change of color, printed into a finished picture.
+    internal static Control? Settled;
     internal Canvas? Copy() => now?.Clone();
     // The finished light copied into an empty picture whose corner stands at the given place.
     internal void Fill(Canvas into, Point at)
@@ -303,7 +305,7 @@ internal sealed class Backdrop : IDisposable
         for (Control? p = c; p != null; p = p.Parent)
         {
             if (Flat is { } plain && plain.Page == p) { g.Clear(plain.Ink); return; }
-            page |= p is PageHost;
+            page |= p is PageHost || p == Settled;
             if (p is Form) { if (p is Home { Light: { } light }) { light.Paint(g, new(x, y), !page); return; } if (p is Form box && dialogs.TryGetValue(box, out var now) && now is { IsDisposed: false, Light: { } lit }) { lit.Paint(g, new(x, y)); return; } break; }
             if (p is Sheet { Light: { } own } s) { var at = s.Parent == null ? s.Origin : s.Location; own.Paint(g, new(x + at.X, y + at.Y)); return; }
             x += p.Left; y += p.Top;
@@ -328,7 +330,8 @@ internal sealed class PageHost : Panel
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int SetWindowLongW(IntPtr window, int index, int value);
     // The light stays still while the page moves over it, whoever has moved the page.
     internal PageScroll? Glide;
-    protected override void OnControlAdded(ControlEventArgs e) { base.OnControlAdded(e); if (e.Control is { } c) c.LocationChanged += (_, _) => { if (Glide is not { Active: true }) Invalidate(true); }; }
+    internal Action? Moved;
+    protected override void OnControlAdded(ControlEventArgs e) { base.OnControlAdded(e); if (e.Control is { } c) c.LocationChanged += (_, _) => { Moved?.Invoke(); if (Glide is not { Active: true }) Invalidate(true); }; }
     protected override void OnSizeChanged(EventArgs e) { Glide?.Stop(); base.OnSizeChanged(e); }
     // Windows brings the focused control back into view after every layout, also when the player has just scrolled away from it.
     // Only a key that moves the focus may move the page.

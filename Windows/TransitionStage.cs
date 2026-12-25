@@ -78,6 +78,15 @@ internal sealed partial class TransitionStage : Control
     }
 
     // The picture on screen: the running change, or the page with the light around it.
+    // The bar with the choices stands above the page and does not scroll with it.
+    internal Func<Sheet?>? Rail;
+    void Crown(Canvas shot, Control page, Rectangle region, Backdrop light)
+    {
+        if (region.Y >= page.Top || Rail?.Invoke() is not { IsDisposed: false, IsHandleCreated: true } rail) return;
+        using (var g = Graphics.FromImage(shot.Image)) { g.SetClip(new Rectangle(0, 0, region.Width, page.Top - region.Y)); light.Paint(g, region.Location); }
+        Backdrop.Settled = rail;
+        try { shot.Print(rail, new(rail.Left - region.X, rail.Top - region.Y)); } finally { Backdrop.Settled = null; }
+    }
     internal Canvas? Shoot(Control page, Rectangle region, Backdrop light, bool live, bool tall = false)
     {
         if (page.IsDisposed || !page.IsHandleCreated || region.Width <= 0 || region.Height <= 0) return null;
@@ -105,6 +114,7 @@ internal sealed partial class TransitionStage : Control
                     g.SetClip(new Rectangle(0, end, region.Width, region.Height - end));
                     light.Paint(g, region.Location);
                 }
+                Crown(shot, page, region, light);
                 return shot;
             }
             var target = page.Bounds; target.Offset(-region.X, -region.Y);
@@ -123,6 +133,7 @@ internal sealed partial class TransitionStage : Control
                 using var g = Graphics.FromImage(shot.Image);
                 g.SetClip(strip); light.Paint(g, region.Location); glass.Draw(g, strip);
             }
+            Crown(shot, page, region, light);
             return shot;
         }
         catch (Exception e) when (e is ArgumentException or ExternalException or InvalidOperationException) { shot.Dispose(); return null; }

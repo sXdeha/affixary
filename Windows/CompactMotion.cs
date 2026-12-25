@@ -305,12 +305,17 @@ internal sealed partial class Home
         var size = Extent; int top = nav.Height, bar = 0;
         Canvas Ground(Rectangle area) { var c = new Canvas(area.Width, area.Height); Light.Fill(c, area.Location); return c; }
         // The whole page, also what the window is too low to show.
-        var room = body.Bounds; room.Offset(host.Location); room = Rectangle.Intersect(room, new(0, top - size.Height / 2, size.Width, size.Height * 2 + 400));
+        var room = body.Bounds; room.Offset(host.Location); if (rail != null) room = Rectangle.Union(room, rail.Bounds); room = Rectangle.Intersect(room, new(0, top - size.Height / 2, size.Width, size.Height * 2 + 400));
         Portrait.Layer? page = null, dockLayer = null, strip = null;
         if (room is { Width: > 0, Height: > 0 })
         {
             using var under = Ground(room); var full = under.Clone();
             full.Print(body, new(host.Left + body.Left - room.X, host.Top + body.Top - room.Y));
+            if (rail != null)
+            {
+                for (int y = 0; y < Math.Min(full.H, host.Top - room.Y); y++) under.Row(y).CopyTo(full.Row(y));
+                full.Print(rail, new(rail.Left - room.X, rail.Top - room.Y));
+            }
             page = new(Lens.Portrait.Lift(full, under), room.Location);
         }
         if (GlassBar.Of(host) is { Visible: true, Width: > 0, Height: > 0 } glass && glass.Parent is { } holder)
@@ -334,13 +339,13 @@ internal sealed partial class Home
         var bars = bare.Clone(); bars.Print(nav, Point.Empty);
         foreach (var b in corner) bars.Print(b, new(b.Left - nav.Left, b.Top - nav.Top));
         var menu = Lens.Portrait.Lift(bars, ruled); var rule = Lens.Portrait.Lift(ruled, bare); bare.Dispose();
-        var (ends, points, floor) = Groups(); var (waist, foot) = Verse();
+        var (ends, points, floor, who) = Groups(); var (waist, foot) = Verse();
         return new()
         {
             W = size.Width, H = size.Height, Nav = top, Bar = bar, Dpi = UiDpi, Wide = D(LayoutWidth), Heart = Heart(top), Waist = waist, Foot = foot, Round = DockPage && body.Globe is { } orb ? orb.R : 0, Flex = body.Flex,
             Mid = nav.Controls.OfType<ActionButton>().Where(b => b.Kind is "nav" or "navOn").Average(b => b.Top + b.Height / 2f),
             Light = Light.Copy() is { } light ? new(light, new(Light.Center.X - light.W / 2, Light.Center.Y - light.H / 2)) : null,
-            Body = page, Strip = strip, Dock = dockLayer, Rule = new(rule, Point.Empty), Menu = new(menu, Point.Empty), Ends = ends, Points = points, Floor = floor
+            Body = page, Strip = strip, Dock = dockLayer, Rule = new(rule, Point.Empty), Menu = new(menu, Point.Empty), Ends = ends, Points = points, Floor = floor, Who = who
         };
     }
 }

@@ -92,6 +92,28 @@ internal static class Theme
         TextRenderer.DrawText(g, text, font, rect, color, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis |
             TextFormatFlags.VerticalCenter | TextFormatFlags.PreserveGraphicsTranslateTransform | (right ? TextFormatFlags.Right : center ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left));
     }
+    // A short sign made of letters, such as the name of a key. A font leaves more room above its letters than below them,
+    // here the letters themselves stand in the middle.
+    static readonly Dictionary<(string, string, float, bool), Point> leans = [];
+    internal static void DrawMiddle(Graphics g, string text, Font font, Rectangle rect, Color color)
+    {
+        const TextFormatFlags plain = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsTranslateTransform;
+        var size = TextRenderer.MeasureText(text, font, Size.Empty, plain);
+        var key = (text, font.Name, font.Size, font.Bold);
+        if (!leans.TryGetValue(key, out var ink))
+        {
+            // Twice the middle of what is seen, counted from the corner of the text.
+            using var shot = new Bitmap(size.Width + 8, size.Height + 8, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+            using (var on = Graphics.FromImage(shot)) { on.Clear(Color.Black); TextRenderer.DrawText(on, text, font, new Point(4, 4), Color.White, plain); }
+            int left = shot.Width, top = shot.Height, right = -1, bottom = -1;
+            for (int y = 0; y < shot.Height; y++) for (int x = 0; x < shot.Width; x++) if (shot.GetPixel(x, y).G > 90) { left = Math.Min(left, x); right = Math.Max(right, x); top = Math.Min(top, y); bottom = Math.Max(bottom, y); }
+            ink = right < 0 ? new(size.Width, size.Height) : new(left + right + 1 - 8, top + bottom + 1 - 8);
+            if (leans.Count > 200) leans.Clear();
+            leans[key] = ink;
+        }
+        int Half(int twice) => (int)Math.Floor(twice / 2d);
+        TextRenderer.DrawText(g, text, font, new Point(Half(rect.X * 2 + rect.Width - ink.X), Half(rect.Y * 2 + rect.Height - ink.Y)), color, plain);
+    }
     #if VERIFY_UI
     // Every text that did not fit where it was drawn. Names of items may be long, a sentence of the application may not be cut.
     internal static HashSet<string>? Cuts;
@@ -579,8 +601,10 @@ internal class ActionButton : Button
             Color rest = Mix(Obsidian.InkSoft, White, near), lit = Mix(Obsidian.AccentLight, White, .35f * near);
             Orb.Plate(g, plate, plate.Height / 2, u, light, pressAmt, near);
             if (focus) { using var ring = new Pen(Gold, Math.Max(1f, 1.5f * u)); g.DrawPath(ring, shape); }
+            var sign = Mix(rest, lit, open);
+            if (Orb.Sign(g, Symbol, ClientRectangle, sign, D(16))) return;
             using var cog = Face(D(15), false, Obsidian.IconFamily);
-            Draw(g, Symbol, cog, new Rectangle((Width - D(16)) / 2, 0, D(16), Height), Mix(rest, lit, open), false, true);
+            Draw(g, Symbol, cog, ClientRectangle, sign, false, true);
             return;
         }
 
@@ -659,6 +683,7 @@ internal class ActionButton : Button
         var rect = ClientRectangle;
         if (Symbol != "")
         {
+            if (Text.Length == 0 && Orb.Sign(g, Symbol, ClientRectangle, fg, D(16))) return;
             int left = Text.Length == 0 ? (Width - D(16)) / 2 : Math.Max(D(6), (Width - D(20) - TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPadding).Width) / 2);
             using var sym = Face(D(15), false, Obsidian.IconFamily);
             Draw(g, Symbol, sym, new Rectangle(left, rect.Y, D(16), Height), fg, false, true);
@@ -691,9 +716,12 @@ internal sealed partial class Sheet : Panel
 {
     // The menu of the window: where it is empty, the window itself is under the pointer.
     internal bool Bar;
+    // What a turn of the wheel means here, where it is not the page itself.
+    internal Action<Message>? Turn;
     protected override void WndProc(ref Message m)
     {
         if (Bar && m.Msg == 0x0084) { m.Result = (IntPtr)(-1); return; }
+        if (m.Msg == 0x020A && Turn is { } turn) { turn(m); m.Result = 0; return; }
         base.WndProc(ref m);
     }
     public readonly int ScaleDpi;

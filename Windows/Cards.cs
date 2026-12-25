@@ -146,13 +146,46 @@ internal sealed partial class Home
         return end;
     }
 
+    // The bar of a section above its page, and the one that is just being made.
+    Sheet? rail, coming;
+    Eased? edge;
+    const int RailRoom = 44;
+    static bool Railed(int page) => page == 4 || Together(page).Length > 0;
+    int RailSpace => Railed(Page) ? D((Compact ? 10 : 20) + RailRoom) : 0;
+    Sheet MakeRail(int x, int width)
+    {
+        var bar = new Sheet(UiDpi, Black, app.Fonts) { W = width, Bounds = new(D(x), D(NavHeight), D(width), RailSpace) };
+        bar.Turn = m => { if (host is { IsHandleCreated: true }) SendMessageW(host.Handle, m.Msg, m.WParam, m.LParam); };
+        // A line of metal closes the bar as soon as something of the page has gone under it.
+        var line = new Eased(bar);
+        bar.Behind(g => { if (line.Now > .01f) Orb.Rule(g, 0, bar.Width, bar.Height - 2, UiDpi / 96f, .5f * line.Now); });
+        comingEdge = line;
+        return bar;
+    }
+    Eased? comingEdge;
+    void PlaceRail()
+    {
+        var old = rail; rail = coming; coming = null; edge = comingEdge; comingEdge = null;
+        if (rail != null)
+        {
+            // Before the page for the eye and for the Tab key.
+            Controls.Add(rail); Controls.SetChildIndex(rail, Controls.GetChildIndex(host)); rail.TabIndex = host.TabIndex; Edge();
+        }
+        if (old != null) { Controls.Remove(old); old.Dispose(); }
+        rail?.Update();
+    }
+    void Edge() => edge?.Go(host.AutoScrollPosition.Y < 0 ? 1 : 0, 160);
+    IEnumerable<Control> Everything => (rail?.Controls.Cast<Control>() ?? []).Concat(body.Controls.Cast<Control>());
+
     // Page choices as one centered bar, sized by their names.
     ActionButton[] Tabs(string id, int y, IReadOnlyList<string> labels, int active, Action<int> pick, int h = 36)
     {
         var sizes = labels.Select(t => body.Measure(t, 13, true) + (Compact ? 26 : 38)).ToArray();
         int w = Math.Min(W, sizes.Sum() + 6);
-        var made = body.Choices(id, (W - w) / 2, y, w, labels, active, pick, h, sizes);
-        for (int i = 0; i < made.Length; i++) { made[i].Font = body.FontAt(13, i == active); made[i].Faces = (body.FontAt(13), body.FontAt(13, true)); }
+        // The pages of a section have their choices on a bar of their own, which stays where it is while the page scrolls.
+        var on = coming ?? body; if (coming != null) y += Compact ? 10 : 20;
+        var made = on.Choices(id, (W - w) / 2, y, w, labels, active, pick, h, sizes);
+        for (int i = 0; i < made.Length; i++) { made[i].Font = on.FontAt(13, i == active); made[i].Faces = (on.FontAt(13), on.FontAt(13, true)); }
         return made;
     }
 

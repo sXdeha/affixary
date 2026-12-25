@@ -21,7 +21,7 @@ internal sealed partial class Home : Form
     // Types a model and a key into the settings and presses the button below them.
     internal void TestKey(string model, string key)
     {
-        body.Controls.OfType<ActionButton>().Single(b => b.Text == Words.SettingsCatAi || b.AccessibleName == Words.SettingsCatAi).Exercise();
+        Everything.OfType<ActionButton>().Single(b => b.Text == Words.SettingsCatAi || b.AccessibleName == Words.SettingsCatAi).Exercise();
         var boxes = body.Controls.OfType<TextBox>().ToArray();
         boxes.Single(b => b.AccessibleName == Words.ModelId).Text = model;
         boxes.Single(b => b.AccessibleName == Words.ApiKey).Text = key;
@@ -177,8 +177,8 @@ internal sealed partial class Home : Form
     internal void TestControls(Action<bool, string> check)
     {
         _ = Handle; ready = true; Go(0);
-        ActionButton Find(string label) => body.Controls.OfType<ActionButton>().Concat(nav.Controls.OfType<ActionButton>()).Single(b => b.AccessibleName == label);
-        check(Find(Words.TurnOnSending).Enabled && !QueueSelected && !body.Controls.OfType<ActionButton>().Any(b => b.Kind.StartsWith("seg")), "empty state offers the one missing step with no inactive tabs");
+        ActionButton Find(string label) => Everything.OfType<ActionButton>().Concat(nav.Controls.OfType<ActionButton>()).Single(b => b.AccessibleName == label);
+        check(Find(Words.TurnOnSending).Enabled && !QueueSelected && !Everything.OfType<ActionButton>().Any(b => b.Kind.StartsWith("seg")), "empty state offers the one missing step with no inactive tabs");
         var previousNav = nav;
         check(!body.Controls.OfType<ActionButton>().Any(b => b.AccessibleName == Words.MoreActions), "nothing hides in a menu on the empty page");
         Find(Words.CompareVendor(false)).Exercise(); RefreshPage();
@@ -205,7 +205,7 @@ internal sealed partial class Home : Form
         check(nav.Controls.OfType<ActionButton>().Count(b => b.Kind.StartsWith("nav")) == 3 && Section(5) == 7 && Section(9) == 8 && Section(10) == 4, "three primary destinations and contextual tools");
         nav.Controls.OfType<ActionButton>().Single(b => b.AccessibleName == Words.Settings).Exercise();
         check(Page == 4 && SettingsCategory == 0 && !body.Controls.OfType<ActionButton>().Any(b => b.Text == Words.OpenDiagnostics) &&
-            body.Controls.OfType<ActionButton>().Count(b => b.Kind.StartsWith("seg") && b.Top < D(40)) == 6 && Find(Words.SettingsCatSystem).Enabled &&
+            Everything.OfType<ActionButton>().Count(b => b.Kind.StartsWith("seg") && b.Parent == rail) == 6 && Find(Words.SettingsCatSystem).Enabled &&
             Find(Words.SettingsCatGeneral).Kind == "segOn" &&
             !body.Controls.OfType<ActionButton>().Any(b => b.Text == Words.Advanced),
             "gear opens General category with six tabs in one bar and no legacy Advanced tab");
@@ -287,6 +287,7 @@ internal sealed partial class Home : Form
         nav.CreateControl(); body.CreateControl();
         nav.DrawToBitmap(image, nav.Bounds);
         body.DrawToBitmap(image, new Rectangle(origin, body.Size));
+        if (rail is { } bar) { Controls.Remove(bar); bar.Light = Light; bar.Origin = bar.Location; bar.CreateControl(); bar.DrawToBitmap(image, bar.Bounds); }
         DrawDock(image, false);
         using (var canvas = Graphics.FromImage(image)) foreach (var b in corner) b.Stand(canvas);
         nav.Dispose(); body.Dispose(); ready = false;
@@ -309,6 +310,7 @@ internal sealed partial class Home : Form
         to.DrawImage(shot, new Rectangle(dock.Left, dock.Top + top, dock.Width, dock.Height - top), new Rectangle(0, top, dock.Width, dock.Height - top), GraphicsUnit.Pixel);
     }
     internal GearDock TestDock => dock;
+    internal Sheet? TestRail => rail;
     internal void TestSlot(string slot) => EquipSlot = slot;
     internal TransitionStage TestStage => Stage();
     internal void TestStep(int n) { pendingStageKind = StageTransitionKind.ItemTurn; pendingStageDir = Math.Sign(n); replyIndex += n; RefreshPage(); }
@@ -406,7 +408,7 @@ internal sealed partial class Home : Form
 
     internal void ExerciseSettingsFlow(Action<Action, int> step)
     {
-        ActionButton? FindBtn(string text) => body.Controls.OfType<ActionButton>().FirstOrDefault(b => b.Text == text || b.AccessibleName == text);
+        ActionButton? FindBtn(string text) => Everything.OfType<ActionButton>().FirstOrDefault(b => b.Text == text || b.AccessibleName == text);
         ObsidianSwitch? FindSw(string name) => body.Controls.OfType<ObsidianSwitch>().FirstOrDefault(s => s.AccessibleName == name);
         // 1. Switch General -> AI -> Overlay (sliding underline + directional content crossfade)
         step(() => FindBtn(Words.SettingsCatAi)?.Exercise(), 380);
@@ -445,6 +447,7 @@ internal sealed partial class Home : Form
         }
         // True Windows DWM screen Z-order: host underneath, nav header, then active TransitionStage on top
         PaintChild(host);
+        PaintChild(rail);
         PaintChild(nav);
         PaintChild(stage);
         DrawDock(target, true);
@@ -486,8 +489,8 @@ internal sealed partial class Home : Form
     float DockScale => DockFor(Extent);
     int DockSpace => DockPage ? (int)Math.Ceiling(GearDock.Reserve * DockScale) : 0;
     // Where the margin is narrower than the scroll bar, the page moves aside for it.
-    int Beside(int left) => body.Height + D(Compact ? 10 : 20) <= HostBounds().Height ? left : Math.Max(0, Math.Min(left, Extent.Width - SystemInformation.VerticalScrollBarWidth - body.Width));
-    Rectangle HostBounds() => new(0, D(NavHeight), Extent.Width, Math.Max(1, Extent.Height - D(NavHeight) - DockSpace));
+    int Beside(int left) => body.Height + D(Compact ? 10 : 20) <= HostBounds().Height + RailSpace ? left : Math.Max(0, Math.Min(left, Extent.Width - SystemInformation.VerticalScrollBarWidth - body.Width));
+    Rectangle HostBounds() => new(0, D(NavHeight) + RailSpace, Extent.Width, Math.Max(1, Extent.Height - D(NavHeight) - RailSpace - DockSpace));
     string dockSlot = "";
     Color? dockInk;
 
@@ -557,6 +560,7 @@ internal sealed partial class Home : Form
     void Relight()
     {
         if (nav is { IsDisposed: false }) nav.Invalidate(true);
+        if (rail is { IsDisposed: false }) rail.Invalidate(true);
         foreach (var b in corner) b.Invalidate();
     }
     // The line of the menu and its stone run on behind the buttons of the window.
@@ -730,7 +734,7 @@ internal sealed partial class Home : Form
     TransitionStage Stage()
     {
         if (stage is { IsDisposed: false }) return stage;
-        stage = new TransitionStage { Above = dock };
+        stage = new TransitionStage { Above = dock, Rail = () => rail };
         stage.Step = t =>
         {
             if (IsDisposed || Disposing) return;
@@ -852,7 +856,7 @@ internal sealed partial class Home : Form
 
         stage = Stage();
         // The bar with the pages of a section stays in place, everything else plays over the whole page and under the dock.
-        int keep = stageKind == StageTransitionKind.SettingsTab && (Page == 4 || Together(Page).Length > 0) && host!.AutoScrollPosition.Y == 0 ? D((Compact ? 10 : 20) + 44) : 0;
+        int keep = rail != null && !resized && Railed(Page) && (lastPage == Page || Together(Page).Contains(lastPage)) ? RailSpace : 0;
         var region = Moving(keep);
         MotionClock.Mark("begin");
         StopArrival();
@@ -879,7 +883,7 @@ internal sealed partial class Home : Form
         SuspendLayout();
         if (nav != null && !nav.IsDisposed && body != null && !body.IsDisposed)
         {
-            foreach (Control c in body.Controls) hints.SetToolTip(c, null);
+            foreach (Control c in Everything) hints.SetToolTip(c, null);
         }
         else hints.RemoveAll();
 
@@ -893,14 +897,12 @@ internal sealed partial class Home : Form
             DarkScroll(host);
             Controls.Add(host);
             host.Glide = new PageScroll(host, room => Stage().Shoot(host, room, Light, live: false, tall: true), room => TransitionStage.Ground(room, Light), dock) { Moved = dock.Touch, Rested = KeepStrip };
-            Controls.Add(host.Glide);
+            Controls.Add(host.Glide); host.Moved = Edge;
         }
-        else if (host.Bounds != hostBounds)
-        {
-            host.Bounds = hostBounds;
-        }
+        var stood = host.Bounds;
 
         MotionClock.SetRedraw(host, false);
+        if (host.Bounds != hostBounds) host.Bounds = hostBounds;
         var oldBody = body;
         // On a page about the same thing only a number that has changed may turn.
         (string, string)[] known = Page != 0 && lastPage == Page && oldBody != null ? [.. oldBody.Numbers.Select(n => (n.Label, n.Text))] : [];
@@ -910,7 +912,8 @@ internal sealed partial class Home : Form
             // The same page stays where the player has scrolled it. Something new starts at the top.
             int kept = lastPage == Page && !resized && !morphing && !news && (stageKind is null or StageTransitionKind.Unfold or StageTransitionKind.SoftCrossfade) ? host.AutoScrollPosition.Y : 0;
             if (lastPage != Page) { host.AutoScrollPosition = Point.Empty; if (!Together(Page).Contains(lastPage)) Sheet.ForgetPlaces(); }
-            body = new Sheet(UiDpi, Black, app.Fonts) { W = width, Location = new Point(D(padX), D(Compact ? 10 : 20) + kept), Width = D(width) };
+            body = new Sheet(UiDpi, Black, app.Fonts) { W = width, Location = new Point(D(padX), D(Compact ? 10 : 20) - RailSpace + kept), Width = D(width) };
+            coming = Railed(Page) ? MakeRail(padX, width) : null;
             if (lastPage == Page && oldBody is { IsDisposed: false }) body.InheritBars(oldBody);
             pendingReveal = null;
             pendingRevealMs = Obsidian.DurNavMs;
@@ -940,6 +943,7 @@ internal sealed partial class Home : Form
             Light.Set(PageGlow(), UiDpi, LightCenter);
             MotionClock.Mark("light");
             host.Controls.Add(body);
+            PlaceRail();
             if (oldBody != null && !oldBody.IsDisposed)
             {
                 host.Controls.Remove(oldBody);
@@ -952,6 +956,7 @@ internal sealed partial class Home : Form
             // A page that could not be drawn leaves the previous one in place instead of a half built window.
             if (!complete)
             {
+                coming?.Dispose(); coming = null; host.Bounds = stood;
                 if (body != oldBody) { host.Controls.Remove(body); body!.Dispose(); body = oldBody!; }
                 if (covered) stage.Cancel(); else before?.Dispose();
             }
@@ -1060,6 +1065,8 @@ internal sealed partial class Home : Form
         if (!stageStarted) { Light.Blend(1); Relight(); KeepStrip(); dock.Invalidate(); }
 
         if (Visible && !navFromKeyboard) body.ReleaseMarkers(!stageStarted ? null : m => region.Y > host.Top && !region.Contains(Seat(m)) || stage.Holes.Contains(Inside(Seat(m))));
+        // The bar above the page is seen all the time while the page below it changes, elsewhere it comes in with the page.
+        if (Visible && !navFromKeyboard) rail?.ReleaseMarkers(!stageStarted || keep > 0 ? null : _ => false);
         Rectangle Seat(Sheet.Marker m) => new(PointToClient(body.PointToScreen(m.Area.Location)), m.Area.Size);
         if (pendingReveal is Rectangle bars && !navFromKeyboard)
             // The bars start to fill while the page is still arriving, so both read as one movement.

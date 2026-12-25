@@ -141,6 +141,7 @@ internal static class VerifyWindow
             for (int calm = 0; calm < 6; calm++) { Until(() => !MotionClock.Active, 6000); Until(() => false, 60); if (!MotionClock.Active) break; }
             var paints = new Paints(); Application.AddMessageFilter(paints);
             var from = home.Location; long begun = System.Diagnostics.Stopwatch.GetTimestamp();
+            using (var calmly = Shot(home)) calmly.Save(Path.Combine(folder, $"window-calm-{page}.png"));
             SendMessageW(home.Handle, 0x0231, 0, 0);
             for (int i = 1; i <= 60; i++) { SetWindowPos(home.Handle, 0, from.X + i, from.Y + i / 2, home.Width, home.Height, 0x0014); Application.DoEvents(); }
             double ms = System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds / 60;
@@ -296,13 +297,14 @@ internal static class VerifyWindow
             home.Go(page, fromKeyboard: true); Until(() => !MotionClock.Active, 3000);
             int calm = home.TestBody.ScaleDpi, logo = Mark(home), worst = 0, most = 0; home.TestRelays.Clear();
             var steps = new List<double>();
+            using (var calmly = Shot(home)) calmly.Save(Path.Combine(folder, $"window-calm-{page}.png"));
             SendMessageW(home.Handle, 0x0231, 0, 0);
             for (int i = 1; i <= 60; i++)
             {
                 long begun = System.Diagnostics.Stopwatch.GetTimestamp();
                 home.Bounds = new(rest.X, rest.Y, rest.Width + (i <= 30 ? i : 60 - i) * 16, rest.Height); Application.DoEvents();
                 steps.Add(System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds);
-                if (home.TestMorph != null) { worst = Math.Max(worst, Math.Abs(Mark(home) - logo)); most = Math.Max(most, home.TestBody.ScaleDpi - calm); }
+                if (home.TestMorph != null) { int seen = Math.Abs(Mark(home) - logo); if (seen > 1 && worst <= 1) using (var odd = Shot(home)) odd.Save(Path.Combine(folder, $"window-odd-{page}.png")); worst = Math.Max(worst, seen); most = Math.Max(most, home.TestBody.ScaleDpi - calm); }
                 if (i == 30) using (var broad = Shot(home)) broad.Save(Path.Combine(folder, $"window-wide-{page}{(where.Length > 2 ? "-compact" : "")}.png"));
                 Thread.Sleep(4);
             }
@@ -417,7 +419,7 @@ internal static class VerifyWindow
     static void Search(Home home, Session app, string folder, string where, Action<bool, string> check)
     {
         home.Go(8, fromKeyboard: true); Until(() => false, 60);
-        TextBox Box() => home.TestBody.Controls.OfType<TextBox>().Single();
+        TextBox Box() => home.TestRail!.Controls.OfType<TextBox>().Single();
         int Rows() => home.TestBody.Controls.OfType<ActionButton>().Count(b => b.Text == Words.Inspect);
         check(Rows() == 3 && (Box() as CueBox)?.Cue == Words.SearchItems, "the history has a field for names " + where);
         home.SearchHistory(); Box().Text = "gale";

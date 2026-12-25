@@ -273,7 +273,7 @@ internal readonly record struct Quiet(string Text, Action? Run = null, Color? In
 internal sealed partial class Home
 {
     // The space a page has before it needs to scroll.
-    int Room => Logical(host.Height) - (Compact ? 10 : 20) - 6;
+    int Room => Logical(host.Height + RailSpace) - (Compact ? 10 : 20) - 6;
 
     // Text buttons in one centered line. They wrap only when the window is too narrow for them.
     List<ActionButton> QuietRow(int y, IReadOnlyList<Quiet> items, out int bottom, int cx = -1, int maxW = -1)

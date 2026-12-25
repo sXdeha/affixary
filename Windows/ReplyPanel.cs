@@ -9,7 +9,12 @@ internal sealed partial class Popup
     internal int ContactMs => ReducedFadeOnly || show == null ? 0 : (int)show.Lands - 12;
     LootReply? Explained => HasCards && !Demo && !Standalone ? cards[index] : null;
     // The closed card says what to do. Asking for the reasons belongs to the open one.
+    #if VERIFY_UI
+    internal bool TestRow;
+    internal bool ExplainRow => Expanded && (TestRow || Explained is { } r && app.Explainable(r));
+    #else
     internal bool ExplainRow => Expanded && Explained is { } r && app.Explainable(r);
+    #endif
     internal bool ExplainBusy => Explained is { } r && app.Explaining && ReferenceEquals(app.ExplainFor, r);
     internal void Explain() { if (Explained is { } r) _ = app.Explain(r); }
     internal void RefreshExplanation()
@@ -154,6 +159,8 @@ internal sealed partial class Popup
         MotionClock.Unsubscribe(motionHandler);
     }
 
+    // The card has the size it is going to have.
+    internal bool Stands => !morphing || Size == boundsGoal.Size;
     void MovePairAtomic(Rectangle popupBounds, bool sizeChanged)
     {
         if (Dismiss is { IsDisposed: false, IsHandleCreated: true } d)
@@ -360,7 +367,7 @@ internal sealed partial class Popup
             var bounds = new Rectangle(nx, ny, nw, nh);
             if (Bounds != bounds) MovePairAtomic(bounds, sizeChanged: Size != bounds.Size);
             needPaint = true;
-            if (done) { morphing = false; Dismiss?.Invalidate(); }
+            if (done) { morphing = false; Dismiss?.Shape(); Dismiss?.Invalidate(); }
         }
         if (noticeAccentActive)
         {
@@ -621,7 +628,7 @@ internal sealed partial class Popup
             morphing = false;
             MovePairAtomic(goal, Size != goal.Size);
         }
-        Dismiss?.Invalidate(); Invalidate();
+        Dismiss?.Shape(); Dismiss?.Invalidate(); Invalidate();
     }
     // The next card to be shown has just been judged, so it arrives with everything a new panel has.
     bool freshCard;

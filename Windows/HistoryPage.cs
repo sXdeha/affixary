@@ -10,7 +10,7 @@ internal sealed partial class Home
     TextBox? finder;
     #if VERIFY_UI
     internal void TestHistory(bool changes) { if (changes != showChanges) TestTab(changes ? Vendors ? 2 : 1 : 0).Exercise(); }
-    internal ActionButton TestTab(int i) => body.Controls.OfType<ActionButton>().Where(b => b.Kind is "seg" or "segOn").ElementAt(i);
+    internal ActionButton TestTab(int i) => Everything.OfType<ActionButton>().Where(b => b.Kind is "seg" or "segOn").ElementAt(i);
     internal void TestSettings(int category) { settingsCategory = category; settingsMore = false; RefreshPage(); }
     #endif
     internal void SearchHistory()
@@ -117,23 +117,26 @@ internal sealed partial class Home
     void Finder(int y)
     {
         // The bar stands in the middle, what it leaves on the right belongs to the field.
-        int bar = Logical(body.Markers[0].Area.Width), w = Math.Min(196, (W - bar) / 2 - 14), x = W - w;
+        var bar = coming!;
+        int choices = Logical(bar.Markers[0].Area.Width), w = Math.Min(196, (W - choices) / 2 - 14), x = W - w;
         if (w < 96) return;
+        y += Compact ? 10 : 20;
         var area = new Rectangle(D(x), D(y + 2), D(w) - 1, D(32) - 1);
         bool focused = false;
-        body.Draws(g =>
+        bar.Draws(g =>
         {
-            body.Fielded(g, area, focused);
+            bar.Fielded(g, area, focused);
             using var mark = Face(D(14), false, Obsidian.IconFamily);
             Draw(g, Glyph[2], mark, new Rectangle(area.X + D(8), area.Y, D(18), area.Height), focused ? Gold : Obsidian.InkMuted, false, true);
         });
-        var box = finder = body.Add(new CueBox
+        var box = finder = bar.Add(new CueBox
         {
-            Text = historyQuery, Font = body.FontAt(13), BorderStyle = BorderStyle.None, BackColor = Obsidian.Surface, ForeColor = White,
+            Text = historyQuery, Font = bar.FontAt(13), BorderStyle = BorderStyle.None, BackColor = Obsidian.Surface, ForeColor = White,
             Cue = Words.SearchItems, AccessibleName = Words.SearchItems, MaxLength = 60
         }, x + 32, y + 9, w - 42, 18);
-        void Light(bool on) { focused = on; if (!body.IsDisposed) body.Invalidate(Rectangle.Inflate(area, D(4), D(4))); }
+        void Light(bool on) { focused = on; if (!bar.IsDisposed) bar.Invalidate(Rectangle.Inflate(area, D(4), D(4))); }
         box.Enter += (_, _) => Light(true); box.Leave += (_, _) => Light(false);
+        bar.Click += (_, _) => { if (box.Focused) ActiveControl = null; };
         body.Click += (_, _) => { if (box.Focused) ActiveControl = null; };
         box.KeyDown += (_, e) =>
         {

@@ -13,7 +13,7 @@ internal static class VerifySeams
         ("home", 0, 0), ("gear", 1, 0), ("profile", 3, 0), ("set0", 4, 0), ("set1", 4, 1), ("set2", 4, 2), ("set3", 4, 3), ("set4", 4, 4), ("set5", 4, 5),
         ("gaps", 5, 0), ("skills", 12, 0), ("guide", 13, 0), ("build", 7, 0), ("history", 8, 0), ("changes", 8, 1), ("session", 9, 0), ("health", 10, 0)
     ];
-    static Bitmap Shot(Home home)
+    internal static Bitmap Shot(Home home)
     {
         Application.DoEvents();
         using var whole = new Bitmap(home.Width, home.Height);
@@ -110,7 +110,7 @@ internal static class VerifySeams
                     if (page == 8) home.TestHistory(tab == 1);
                     Rest();
                     using (var shot = Shot(home)) shot.Save(Path.Combine(folder, $"seam-{name}-{(small ? "small" : dpi)}.png"));
-                    string menu = Boxes(home, home.TestNav, home.TestNav.Controls.Cast<Control>().Concat(home.Corner)), sheet = Boxes(home, home.TestBody, home.TestBody.Controls.Cast<Control>());
+                    string menu = Boxes(home, home.TestNav, home.TestNav.Controls.Cast<Control>().Concat(home.Corner)), sheet = Boxes(home, home.TestBody, home.TestBody.Controls.Cast<Control>()) + (home.TestRail is { } rail ? Boxes(home, rail, rail.Controls.Cast<Control>()) : "");
                     { string bar = Bar(home, dpi); check(bar == "", $"the light of the bar stands right on {name} {where} {bar}"); }
                     check(menu == "", $"nothing on the menu stands in a box of its own on {name} {where} {menu}");
                     check(sheet == "", $"nothing on the page stands in a box of its own on {name} {where} {sheet}");
@@ -224,7 +224,7 @@ internal static class VerifySeams
                 }
                 // The dock and the orb lie over the pictures.
                 var seen = new Rectangle(0, 0, first.Width, Math.Min(first.Height, (home.TestDock.Visible ? home.TestDock.Top : home.ClientSize.Height) - stage.Top - 40));
-                if (bar) check(stage.Top >= home.TestBody.RectangleToScreen(home.TestBody.Markers[0].Area).Bottom - home.PointToScreen(Point.Empty).Y, "the bar with the choices is not covered " + name);
+                if (bar) check(stage.Top >= home.TestRail.RectangleToScreen(home.TestRail!.Markers[0].Area).Bottom - home.PointToScreen(Point.Empty).Y, "the bar with the choices is not covered " + name);
                 if (home.TestBody.Globe == null) { int other = Apart(was, stage.Location, first, seen, 8); check(other < 40, $"it starts from what was on screen: {name} {other} {off}"); }
                 int miss = Apart(end, Point.Empty, last, new(Point.Empty, last.Size), 6); check(miss < 12, $"it ends in the finished page: {name} {miss}");
                 stage.TestResume(); Rest();
@@ -280,7 +280,7 @@ internal static class VerifySeams
             home.RefreshPage(); check(!stage.IsAnimating, "the same page again moves nothing");
             // From somewhere else straight into a category: one movement, not two.
             home.Go(0, fromKeyboard: false); Rest(); home.OpenSettings(2);
-            check(home.TestBody.Markers.Count > 0 && Until(() => stage.IsAnimating, 1500), "a category opens with the settings"); Rest();
+            check(home.TestRail!.Markers.Count > 0 && Until(() => stage.IsAnimating, 1500), "a category opens with the settings"); Rest();
             // A box that is ticked fills up instead of jumping.
             home.Go(3, fromKeyboard: false); Rest();
             var box = home.TestBody.Controls.OfType<ObsidianCheck>().First(); float middle = -1; box.Checked = !box.Checked;
@@ -292,10 +292,10 @@ internal static class VerifySeams
             check(stage.IsAnimating, "a choice in the middle of a change takes over");
             // In the window itself the real bar is seen between the pictures, with its pill on the way.
             Rest(); home.TestTab(1).Exercise(); float way = -1;
-            Until(() => { var pill = home.TestBody.Markers[0]; way = pill.X; return way > home.TestTab(0).Left + 12 && way < home.TestTab(1).Left - 6; }, 1500);
+            Until(() => { var pill = home.TestRail!.Markers[0]; way = pill.X; return way > home.TestTab(0).Left + 12 && way < home.TestTab(1).Left - 6; }, 1500);
             using (var real = Shot(home)) real.Save(Path.Combine(folder, "flow-real.png"));
             check(way > home.TestTab(0).Left + 12 && way < home.TestTab(1).Left - 6 && stage.Holes.Count == 0, $"the pill glides between the choices {way:0}");
-            Rest(); home.TestTab(0).Exercise(); Rest(); check(Math.Abs(home.TestBody.Markers[0].X - home.TestTab(0).Left) <= 4 && !MotionClock.Active, "and comes to rest at its place");
+            Rest(); home.TestTab(0).Exercise(); Rest(); check(Math.Abs(home.TestRail!.Markers[0].X - home.TestTab(0).Left) <= 4 && !MotionClock.Active, "and comes to rest at its place");
             // The dock leaves and returns with the page. It never vanishes or appears within a few frames.
             foreach (var (from, to) in new[] { (7, 8), (8, 0) })
             {

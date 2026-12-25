@@ -64,7 +64,7 @@ internal static class VerifyPolish {
             ("card",()=>Panel(folder,check)),("news",()=>News(folder,check)),
             ("gear",()=>{foreach(float unit in new[]{1f,1.25f,1.5f,2f,.8f})Dock(folder,check,unit);Marks(check);Knob(folder,check);Frames(folder,check);Resize(folder,check);}),
             ("filled",()=>Filled(folder,check)),("window",()=>VerifyWindow.Run(folder,check)),("looks",()=>VerifyLooks.Run(folder,check)),
-            ("seams",()=>VerifySeams.Run(folder,check)),("dock",()=>VerifySeams.Dock(folder,check)),("flow",()=>VerifySeams.Flow(folder,check)),("words",()=>Whole(folder,check))};
+            ("seams",()=>VerifySeams.Run(folder,check)),("dock",()=>VerifySeams.Dock(folder,check)),("flow",()=>VerifySeams.Flow(folder,check)),("words",()=>Whole(folder,check)),("middle",()=>VerifyMiddle.Run(folder,check))};
         var only=(Environment.GetEnvironmentVariable("LENS_ONLY")??"").Split(',',StringSplitOptions.RemoveEmptyEntries);
         foreach(var part in parts)if(only.Length==0 || only.Contains(part.Name))part.Run();
     }
