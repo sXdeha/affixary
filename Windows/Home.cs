@@ -36,7 +36,7 @@ internal sealed partial class Home : Form
     // Text and spacing grow and shrink with the window, see WindowPull.cs.
     int UiDpi => DpiFor(Extent);
     int PlainDpi => Compact ? (int)Math.Round(BaseDpi * .9) : BaseDpi;
-    bool Compact => S.CompactView;
+    internal bool Compact => S.CompactView;
     int D(int n) => (int)Math.Round(n * UiDpi / 96d);
     int Logical(int px) => (int)Math.Round(px * 96d / UiDpi);
     internal int Page { get; private set; }
@@ -144,6 +144,7 @@ internal sealed partial class Home : Form
 
     FormWindowState lastWindowState;
     Size fullSize;
+    int lastDpi;
     void FitWindow(Rectangle area, bool minimumOnly = false, Size? size = null)
     {
         MinimumSize = Smallest(area);
@@ -783,7 +784,7 @@ internal sealed partial class Home : Form
         // The page is laid out as soon as the hand on the edge rests.
         if (morph is { Pulled: true } && !morphing) return;
         if (pressing) { pageWaits = true; SyncNavigation(); return; }
-        pageWaits = false; laid = Extent;
+        pageWaits = false; bool resized = laid != Extent || lastDpi != UiDpi; laid = Extent; lastDpi = UiDpi;
         StopSampling();
         keepForm = null;
 
@@ -913,9 +914,9 @@ internal sealed partial class Home : Form
         PlaceDock(navFromKeyboard);
         MotionClock.Mark("dock placed");
         strip?.Dispose(); strip = null;
-        // Beside the middle a wide window is always black and stays as it is.
+        // Beside the middle a wide window is always black and stays as it is. In another size the middle was elsewhere.
         var middle = Moving(); middle.Offset(-host.Left, -host.Top);
-        if (lastPage < 0 || middle.Width >= host.Width || host.VerticalScroll.Visible) host.Invalidate(true);
+        if (resized || lastPage < 0 || middle.Width >= host.Width || host.VerticalScroll.Visible) host.Invalidate(true);
         else { host.Invalidate(middle, false); body.Invalidate(true); }
 
         if (pendingReveal is Rectangle && !navFromKeyboard) body.PrepareReveal();

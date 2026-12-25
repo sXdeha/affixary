@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.19.3
+
+- **Fixed the nearly black picture while going full screen on HDR screens.** If HDR is on in Windows, the window went dark on the way and came back at the end. It now looks the same as on any other screen.
+- Going full screen no longer leaves a cut-off piece of the smaller page at the left edge. It was easiest to see from the compact view.
+
 ## 1.19.2
 
 - **Full screen is truly smooth now.** The graphics card moves the window, so it follows the full rate of your screen. It starts right away, nothing tears at the end, and a second click on the way turns it around. The compact view uses the same movement.

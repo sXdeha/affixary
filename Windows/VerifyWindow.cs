@@ -18,6 +18,14 @@ internal static class VerifyWindow
         using (var g = Graphics.FromImage(shot)) g.DrawImage(all, home.Left - at.X, home.Top - at.Y);
         return shot;
     }
+    // The page exactly as it stands in the window. PrintWindow may ask for a new one and then hides what was left over.
+    static Bitmap Kept(Home home)
+    {
+        var page = home.TestBody.Parent!; var shot = new Bitmap(page.ClientSize.Width, page.ClientSize.Height);
+        using var from = Graphics.FromHwnd(page.Handle); using var g = Graphics.FromImage(shot); var a = from.GetHdc(); var b = g.GetHdc();
+        BitBlt(b, 0, 0, shot.Width, shot.Height, a, 0, 0, 0x00CC0020); g.ReleaseHdc(b); from.ReleaseHdc(a); return shot;
+    }
+    [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int fx, int fy, uint how);
     const string Boots = "Item Class: Boots\nRarity: Rare\nStorm Trail\nLeather Boots\n--------\nEvasion Rating: 33\n--------\nItem Level: 31\n--------\n+10 to maximum Life\n+30% to Fire Resistance";
 
     internal static void Run(string folder, Action<bool, string> check)
@@ -70,7 +78,7 @@ internal static class VerifyWindow
         app.Window = home; home.Show();
         Until(() => false, 700); var side = Screen.AllScreens[^1].Bounds; home.Bounds = new(side.X + 250, side.Y + 400, 1300, 560);
         if (!side.Contains(home.Bounds)) throw new InvalidOperationException("The window is not where it is filmed");
-        home.Opacity = 1; Until(() => false, 1200);
+        home.Opacity = 1; home.AllowTransparency = false; Until(() => false, 1200); // a window that was ever transparent is repainted by Windows more often
         File.WriteAllText(Path.Combine(folder, "film.txt"), string.Join("\n", Screen.AllScreens.Select(s => $"{s.Bounds} {s.Primary}")) + $"\nside {side} home {home.Bounds} dpi {home.DeviceDpi} {home.WindowState} visible {home.Visible}\n");
         foreach (string act in new[] { "fills", "back", "turns", "small", "large" })
         {
@@ -139,7 +147,7 @@ internal static class VerifyWindow
             SendMessageW(home.Handle, 0x0232, 0, 0); Application.DoEvents(); Application.RemoveMessageFilter(paints);
             File.AppendAllText(Path.Combine(folder, "window.txt"), $"move {where}: {ms:0.00} ms a step, {paints.Count} paints\n");
             check(paints.Count <= 4 && home.Location == new Point(from.X + 60, from.Y + 30), $"a window that is moved is not painted again {where}: {paints.Count} paints, {ms:0.00} ms a step");
-            if (page == 0 && !small) Fills(home, folder, check);
+            if (page == 0) Fills(home, folder, check);
             home.Close();
         }
     }
@@ -151,7 +159,28 @@ internal static class VerifyWindow
             string where = on ? "to the whole monitor" : "back";
             home.Corner[1].Run();
             if (home.TestFlight is not { } way) { check(false, "the window moves by itself " + where); return; }
+            // Windows gets a finished picture. A half transparent one is mixed in another way on an HDR screen and turns dark.
+            foreach (double place in new[] { .3, .97 })
+            {
+                Until(() => way.TestPlace >= place, 1000); way.TestPause(); way.TestAsk = true; Until(() => !way.TestAsk, 1000);
+                // A mark at the edge of the page stands for whatever the small page had there.
+                using (var g = Graphics.FromHwnd(home.TestBody.Parent!.Handle)) g.FillRectangle(Brushes.White, 2, 60, 14, 60);
+                var (points, wide, area) = way.TestSeen; int open = 0, light = 0;
+                for (int y = area.Top + 10; y < area.Bottom - 10; y += 3) for (int x = area.Left + 10; x < area.Right - 10; x += 3) { uint p = points[y * wide + x]; if (p >> 24 != 255) open++; if ((p >> 8 & 255) > 150) light++; }
+                check(open == 0 && light > 60, $"the picture on the way is whole and bright {where} at {place}: {open} open, {light} bright");
+                way.TestResume();
+            }
             Until(() => home.TestArrived, 4000); GetClientRect(home.Handle, out var end);
+            // Nothing of the page in its earlier size may be left beside the new one.
+            Until(() => !MotionClock.Active, 3000); DwmFlush(); DwmFlush();
+            using (var stands = Kept(home))
+            {
+                home.Invalidate(true); home.Refresh(); foreach (Control c in home.Controls) c.Refresh(); Until(() => false, 60);
+                using var fresh = Kept(home); int left = 0;
+                for (int y = 0; y < fresh.Height; y += 2) for (int x = 0; x < fresh.Width; x += 2) if (Math.Abs(fresh.GetPixel(x, y).G - stands.GetPixel(x, y).G) > 24) left++;
+                stands.Save(Path.Combine(folder, $"window-stands-{(on ? "full" : "back")}{(home.Compact ? "-compact" : "")}.png"));
+                check(left == 0, $"nothing of the old page is left {where}{(home.Compact ? " compact" : "")}: {left}");
+            }
             var beats = way.TestBeats; double worst = beats.Zip(beats.Skip(1)).Max(b => b.Second.At - b.First.At), all = beats[^1].At - beats[0].At;
             File.AppendAllText(Path.Combine(folder, "window.txt"), $"{where}: {beats.Count} pictures, one every {all / beats.Count:0.0} ms, longest wait {worst:0.0} ms\n");
             check(way.Trouble == null, $"nothing goes wrong on the way {where} {way.Trouble}");

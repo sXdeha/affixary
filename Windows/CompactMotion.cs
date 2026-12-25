@@ -155,7 +155,7 @@ internal sealed partial class Home
         ResizeContent(true);
         PaintNow();
     }
-    void PaintNow() => RedrawWindow(Handle, IntPtr.Zero, IntPtr.Zero, 0x0180); // UPDATENOW | ALLCHILDREN
+    void PaintNow() => RedrawWindow(Handle, IntPtr.Zero, IntPtr.Zero, 0x0185); // INVALIDATE | ERASE | UPDATENOW | ALLCHILDREN
     struct Placement { public int Length, Flags, Show, MinX, MinY, MaxX, MaxY, Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] static extern bool SetWindowPlacement(IntPtr hwnd, ref Placement placement);
     [DllImport("user32.dll")] static extern int GetSystemMetricsForDpi(int index, int dpi);

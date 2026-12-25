@@ -88,46 +88,32 @@ internal sealed class Flight : NativeWindow, IDisposable
         return (window, pose, corner + (cornerEnd - corner) * t);
     }
 
-    sealed class Actor(IntPtr group, IntPtr effect, Dictionary<Portrait.Layer, IntPtr> surfaces)
+    // One of the two pages: its pictures on the graphics card.
+    static Dictionary<Portrait.Layer, Compositor.Sheet> Cast(Compositor stage, Portrait of)
     {
-        internal readonly IntPtr Group = group, Effect = effect; internal IntPtr Floor; internal readonly List<IntPtr> Visuals = []; internal readonly List<Portrait.Layer?> Shows = [];
-        internal readonly Dictionary<Portrait.Layer, IntPtr> Surfaces = surfaces;
-    }
-    Actor Cast(Compositor stage, Portrait of, IntPtr root, IntPtr below, IntPtr ink)
-    {
-        var made = new Actor(stage.Visual(), stage.Effect(), []);
-        Compositor.Wear(made.Group, made.Effect); Compositor.Add(root, made.Group, below);
-        // Each picture has its own black ground. Light has no body, so without it the picture underneath would shine through.
-        var floor = stage.Visual(); made.Floor = floor; Compositor.Content(floor, ink); Compositor.Place(floor, pane.Width / 8f, pane.Height / 8f, 0, 0); Compositor.Add(made.Group, floor, 0);
-        foreach (var layer in of.Layers) made.Surfaces[layer] = stage.Surface(layer.Image);
+        var made = new Dictionary<Portrait.Layer, Compositor.Sheet>();
+        foreach (var layer in of.Layers) made[layer] = stage.Picture(layer.Image.W, layer.Image.H, layer.Image);
         return made;
     }
-    static void Show(Compositor stage, Actor actor, Portrait of, in Pose pose, Rectangle window, Rectangle pane)
+    static void Show(Compositor stage, Portrait of, Dictionary<Portrait.Layer, Compositor.Sheet> pictures, in Compositor.Sheet ink, in Pose pose, Rectangle window, float round)
     {
-        var parts = of.Parts(pose); float dx = window.X - pane.X, dy = window.Y - pane.Y;
-        for (int i = 0; i < Math.Max(parts.Count, actor.Visuals.Count); i++)
+        stage.Draw(ink, window.Left, window.Top, window.Right, window.Bottom, window.Width, window.Height, window.Left, window.Top, window, round, 1);
+        foreach (var p in of.Parts(pose))
         {
-            if (i == actor.Visuals.Count) { var v = stage.Visual(); Compositor.Add(actor.Group, v, i > 0 ? actor.Visuals[i - 1] : actor.Floor); actor.Visuals.Add(v); actor.Shows.Add(null); }
-            var part = i < parts.Count ? parts[i] : default;
-            if (actor.Shows[i] != part.Of) { Compositor.Content(actor.Visuals[i], part.Of is { } layer ? actor.Surfaces[layer] : 0); actor.Shows[i] = part.Of; }
-            if (part.Of == null) continue;
-            Compositor.Place(actor.Visuals[i], part.Kx, part.Ky, part.X + dx, part.Y + dy);
-            Compositor.Cut(actor.Visuals[i], part.Left, part.Top, part.Right, part.Bottom);
+            float x = window.X + p.X, y = window.Y + p.Y;
+            stage.Draw(pictures[p.Of], x + p.Left * p.Kx, y + p.Top * p.Ky, x + p.Right * p.Kx, y + p.Bottom * p.Ky, p.Kx, p.Ky, x, y, window, round, 1);
         }
     }
     void Run()
     {
-        Compositor? stage = null; var free = new List<IntPtr>(); Actor? a = null, b = null; bool whole = false;
+        Compositor? stage = null; Compositor.Screen? screen = null; Dictionary<Portrait.Layer, Compositor.Sheet>? a = null, b = null; Compositor.Sheet ink = default, mix = default; bool whole = false;
         try
         {
             stage = Compositor.Take();
             if (stage == null) return;
-            IntPtr target = stage.Target(Handle), root = stage.Visual(), frame = stage.Clip(), see = stage.Effect(), ink;
-            free.AddRange([target, root, frame, see]);
-            Compositor.Frame(root, frame); Compositor.Wear(root, see); Compositor.Fade(see, opacity);
-            using (var black = new Canvas(8, 8)) { for (int y = 0; y < 8; y++) black.Row(y).Fill(0xFF000000); ink = stage.Surface(black); free.Add(ink); }
-            a = Cast(stage, from, root, 0, ink);
-            Compositor.Root(target, root);
+            screen = stage.Open(Handle, pane.Width, pane.Height, opacity);
+            using (var black = new Canvas(1, 1)) { black.Row(0)[0] = 0xFF000000; ink = stage.Picture(1, 1, black); }
+            a = Cast(stage, from);
             since = MotionClock.NowMs;
             while (true)
             {
@@ -141,16 +127,26 @@ internal sealed class Flight : NativeWindow, IDisposable
                     // It ends when it stands and only the page that belongs there can be seen.
                     there = whole && !paused && place == aim && (aim == 1 ? show >= 1 : show <= 0);
                 }
-                if (next != null && b == null) b = Cast(stage, next, root, a.Group, ink);
-                Compositor.Shape(frame, window.Left - pane.Left, window.Top - pane.Top, window.Right - pane.Left, window.Bottom - pane.Top, round);
-                Compositor.Fade(a.Effect, show < 1 ? 1 : 0);
-                if (show < 1) Show(stage, a, from, pose, window, pane);
-                if (b != null) { Compositor.Fade(b.Effect, Obsidian.Ease(show)); if (show > 0) Show(stage, b, next!, pose, window, pane); }
-                stage.Commit(); stage.Wait();
+                if (next != null && b == null) b = Cast(stage, next);
+                window.Offset(-pane.X, -pane.Y);
+                bool mixed = b != null && show is > 0 and < 1;
+                if (mixed)
+                {
+                    // The new page is finished by itself first and then laid over the old one as a whole.
+                    if (mix.Image == 0) mix = stage.Picture(pane.Width, pane.Height);
+                    stage.Begin(mix.Desk, mix.W, mix.H); Show(stage, next!, b!, ink, pose, window, 0);
+                }
+                stage.Begin(screen.Desk, screen.W, screen.H);
+                if (b != null && show >= 1) Show(stage, next!, b, ink, pose, window, round); else Show(stage, from, a, ink, pose, window, round);
+                if (mixed) stage.Draw(mix, window.Left, window.Top, window.Right, window.Bottom, 1, 1, 0, 0, window, round, Obsidian.Ease(show));
                 #if VERIFY_UI
-                lock (TestBeats) TestBeats.Add((MotionClock.NowMs, window, show));
+                if (TestAsk) { TestSeen = (stage.TestRead(screen), screen.W, window); TestAsk = false; }
                 #endif
-                if (!whole) { whole = true; DwmFlush(); seen.Set(); }
+                Compositor.Present(screen);
+                #if VERIFY_UI
+                lock (TestBeats) TestBeats.Add((MotionClock.NowMs, window with { X = window.X + pane.X, Y = window.Y + pane.Y }, show));
+                #endif
+                if (!whole) { whole = true; DwmFlush(); DwmFlush(); seen.Set(); }
                 if (there) break;
             }
         }
@@ -161,8 +157,9 @@ internal sealed class Flight : NativeWindow, IDisposable
             if (whole && !stop) Land();
             else { over.Set(); seen.Set(); }
             leave.Wait(4000);
-            foreach (var actor in new[] { a, b }.OfType<Actor>()) { free.AddRange(actor.Visuals); free.AddRange(actor.Surfaces.Values); free.AddRange([actor.Group, actor.Effect, actor.Floor]); }
-            for (int i = 0; i < free.Count; i++) { var item = free[i]; Compositor.Free(ref item); }
+            foreach (var cast in new[] { a, b }) if (cast != null) foreach (var picture in cast.Values) { var p = picture; Compositor.Free(ref p); }
+            Compositor.Free(ref ink); Compositor.Free(ref mix);
+            if (screen != null) Compositor.Close(screen);
             if (stage != null) Compositor.Return(stage);
             over.Set(); gone.Set();
         }
@@ -182,6 +179,8 @@ internal sealed class Flight : NativeWindow, IDisposable
 
     #if VERIFY_UI
     internal readonly List<(double At, Rectangle Window, float Shown)> TestBeats = [];
+    internal volatile bool TestAsk;
+    internal (uint[] Points, int Wide, Rectangle Window) TestSeen;
     internal Rectangle Goal => goal;
     internal double Span => span;
     internal bool Moving => !over.IsSet && !quiet;
