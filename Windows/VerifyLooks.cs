@@ -127,9 +127,12 @@ internal static class VerifyLooks
         check(scroll is { Visible: true } && scroll.TestThumb.Height > 20, "a long page has a bar of its own");
         if (scroll != null)
         {
-            int top = (int)scroll.TestThumb.Y;
-            scroll.TestDrag(top + 6, top + 70);
-            check(scroll.TestThumb.Y > top + 50 && home.TestBody.Top < 0, "the bar can be pulled and the page follows");
+            // From the start to the middle. How far that is depends on the length of the page, which begins below the bar of the sections.
+            scroll.TestDrag((int)scroll.TestThumb.Y + 6, -500);
+            var rest = scroll.TestThumb; int start = home.TestBody.Top, end = scroll.Height - home.TestBody.Height, hand = (int)(scroll.Height - rest.Height - 2 * rest.Y) / 2;
+            scroll.TestDrag((int)rest.Y + 6, (int)rest.Y + 6 + hand);
+            check(end < start && hand > 15 && Math.Abs(scroll.TestThumb.Y - rest.Y - hand) <= 2 && Math.Abs(home.TestBody.Top - (start + end) / 2f) <= 4,
+                $"the bar can be pulled and the page follows {hand} {rest.Y} {scroll.TestThumb.Y} {start} {home.TestBody.Top} {end}");
             scroll.TestDrag((int)scroll.TestThumb.Y + 6, 5000); int down = home.TestBody.Top;
             scroll.TestDrag((int)scroll.TestThumb.Y + 6, 5100);
             check(scroll.TestThumb.Bottom <= scroll.Height && home.TestBody.Top == down, "the bar stops at the end");

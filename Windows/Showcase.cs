@@ -296,6 +296,15 @@ internal static class Showcase
             var cards = Replies();
             for (int i = 0; i < cards.Length; i++) { using var card = Panel(app, cards[i], 1.5f); card.Save(Path.Combine(folder, "card" + i + ".png"), ImageFormat.Png); Look("card" + i); }
             app.Replies.Clear(); app.AnswerText = ""; Page("empty", 0, 0); app.P.Skills.Clear(); app.P.CopiedGems.Clear(); app.P.TargetBuild = null; Page("noskills", 12, 0); Page("noguide", 13, 0);
+            // A weapon for both hands takes two items off, and its changes have the longest names.
+            app.S.UiLanguage = app.S.ReplyLanguage = "en"; Words.Apply(app.S);
+            string Blade(string kind, string name, int hit) => $"Item Class: {kind}\nRarity: Rare\n{name}\nTest Blade\n--------\nPhysical Damage: {hit}-{hit * 2}\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.50\n--------\nItem Level: 50\n--------\n+9 to Strength";
+            string both = "Main " + app.P.Set; app.P.Record(both, Reader.Parse(Blade("Daggers", "Pale Fang", 30))); app.P.Record("Off " + app.P.Set, Reader.Parse(Blade("Daggers", "Dusk Fang", 28)));
+            var great = Reader.Parse(Blade("Two Hand Swords", "Dire Edge", 90));
+            var heavy = new LootReply("Dire Edge", "KORU", "", "+108 Weapon DPS, +5 Life per Enemy hit", "10% Base Critical Hit Chance, 27 Life per Enemy killed") { Slot = both, Candidate = 1, Certainty = .98, Out = new("DISENCHANT", "Regal Shard", false) };
+            using (var pop = new Popup(app, Compare.All(app.P, great).First(r => r.Slot == both), "GPT  /  ", [heavy]) { TestOffscreen = true })
+            using (var card = pop.Whole(144)) card.Save(Path.Combine(folder, "card-both.png"), ImageFormat.Png);
+            Look("card-both");
             File.WriteAllLines(Path.Combine(folder, "cuts.txt"), cuts.Distinct());
         }
         catch (Exception e) { File.WriteAllText(Path.Combine(folder, "error.txt"), e.ToString()); }

@@ -68,6 +68,11 @@ public static class SpiritSense {
     static Gem[] Held(Profile p)=>p.Skills.Where(g=>!g.Support && Cost(g.Name)>0).ToArray();
     // Support gems can raise it, so this is the least that is reserved.
     public static int Reserved(Profile p)=>Held(p).Sum(g=>Cost(g.Name));
+    // A recorded gem may be out of use. When all of them together need more than the character can have, not all of them are active.
+    // Without a sheet the most is what the campaign gives and what is worn. A passive can add to it, then the card only says less.
+    const int Campaign=100;
+    internal static bool Active(Profile p)=>Reserved(p)<=(p.Totals.TryGetValue("Spirit",out int total)?total:
+        Campaign+LiveBuild.SlotsFor(p).Where(s=>p.Sources.GetValueOrDefault(s)!=AutoGear.Drop).Sum(s=>p.ReadSlot(s)?["Spirit"]??0));
     static double Change(Profile p,Item item,string slot)=>item.Unidentified || p.ReadSlot(slot) is not {Unidentified:false} worn || p.Sources.GetValueOrDefault(slot)==AutoGear.Drop?0:item["Spirit"]-worn["Spirit"];
     static string List(IReadOnlyList<string> names,bool en)=>names.Count<2?string.Concat(names):string.Join(", ",names.Take(names.Count-1))+(en?" and ":" ve ")+names[^1];
     // The line on the card. Empty when Spirit does not change enough to matter.
@@ -87,7 +92,7 @@ public static class SpiritSense {
         bool sure=!p.Estimated && p.Totals.TryGetValue("Spirit",out _);int left=sure?p.Totals["Spirit"]+change:0;
         if(sure && left<0)sure=false;
         string lost=en?sure?$"You lose {-change} Spirit and keep {left}.":$"You lose {-change} Spirit.":sure?$"{-change} Spirit gidiyor, {left} kalıyor.":$"{-change} Spirit gidiyor.";
-        if(held.Length==0)return lost+(en?" An active buff may turn off.":" Açık bir buff kapanabilir.");
+        if(held.Length==0 || !Active(p))return lost+(en?" An active buff may turn off.":" Açık bir buff kapanabilir.");
         string names=held.Length<4?List(held,en):en?$"Your {held.Length} tracked skills":$"Kayıtlı {held.Length} skill";
         return lost+" "+(en?$"{names} reserve{(held.Length==1?"s":"")} {used}.":$"{names} {used} Spirit tutuyor.")+
             (sure && left<used?en?held.Length==1?" It turns off.":" One of them turns off.":held.Length==1?" Bu buff kapanır.":" Biri kapanır.":"");
@@ -101,7 +106,8 @@ public static class SpiritSense {
         if(!p.Estimated && p.Totals.TryGetValue("Spirit",out int total))b.Append(CultureInfo.InvariantCulture,$" ({total} -> {total+change})");
         b.Append(en?". Spirit keeps permanent buffs and minions active, most buffs reserve 30, some 60 or 100.":". Spirit kalıcı buff'ları ve minion'ları açık tutar, çoğu buff 30, bazıları 60 veya 100 ister.");
         if(change>=Buff)b.Append(en?$" Room for {change/Buff} more buff{(change/Buff==1?"":"s")} at 30, but only if further buff gems are added. Spirit that nothing reserves usually gives no benefit.":$" 30'luk {change/Buff} buff'a daha yer açılır, ama yalnız yeni buff gem'i eklenirse. Hiçbir şeyin tutmadığı Spirit genelde fayda sağlamaz.");
-        if(Reserved(p) is >0 and var used)b.Append(en?$" Tracked skills reserve at least {used}: ":$" Kayıtlı skill'ler en az {used} tutuyor: ").Append(string.Join(", ",Held(p).Select(g=>g.Name))).Append('.');
+        if(Reserved(p) is >0 and var used)b.Append(!Active(p)?en?" Recorded skills that hold Spirit, not all of them can be active: ":" Spirit tutan kayıtlı skill'ler, hepsi aynı anda açık olamaz: ":
+            en?$" Tracked skills reserve at least {used}: ":$" Kayıtlı skill'ler en az {used} tutuyor: ").Append(string.Join(", ",Held(p).Select(g=>g.Name))).Append('.');
         return b.ToString();
     }
 }

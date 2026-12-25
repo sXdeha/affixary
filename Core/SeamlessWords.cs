@@ -50,6 +50,8 @@ public static partial class Words {
     public static string GearFineNote=>English?"Copy an item you found to compare it.":"Bulduğun eşyayı kopyalayıp karşılaştırabilirsin.";
     public static (string Text,bool Accent)[] GoalFirst=>English?[("First pick a ",false),("build goal",true)]:[("Önce bir ",false),("build hedefi",true),(" seç",false)];
     public static string GoalFirstNote=>English?"Items are judged for that goal.":"Eşyalar bu hedefe göre değerlendirilir.";
+    // A weapon for both hands takes two items off.
+    public static string WearingBoth(string main,string off)=>WearingNow(English?"Both hands":"İki el",main+", "+off);
     public static string WearingNow(string slot,string? worn)=>worn==null?slot:slot+(English?"   ·   wearing ":"   ·   takılı olan: ")+worn;
     public static string AllDifferences(int n)=>(English?"All changes":"Tüm farklar")+" ("+n+")";
     public static string FewerDifferences=>English?"Show fewer":"Daha az göster";

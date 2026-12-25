@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.21.3
+
+- **Spirit warnings you can trust.** If you have more buff skills recorded than your Spirit can hold, the card no longer acts as if all of them were active.
+- **No more white flash.** A white strip could show for a split second at the top of the card when the verdict arrived. It is gone.
+- **Stat names in full.** Long names such as Base Critical Hit Chance no longer end in three dots on the card.
+- **Two-handed weapons show both items you give up.** Compare one while you hold two weapons and the card names both.
+- **"See why" sticks to what changes.** A Resistance or Attribute that is the same on both items is not called a loss anymore.
+
 ## 1.21.2
 
 - **The card starts with what you would lose.** When it says no, the two losses that matter most for your character come first. They depend on your weapon and on where your Resistances stand.

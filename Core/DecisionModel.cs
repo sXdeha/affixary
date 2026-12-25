@@ -232,6 +232,7 @@ public static class DecisionModel {
         if(worn is {Weapon:true} && item.Weapon && Math.Round(item.Rate)!=Math.Round(worn.Rate))b.Append(item.Rate<worn.Rate?" The equipped weapon deals more damage. Never say or suggest that this item hits harder.":" This item deals more damage than the equipped weapon.");
         if(lost)b.Append($" The item is turned down because of what it takes away: {loss}{(next==""?"":" first, then "+next)}. The explanation must name {(next==""?"it":"both")}.");
         if(worn!=null && reply.With==null)b.Append(ItemFacts.Balance(p,item,worn,reply.Slot));
+        if(Same(About(p,item,reply)) is {Length:>0} same)b.Append(" Both items give the same ").Append(string.Join(", ",same.Select(ChatDraft.StatName).Select(n=>n.TrimEnd('%',' ')))).Append(". Do not mention it.");
         b.Append(" Speak of each stat only once and do not come back to it in the second sentence.");
         b.Append("\n").Append(openings[(int)(Mix(item.Raw)%(uint)openings.Count)])
             .Append(" Talk about this one item in a way that would not fit another item. Name a modifier only as part of such a statement. Never write a list of modifiers and never announce which modifiers are important or matter most for the build.\n")
@@ -257,7 +258,7 @@ public static class DecisionModel {
         foreach(string term in Terms)text=System.Text.RegularExpressions.Regex.Replace(text,@"\b"+term+@"\b",term,Loose);
         return text;
     }
-    static readonly System.Text.RegularExpressions.Regex Stock=new(@"en (?:önemli|kritik|değerli) (?:modifier|mod|özellik|stat)|(?:most important|key) (?:modifier|mod|stat)s?\b|modifiers? that matters? most|matters? most for (?:this|your) build",Loose);
+    static readonly System.Text.RegularExpressions.Regex Stock=new(@"en (?:önemli|kritik|değerli) (?:modifier|mod|özellik|stat)|(?:most important|key) (?:modifier|mod|stat)s?\b|modifiers? that matters? most|matters? most for (?:this|your) build|\buniquely\b",Loose);
     static bool Retold(string sentence,string? guard){
         if(string.IsNullOrEmpty(guard))return false;
         static HashSet<string> Words(string s)=>System.Text.RegularExpressions.Regex.Matches(s.ToLowerInvariant(),@"\p{L}{4,}").Select(m=>m.Value).ToHashSet();
@@ -277,6 +278,14 @@ public static class DecisionModel {
     static string Lines(Item i)=>System.Text.RegularExpressions.Regex.Replace(i.Raw,@"^(?:Item Class|Requires|Rarity):.*$","",System.Text.RegularExpressions.RegexOptions.Multiline);
     // What an explanation may speak of. A pair changes more than one slot, so nothing is held back there.
     public static Item?[] About(Profile p,Item item,LootReply reply)=>reply.With!=null || p.ReadSlot(reply.Slot) is not Item worn?[]:[item,worn,HandSwap.Falls(p,item,reply.Slot)];
+    // Stats that come from one line each and are on both sides in the same amount. The swap changes nothing there.
+    static readonly string[] Plain=[..Item.Res,..Item.Attr,"Spirit","Move %"];
+    static string[] Same(Item?[] about)=>about is [Item next,Item worn,..]?
+        [..Plain.Where(k=>next[k]!=0 && next[k]==worn[k]+(about.Length>2?about[2]?[k]??0:0))]:[];
+    static bool Unchanged(string sentence,string[] same,string? guard)=>same.Any(k=>{
+        var name=new System.Text.RegularExpressions.Regex(@"\b"+ChatDraft.StatName(k).TrimEnd('%',' ')+@"\b",Loose);
+        return name.IsMatch(sentence) && !name.IsMatch(guard??"");
+    });
     static bool Foreign(string sentence,Item[] about,string? guard){
         string text=string.Join("\n",about.Select(Lines))+"\n"+guard;
         return Subject.Any(x=>x.Said.IsMatch(sentence) && !x.On.IsMatch(text));
@@ -293,6 +302,8 @@ public static class DecisionModel {
             // A sentence about something that is on neither item has nothing to do with the choice.
             var seen=about.OfType<Item>().ToArray();
             if(seen.Length>0)kept=kept.Where(s=>!Foreign(s,seen,guard));
+            // Neither has one about a stat that both give in the same amount. It would call that a loss or a gain.
+            if(Same(about) is {Length:>0} same)kept=kept.Where(s=>!Unchanged(s,same,guard));
             // A sentence that only returns to what was already said brings nothing new.
             var told=new HashSet<int>();var fresh=new List<string>();
             foreach(string s in kept){

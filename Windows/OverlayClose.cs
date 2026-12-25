@@ -61,6 +61,7 @@ internal sealed class OverlayClose : Form
     }
     internal bool Pointed;
     #if VERIFY_UI
+    internal bool TestPainted;
     internal float TestOpen => shown.Now;
     internal Rectangle TestCross => Rect(0);
     internal Rectangle TestKey => Rect(DetailOffset);
@@ -152,8 +153,8 @@ internal sealed class OverlayClose : Form
         AccessibleRole = AccessibleRole.ToolBar;
         Align();
         _ = Handle;
-        // The panel may already be visible, when it takes the place of the one that waited.
-        popup.SetOpacity(popup.NoMotion ? (byte)255 : popup.Alpha);
+        // Stays unseen until it is painted, see Popup.PositionAndShow.
+        popup.SetOpacity(1);
         // Form.TopMost calls SetWindowPos during CreateHandle without SWP_NOACTIVATE.
         // Promote only after creating the handle, with activation explicitly disabled.
         Show(popup);
@@ -280,6 +281,9 @@ internal sealed class OverlayClose : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         RenderTools(e.Graphics, false);
+        #if VERIFY_UI
+        TestPainted = true;
+        #endif
     }
 
     internal void PulseLens() => Invalidate(new Rectangle(D(16), D(4), D(22), D(22)));

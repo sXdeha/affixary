@@ -595,7 +595,25 @@ internal static class VerifyPolish {
                 check(pop.TestShow!=null && pop.CurrentOpacity>=bright && pop.Height<small.Height+90,"the answer grows out of the waiting panel without going dark");
                 check(Until(()=>pop.TestShow==null && !pop.IsMorphing,3000) && pop.Width>=small.Width && pop.Height>small.Height+60,"it arrives at its own size");
                 wait.Close();
+                // Names of stats that used to end in three dots, three side by side as on the closed card.
+                string[] stats=["Base crit","Crit %","Life on kill","Mana on kill","Life on hit","Life/s","Physical Thorns","Item rarity %","Armour applied to Elemental Damage %","Extra Projectile chance %","Attack Critical Damage Bonus","Lightning res","Flammability Magnitude %","Deflection from Evasion %","Mana regen %","Str"];
+                var worst=new HashSet<string>();
+                foreach(int dpi in new[]{96,144}){
+                    using var sheet=new Sheet(dpi,Obsidian.Void,app.Fonts){W=440-2*Odak.Group};
+                    foreach(string a in stats)foreach(string b in stats)foreach(string c in stats){
+                        if(string.CompareOrdinal(a,b)>=0 || string.CompareOrdinal(b,c)>=0)continue;
+                        foreach(string cut in sheet.TestColumns([..new[]{a,b,c}.Select(k=>("+108",ChatDraft.StatName(k).TrimEnd('%',' '),Color.White))]))worst.Add(cut);
+                    }
+                }
+                check(worst.Count==0,"no name of a stat ends in three dots on the card: "+string.Join(" / ",worst));
                 pop.DismissPanel();check(Until(()=>pop.IsDisposed || !pop.Visible,2000) && Until(()=>!MotionClock.Active,1000),"nothing runs after the panel has gone");
+            }
+            // Windows shows a window white until it has painted. On a real screen, almost transparent.
+            using(var wait=new Popup(app,null,Popup.Pending){TestOffscreen=true,TestGhost=true,TestAnimation=true}){
+                wait.Display();Until(()=>false,320);
+                using var pop=new Popup(app,null,"GPT  /  ",cards){TestOffscreen=true,TestGhost=true,TestAnimation=true,Demo=true};
+                pop.GrowFrom(wait);pop.Display();
+                check(!wait.TestBare && !pop.TestBare && pop.CurrentOpacity>2 && pop.Dismiss!.TestPainted,$"the bar of a new card is painted before it can be seen {wait.TestBare} {pop.TestBare} {pop.CurrentOpacity}");
             }
             ActionButton.MotionOverride=false;
             using(var calm=new Popup(app,null,"GPT  /  ",cards){TestOffscreen=true,TestAnimation=true,Demo=true}){

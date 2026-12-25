@@ -225,6 +225,22 @@ internal sealed partial class Sheet
     // Up to four measured differences side by side. Returns the edges, so each column can arrive by itself.
     // Where the cells of the last row of numbers stand, for a line below one of them.
     internal readonly List<(int X, int W)> LastCells = [];
+    // Shorter names that players use themselves. The opened card shows the whole name in its list.
+    internal static string Brief(string label, int step)
+    {
+        label = label.Replace("Critical Hit Chance", "Crit Chance").Replace("Critical Damage", "Crit Damage").Replace(" per second", "/s").Replace("Regeneration", "Regen");
+        return step < 2 ? label : label.Replace(" per Enemy killed", " on Kill").Replace(" per Enemy hit", " on Hit").Replace("Resistance", "Res").Replace("Rarity of Items found", "Item Rarity")
+            .Replace("Armour applied to Elemental Damage", "Elemental Armour").Replace(" Magnitude", "").Replace(" Damage", " Dmg").Replace("Dmg Bonus", "Dmg").Replace(" from Evasion", "").Replace("Projectile", "Proj.");
+    }
+    #if VERIFY_UI
+    // The names that would end in three dots.
+    int lastLabel;
+    internal string[] TestColumns(IReadOnlyList<(string Value, string Label, Color Ink)> cells)
+    {
+        Numbers.Clear(); Columns(cells, W / 2, 0, W, 21);
+        return [.. Numbers.Where((n, i) => Measure(n.Label, lastLabel) > LastCells[i].W - 6).Select(n => n.Label)];
+    }
+    #endif
     internal int[] Columns(IReadOnlyList<(string Value, string Label, Color Ink)> cells, int cx, int y, int maxW, int size = 25)
     {
         if (cells.Count == 0) return [];
@@ -232,12 +248,26 @@ internal sealed partial class Sheet
         int cell = Math.Clamp(need, 104, Math.Max(80, maxW / cells.Count)), x = cx - cell * cells.Count / 2;
         var edges = new int[cells.Count - 1];
         LastCells.Clear();
-        // A long name of a stat gets a little smaller before it is cut.
+        // A long name of a stat gets a little smaller. Then it takes room from the short ones, and only then it is written shorter.
         int label = 13;
         while (label > 11 && cells.Max(c => Measure(c.Label, label)) > cell - 6) label--;
+        var wide = Enumerable.Repeat(cell, cells.Count).ToArray();
+        if (cells.Max(c => Measure(c.Label, label)) > cell - 6)
+        {
+            int[] Needs() => [.. cells.Select(c => Math.Max(76, Math.Max(Measure(c.Value, size, true), Measure(c.Label, label)) + 14))];
+            int room = Math.Max(80 * cells.Count, maxW); var needs = Needs();
+            for (int step = 1; step <= 2 && needs.Sum() > room; step++) { cells = [.. cells.Select(c => (c.Value, Brief(c.Label, step), c.Ink))]; needs = Needs(); }
+            // What is left over is shared, what is missing is taken from the widest.
+            for (int left = room - needs.Sum(); left > 0; left--) needs[Array.IndexOf(needs, needs.Min())]++;
+            for (int more = needs.Sum() - room; more > 0; more--) needs[Array.IndexOf(needs, needs.Max())]--;
+            wide = needs; x = cx - wide.Sum() / 2;
+        }
+        #if VERIFY_UI
+        lastLabel = label;
+        #endif
         for (int i = 0; i < cells.Count; i++)
         {
-            var c = cells[i];
+            var c = cells[i]; cell = wide[i];
             Center(c.Value, x, y, cell, size + 9, size, c.Ink, true, true);
             Numbers.Add((new(Pad + Px(x), Px(y), Px(cell), Px(size + 9)), c.Value, c.Label, FontAt(size, true, true), c.Ink));
             Center(c.Label, x + 3, y + size + 9, cell - 6, 20, label, Obsidian.InkMuted);

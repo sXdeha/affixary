@@ -89,7 +89,6 @@ internal sealed partial class Popup
     double fadeMs, boundsMs, noticeAccentStartMs;
     FrameTime fadeTime, boundsTime;
     byte opacity = 1;
-    internal byte Alpha => opacity;
     Point anchorLocation;
     Rectangle boundsGoal;
     float noticeAccentProgress = 1f;
@@ -267,8 +266,15 @@ internal sealed partial class Popup
 #if VERIFY_UI
         if (TestGhost) alpha = Math.Min(alpha, (byte)2);
 #endif
+        // The buttons first: when a new card takes over, its bar never leaves a hole in the one below.
+        if (Dismiss is { IsDisposed: false, IsHandleCreated: true } h)
+        {
+            #if VERIFY_UI
+            if (opacity > 2 && !h.TestPainted) TestBare = true;
+            #endif
+            SetLayeredWindowAttributes(h.Handle, 0, alpha, 2);
+        }
         SetLayeredWindowAttributes(Handle, 0, alpha, 2);
-        if (Dismiss is { IsDisposed: false, IsHandleCreated: true } h) SetLayeredWindowAttributes(h.Handle, 0, alpha, 2);
     }
 
     const double EnterMs = 190, ExitMs = 200, CalmMs = 130;
@@ -657,6 +663,7 @@ internal sealed partial class Popup
         // The first card of the sample is a weapon, the second a body armour, the third an amulet.
         orbSlot = Demo && card.Slot == "" ? index switch { 0 => "Main Hand", 1 => "Body", _ => "Amulet" } : slot != "" ? slot : candidate != null && Slots.For(candidate.Kind) is [var first, ..] ? first : "";
         string context = card.Doctor ? "Set " + app.P.Set : card.Vendor ? (slot == "" ? "" : slot + "   ·   ") + card.PriceLabel : slot == "" ? "" : Words.WearingNow(slot, worn);
+        if (worn != null && !card.Vendor && candidate != null && HandSwap.Falls(app.P, candidate, slot) is { } falls && Words.WearingBoth(worn, falls.Name) is var both && s.Measure(both, 13) <= w) context = both;
         int y = Hero(s, context, card.Doctor ? app.P.Name : card.Name, cue.Text, cue.Ink, candidate, card.Doctor);
         void Block(string value, int x, int size, bool bold, Color color, int gap = 6, IReadOnlyList<string>? itemNames = null)
         {

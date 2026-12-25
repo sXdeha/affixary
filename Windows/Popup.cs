@@ -50,7 +50,7 @@ internal sealed partial class Popup : Form
         base.WndProc(ref m);
     }
     #if VERIFY_UI
-    internal bool TestOffscreen, TestAnimation;
+    internal bool TestOffscreen, TestAnimation, TestBare;
 #if VERIFY_UI
     // On a real screen, but almost transparent, because Windows paints nothing outside of a screen.
     internal bool TestGhost;
@@ -485,7 +485,9 @@ internal sealed partial class Popup : Form
         var start = !moves ? goal : grownFrom?.Bounds ?? Small(goal, .90, .80, 20);
         var startPt = start.Location;
 
-        SetOpacity(NoMotion ? (byte)255 : grownFrom != null && moves ? grownFrom.Value.Opacity : (byte)1);
+        // A window that was never painted is white for one frame. Both windows wait unseen, the panel they replace is still there.
+        byte ready = NoMotion ? (byte)255 : grownFrom != null && moves ? grownFrom.Value.Opacity : (byte)1;
+        SetOpacity(1);
         // Explicitly show without activation, including the initial transition to topmost.
         if (moves) Begin(PanelShow.Act.Arrive, goal.Size, start.Size, fresh: true);
         bool placed = SetWindowPos(Handle, new IntPtr(-1), startPt.X, startPt.Y, start.Width, start.Height, 0x0010 | 0x0040 | 0x0200);
@@ -498,7 +500,7 @@ internal sealed partial class Popup : Form
         Dismiss = new OverlayClose(this);
         Dismiss.Attach();
         DisplayStatus = $"visible={IsWindowVisible(Handle)} screen={Screen.FromHandle(Handle).DeviceName} bounds={Bounds} target={a}";
-        RestartClock(); Invalidate(); Update(); timer.Start();
+        RestartClock(); Invalidate(); Update(); Dismiss.Invalidate(); Dismiss.Update(); SetOpacity(ready); timer.Start();
         if (moves) GlideTo(goal, grownFrom != null ? 460 : 420);
         Animate(false);
     }

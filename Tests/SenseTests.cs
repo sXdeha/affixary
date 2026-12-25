@@ -127,6 +127,17 @@ static class SenseTests {
         check(Inherent.Changes(clad,worn,"Body").Single() is ("Mana","Intelligence",180) && !Inherent.Changes(clad,dawn,"Body").Any(),"taking it off brings the Mana back");
         mind.Totals.Remove("Int");check(!Inherent.Changes(mind,dawn,"Body").Any(),"without a known Intelligence no number is made up");
         check(!SpiritSense.Context(p,dawn,"Body").Contains("Hero"),"the Spirit line names no character");
+        // Four recorded buffs need 180. A character with 95 Spirit cannot have all of them active, so nobody says that they hold 180.
+        var many=Hero(53);many.Record("Body",Make("Body Armours","+35 to Spirit","Old Ward",shown:"Armour: 80"));Seal(many);
+        foreach(string gem in new[]{"Herald of Ice","Wind Dancer","Ghost Dance","Grim Bargain","War Banner"})many.Skills.Add(Skill(gem));
+        int reserved=SpiritSense.Reserved(many);
+        many.Totals.Remove("Spirit");
+        check(reserved>135 && SpiritSense.Note(many,worn,"Body")=="You lose 35 Spirit. An active buff may turn off.","more buffs than the character can hold are not all active: "+reserved+" "+SpiritSense.Note(many,worn,"Body"));
+        check(SpiritSense.Context(many,worn,"Body") is var told && told.Contains("not all of them can be active") && !told.Contains("reserve at least"),"the model is not told either that they all hold Spirit: "+SpiritSense.Context(many,worn,"Body"));
+        many.Totals["Spirit"]=95;
+        check(SpiritSense.Note(many,worn,"Body")=="You lose 35 Spirit and keep 60. An active buff may turn off.","a known total says what is left: "+SpiritSense.Note(many,worn,"Body"));
+        many.Skills.RemoveRange(1,many.Skills.Count-1);
+        check(SpiritSense.Note(many,worn,"Body")=="You lose 35 Spirit and keep 60. Herald of Ice reserves 30.","one buff that fits is still named: "+SpiritSense.Note(many,worn,"Body"));
     }
     static void Classes(Action<bool,string> check){
         foreach(string name in new[]{"Warrior","Ranger","Huntress","Witch","Sorceress","Mercenary","Duelist","Monk","Shadow","Druid"})
@@ -230,6 +241,14 @@ static class SenseTests {
         check(Told("Critical Hit Chance aynı kalıyor. Mana biraz artıyor. Stun Buildup azalıyor.")=="Critical Hit Chance aynı kalıyor. Mana biraz artıyor. Stun Buildup azalıyor.","what the items do have stays, Mana through Intelligence too");
         check(Told("Bu karşılaştırma oldukça manalı.")!="" && Told("Fire Resistance eksik.")=="","a Turkish word is no stat, and an answer about nothing else is not shown");
         check(DecisionModel.ReadExplanation(Json("Fire Resistance eksik."))!="","without the items nothing is held back");
+        // Both amulets give the same Lightning Resistance, one of them in a line about all three.
+        Item[] charms=[Make("Amulets","+7% to all Elemental Resistances\n+32 to Dexterity","New Charm"),Make("Amulets","+7% to Lightning Resistance\n+30% to Fire Resistance","Old Charm")];
+        string Weighed(string text,string? guard=null)=>DecisionModel.ReadExplanation(Json(text),guard,charms);
+        check(Weighed("Your Lightning Resistance declines. The loss of Fire Resistance hurts more than Dexterity helps.")=="The loss of Fire Resistance hurts more than Dexterity helps.","a stat that both items give in the same amount is not called a loss");
+        check(Weighed("Cold Resistance goes up.")=="Cold Resistance goes up.","a stat that changes may be named");
+        check(Weighed("You keep your Fire Resistance. The Dexterity uniquely defines this upgrade.")=="You keep your Fire Resistance.","a sentence that only sounds like something goes");
+        var neck=Hero(47);neck.Record("Amulet",charms[1]);Seal(neck);
+        check(DecisionModel.ExplainPrompt(neck,charms[0],Ask(neck,charms[0],Answer(.1)),"en").Contains("Both items give the same Lightning Resistance. Do not mention it."),"the model is told what does not change");
         const string guard="Red Grip çıkınca 51 Dexterity kalıyor. Old Vise için 55 gerekiyor.";
         check(DecisionModel.ReadExplanation(Json("Red Grip çıkınca Dexterity yetersiz kalıyor. Lightning Resistance açığını kapatabilirdi."),guard)=="Lightning Resistance açığını kapatabilirdi.","the obstacle on the card is not told twice");
     }
