@@ -139,14 +139,13 @@ public sealed class State
     // Absence on an older save means the original Turkish interface, not first run.
     public string UiLanguage {get;set;}="tr";
     public string ReplyLanguage {get;set;}="tr";
-    public string Accent {get;set;}="gold";
-    // The look of the windows, "black" or "orb", each with an accent of its own. A record without it is black.
-    public string Theme {get;set;}="black";
+    // Obsidian is the only look since 1.21.0. The word is still written, so an older version that is put back opens the same way.
+    public string Theme {get=>"orb";set{}}
     public string OrbAccent {get;set;}="gold";
-    // The face of the letters: "sans" or "book". Empty means the one that belongs to the look.
+    // The face of the letters: "sans" or "book". Empty means the book letters that belong to the look.
     public string Face {get;set;}="";
     // Everyone starts in English. Turkish is one press away on the first screen and in Settings.
-    public static State Fresh()=>new(){UiLanguage="en",ReplyLanguage="en",ProviderId="google",Theme="orb"};
+    public static State Fresh()=>new(){UiLanguage="en",ReplyLanguage="en",ProviderId="google"};
     [System.Text.Json.Serialization.JsonIgnore] public bool RequiresSave {get;set;}
     // Set when loading moved a record aside. The untouched file is copied before the next write.
     [System.Text.Json.Serialization.JsonIgnore] internal bool Quarantined {get;set;}
@@ -156,6 +155,8 @@ public sealed class State
     public string Confirm {get;set;}="Ctrl+Shift+F9";
     public string ImportKey {get;set;}="Ctrl+Shift+F10";
     public string WebKey {get;set;}="Ctrl+Shift+F11";
+    // 1.21.0. Turns the comparison of vendor items on and off without leaving the game.
+    public string VendorKey {get;set;}="Ctrl+Shift+F7";
     internal void RestoreBridgeKeys(){
         var used=new HashSet<string>([Inspect,Confirm],StringComparer.OrdinalIgnoreCase);
         string Free(string? value){
@@ -163,6 +164,9 @@ public sealed class State
             return new[]{"Ctrl+Shift+F10","Ctrl+Shift+F11","Ctrl+Alt+F10","Ctrl+Alt+F11"}.First(used.Add);
         }
         ImportKey=Free(ImportKey);WebKey=Free(WebKey);
+        // The keys that were there first keep their place.
+        if(string.IsNullOrWhiteSpace(VendorKey) || VendorKey.Length>40 || !used.Add(VendorKey))
+            VendorKey=new[]{"Ctrl+Shift+F7","Ctrl+Alt+F7","Ctrl+Shift+F6","Ctrl+Alt+F6","Ctrl+Shift+F5"}.First(used.Add);
     }
     public string Position {get;set;}="Near pointer";
     public int Seconds {get;set;}=8;
@@ -280,8 +284,6 @@ public class Store(string folder)
         if(Provider.Find(state.ProviderId)==null){state.ProviderId="openai";state.UseApi=false;}
         if(state.UiLanguage is not ("en" or "tr"))state.UiLanguage="en";
         if(state.ReplyLanguage is not ("en" or "tr"))state.ReplyLanguage=state.UiLanguage;
-        // Aero was taken out in 1.19.0. Whoever used it gets the look new players start with.
-        if(state.Theme=="aero")state.Theme="orb";
         if(state.Face is not ("" or "sans" or "book"))state.Face="";
         if(state.PanelScale is not (85 or 100 or 115 or 130))state.PanelScale=100;
         if(state.ReplySeconds is <0 or >120)state.ReplySeconds=25;

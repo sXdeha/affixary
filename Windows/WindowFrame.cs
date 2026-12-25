@@ -84,6 +84,7 @@ internal sealed partial class Home
         }
         corner[1].Turn(On);
     }
+    internal void LightCorner(Rectangle lit) { foreach (var b in corner) if (b.Bounds.IntersectsWith(lit)) b.Invalidate(); }
     bool On => fills ?? WindowState == FormWindowState.Maximized;
     int CornerStep => Compact ? 28 : 36;
     int CornerEdge => Compact ? 6 : 12;
@@ -98,7 +99,7 @@ internal sealed partial class Home
 }
 
 /// <summary>
-/// One button of the window. In the orb look it is forged from the metal of the accent, in the black look it is a thin line.
+/// One button of the window. It is forged from the metal of the accent.
 /// The blade sinks, the four corners spread, the two blades turn once around each other.
 /// </summary>
 internal sealed class FrameButton : Control
@@ -192,7 +193,7 @@ internal sealed class FrameButton : Control
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (!Visible) { hover = Pressed = false; light.Goal = press.Goal = move.Goal = 0; Land(); } }
     protected override void Dispose(bool disposing) { if (disposing) Stop(); base.Dispose(disposing); }
 
-    protected override void OnPaintBackground(PaintEventArgs e) => Backdrop.Under(e.Graphics, this, BackColor);
+    protected override void OnPaintBackground(PaintEventArgs e) { Backdrop.Under(e.Graphics, this, BackColor); (Parent as Home)?.PaintBar(e.Graphics, this); }
     protected override void OnPaint(PaintEventArgs e) => Render(e.Graphics, new(0, 0, Width, Height), Dpi / 96f, part, (float)Math.Clamp(light.X, 0, 1), (float)Math.Clamp(press.X, 0, 1), (float)turn.X, (float)move.X);
 
     // The button at rest in a picture of the whole window.
@@ -204,30 +205,12 @@ internal sealed class FrameButton : Control
         g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         float cx = box.X + box.Width / 2, cy = box.Y + box.Height / 2, k = 1 - .1f * press;
         bool shut = part == Part.Close;
-        if (Orb.On)
-        {
-            var glow = shut ? Obsidian.Sell : Gold;
-            Orb.Light(g, cx, cy + 3 * u, 17 * u, 14 * u, glow, 96 * light + 40 * press);
-            k *= 1.12f; g.TranslateTransform(cx, cy); g.ScaleTransform(k * u, k * u);
-            // A dark copy below lifts the metal off the glass.
-            Forged(g, part, turn, move, null, 1.1f);
-            Forged(g, part, turn, move, light, 0);
-        }
-        else
-        {
-            if (light > .01f)
-            {
-                var plate = RectangleF.Inflate(new(cx - 15 * u, cy - 14 * u, 30 * u, 28 * u), -press * u, -press * u);
-                using var shape = Theme.Round(plate, 9 * u);
-                using var fill = new SolidBrush(shut ? Color.FromArgb((int)(210 * light), 150, 52, 46) : Color.FromArgb((int)(30 * light), 255, 255, 255));
-                g.FillPath(fill, shape);
-            }
-            g.TranslateTransform(cx, cy); g.ScaleTransform(k * u, k * u);
-            using var pen = new Pen(Obsidian.Mix(Obsidian.InkSoft, Color.White, light), 1.35f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
-            if (part == Part.Least) { float y = 2.4f * move, w = 5 - .8f * move; g.DrawLine(pen, -w, y, w, y); }
-            else if (part == Part.Most) Corners(turn, move, (a, b, c) => g.DrawLines(pen, (PointF[])[a, b, c]));
-            else { g.RotateTransform(90 * move); g.DrawLine(pen, -4.4f, -4.4f, 4.4f, 4.4f); g.DrawLine(pen, 4.4f, -4.4f, -4.4f, 4.4f); }
-        }
+        var glow = shut ? Obsidian.Sell : Gold;
+        Orb.Light(g, cx, cy + 3 * u, 17 * u, 14 * u, glow, 96 * light + 40 * press);
+        k *= 1.12f; g.TranslateTransform(cx, cy); g.ScaleTransform(k * u, k * u);
+        // A dark copy below lifts the metal off the glass.
+        Forged(g, part, turn, move, null, 1.1f);
+        Forged(g, part, turn, move, light, 0);
         g.Restore(state);
     }
     // Four corners of a frame. They step apart under the pointer. When the window is full they stand inside and open outward.
@@ -277,7 +260,7 @@ internal sealed class NavStone(Home home) : IDisposable
     const double Ms = 420;
     internal bool Moving => moving;
     internal float X => x;
-    static float Middle(Sheet nav, int section) => nav.Controls.OfType<ActionButton>().FirstOrDefault(b => b.Tag is int id && id == section) is { } b ? b.Left + b.Width / 2f : -1;
+    static float Middle(Sheet nav, int section) => nav.Controls.OfType<ActionButton>().FirstOrDefault(b => b.Tag is int id && id == section) is { } b ? b.Left + b.InkMiddle : -1;
     // The menu was built again, the stone is already there.
     internal void Settle(Sheet nav, int section)
     {
@@ -290,7 +273,7 @@ internal sealed class NavStone(Home home) : IDisposable
         if (bar is not { IsDisposed: false }) return;
         float goal = Middle(bar, section);
         if (goal < 0) return;
-        if (!Orb.On || !ActionButton.Motion || !home.Visible || !placed) { Stop(); x = goal; seen = 1; placed = true; bar.Invalidate(); return; }
+        if (!ActionButton.Motion || !home.Visible || !placed) { Stop(); x = goal; seen = 1; placed = true; bar.Invalidate(true); return; }
         at.Aim(x, goal, Ms, moving); show.Aim(seen, 1, Ms, moving); time.Reset();
         if (moving) return;
         moving = true; MotionClock.Subscribe(tick ??= Frame);
@@ -302,17 +285,30 @@ internal sealed class NavStone(Home home) : IDisposable
         x = (float)at.At(ms, done); seen = (float)show.At(ms, done);
         if (done) Stop();
         int reach = bar.Px(56), high = bar.Px(16);
-        bar.Invalidate(new Rectangle((int)Math.Min(was, x) - reach, bar.Height - high, (int)Math.Abs(was - x) + 2 * reach, high));
+        var lit = new Rectangle((int)Math.Min(was, x) - reach, bar.Height - high, (int)Math.Abs(was - x) + 2 * reach, high);
+        // Its light also falls between the shapes of the buttons above it.
+        bar.Invalidate(lit, true); home.LightCorner(lit);
     }
     void Stop() { if (moving && tick != null) MotionClock.Unsubscribe(tick); moving = false; }
     internal void Paint(Graphics g, float y)
     {
-        if (!Orb.On || !placed || bar == null) return;
+        if (!placed || bar == null) return;
         float u = bar.ScaleDpi / 96f;
         var state = g.Save(); g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        Orb.Light(g, x, y + .5f * u, 46 * u, 9 * u, Gold, 120 * seen);
-        Orb.Lozenge(g, x, y + .5f * u, 4.4f * u, 3.4f * u, Color.Black);
-        Orb.Lozenge(g, x, y + .5f * u, 3.4f * u, 2.6f * u, Orb.Gilt.At(.9f));
+        // The middle of the line itself, also where it is thicker than one row.
+        float mid = y + Math.Max(1, MathF.Round(u)) / 2, down = bar.Height - mid;
+        if (g.IsVisible(new RectangleF(x - 46 * u, y - 12 * u, 92 * u, 24 * u)))
+        {
+            // The light rises from the line. Below there is less room, so it ends there before the menu does and is never cut.
+            foreach (bool up in new[] { true, false })
+            {
+                var half = g.Save(); g.SetClip(up ? new RectangleF(x - 50 * u, 0, 100 * u, mid) : new RectangleF(x - 50 * u, mid, 100 * u, down), CombineMode.Intersect);
+                Orb.Light(g, x, mid, 46 * u, up ? 10 * u : Math.Min(10 * u, down), Gold, 124 * seen);
+                g.Restore(half);
+            }
+            Orb.Lozenge(g, x, mid, 4.7f * u, 3.5f * u, Color.Black);
+            Orb.Lozenge(g, x, mid, 3.8f * u, 3 * u, Orb.Gilt.At(.9f));
+        }
         g.Restore(state);
     }
     public void Dispose() => Stop();

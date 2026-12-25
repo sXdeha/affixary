@@ -27,8 +27,8 @@ internal static class VerifyOrb
 
     static void Colors(Action<bool, string> check)
     {
-        Obsidian.Dress(new State { Theme = Orb.Id, Accent = "emerald" });
-        check(Orb.On && Obsidian.Void.ToArgb() == Color.Black.ToArgb(), "Obsidian stands on pure black");
+        Obsidian.Dress(new State());
+        check(Obsidian.Void.ToArgb() == Color.Black.ToArgb(), "Obsidian stands on pure black");
         // The page is darkest at the edge and has its light behind the orb, so the text is measured there.
         foreach (var ink in new[] { Obsidian.Equip, Obsidian.Sell, Obsidian.Brass, Obsidian.ItemGold })
         {
@@ -36,15 +36,11 @@ internal static class VerifyOrb
             double text = Contrast(Obsidian.Ink, ground), quiet = Contrast(Obsidian.InkMuted, ground), verdict = Contrast(ink, ground);
             check(text >= 5.5 && quiet >= 4.5 && verdict >= 3.7, $"text can be read in Obsidian on {ground.R},{ground.G},{ground.B}: ink {text:0.0} muted {quiet:0.0} verdict {verdict:0.0}");
         }
-        Obsidian.Dress(new State());
-        check(!Orb.On, "an older record without a look stays black");
-        Obsidian.Dress(State.Fresh());
-        check(Orb.On, "a new installation starts in Obsidian");
     }
 
     static void Sounds(string folder, Action<bool, string> check)
     {
-        Obsidian.Dress(new State { Theme = Orb.Id });
+        Obsidian.Dress(new State());
         var seen = new Dictionary<string, int>(); var lines = new List<string>();
         bool all = true, clean = true, ends = true, hits = true, apart = true, same = true; double loudest = 0, quietest = 9, hands = 0;
         foreach (int id in Verdicts.Concat(Hands))
@@ -88,15 +84,13 @@ internal static class VerifyOrb
             int before = Chime.Touched;
             Chime.Level = () => 0; Chime.Touch(Forge.Page);
             check(Chime.Touched == before, "with sounds off a press is silent");
-            Obsidian.Dress(new State()); Chime.Level = () => 40; Chime.Touch(Forge.Page);
-            check(Chime.Touched == before, "the other looks have no sounds for a press");
         }
         finally { Chime.Level = level; }
     }
 
     static void Orbs(Action<bool, string> check)
     {
-        Obsidian.Dress(new State { Theme = Orb.Id });
+        Obsidian.Dress(new State());
         // Every kind of equipment has a picture that is not empty and not the one of another.
         var kinds = new[] { "Main I", "Off I", "Helmet", "Body", "Gloves", "Boots", "Belt", "Amulet", "Ring L" };
         var pictures = kinds.Select(Orb.Picture).ToArray();
@@ -114,7 +108,7 @@ internal static class VerifyOrb
         Draw(c, tell, OrbShow.Contact - 40); Draw(b, tell, tell.Tail);
         check(!Equal(b, c), "the orb moves before it rests");
         // A piece that is made in the middle of a frame leaves nothing in the frame.
-        using (var frame = new Canvas(64, 64)) { Orb.Direct = frame; Orb.Crest(47); Orb.Skull(21); Orb.Direct = null; bool clean = true; for (int y = 0; y < 64; y++) foreach (uint p in frame.Row(y)) clean &= (p & 0xFFFFFF) == 0; check(clean, "a piece made during a frame does not light up its corner"); }
+        using (var frame = new Canvas(64, 64)) using (var g = Graphics.FromImage(frame.Image)) { Orb.Onto(frame, g); Orb.Crest(47); Orb.Skull(21); Orb.Onto(null, null); bool clean = true; for (int y = 0; y < 64; y++) foreach (uint p in frame.Row(y)) clean &= (p & 0xFFFFFF) == 0; check(clean, "a piece made during a frame does not light up its corner"); }
         // The logo is forged from the gold of the ring. It is not the flat white one of the menu.
         foreach (int px in new[] { 26, 52, 124 })
         {
@@ -143,7 +137,7 @@ internal static class VerifyOrb
             foreach (float ms in new[] { 60f, 240f, 420f, 900f })
             {
                 using (var g = Graphics.FromImage(one.Image)) { g.Clear(Color.Black); film.Paint(g, ms, 0, 0); }
-                using (var g = Graphics.FromImage(two.Image)) { g.Clear(Color.Black); Orb.Direct = two; film.Paint(g, ms, 0, 0); Orb.Direct = null; }
+                using (var g = Graphics.FromImage(two.Image)) { g.Clear(Color.Black); Orb.Onto(two, g); film.Paint(g, ms, 0, 0); Orb.Onto(null, null); }
                 long sum = 0; for (int y = 0; y < 400; y++) { var p = one.Row(y); var q = two.Row(y); for (int x = 0; x < 400; x++) for (int s = 0; s < 24; s += 8) sum += Math.Abs((int)(p[x] >> s & 255) - (int)(q[x] >> s & 255)); }
                 apart = Math.Max(apart, sum / 480000d);
             }
@@ -187,7 +181,7 @@ internal static class VerifyOrb
     static void Window(string folder, string at, Action<bool, string> check)
     {
         ActionButton.MotionOverride = true;
-        var state = State.Fresh(); state.ShowOverlay = false; state.QuickChecks = false; state.ReplySound = false; state.Accent = "gold";
+        var state = State.Fresh(); state.ShowOverlay = false; state.QuickChecks = false; state.ReplySound = false;
         Words.Apply(state); state.Active.Level = state.Active.SheetLevel = 48; Obsidian.Dress(state);
         var store = new Store(at);
         using var app = new Session(store, state, () => throw new Exception("Unexpected clipboard access")) { TestBridge = true };
@@ -198,14 +192,14 @@ internal static class VerifyOrb
         home.TestBody.Globe!.Stir(1.6f);
         check(home.TestOrb is { } orb && Math.Abs(orb.Shown.X - orb.Real.X) < 1 && Math.Abs(orb.Shown.Y - orb.Real.Y) < 1 && orb.Real.X > 100, "an orb that was touched leaves from where it stands " + home.TestOrb);
         home.Go(4);
-        foreach (string look in new[] { Orb.BlackId, Orb.Id, Orb.BlackId, Orb.Id })
+        foreach (string accent in new[] { "cyan", "gold", "rose", "gold" })
         {
-            home.SetTheme(look);
-            check(VerifyPolish.Until(() => home.TestArrived, 3000) && state.Theme == look && Orb.On == (look == Orb.Id), "the window changes to " + look);
+            home.SetAccent(accent);
+            check(VerifyPolish.Until(() => home.TestArrived, 3000) && state.OrbAccent == accent && Obsidian.AccentId == accent, "the metal changes to " + accent);
         }
-        check(new Store(at).Load().Theme == Orb.Id && state.Accent == "gold", "the look is saved and the accent of black is kept");
+        check(new Store(at).Load().OrbAccent == "gold", "the accent is saved");
         ActionButton.MotionOverride = false; home.Go(0); home.RefreshPage();
-        check(VerifyPolish.Until(() => home.TestBody.Globe != null, 2000), "the orb returns with the page");
+        check(VerifyPolish.Until(() => home.TestBody.Globe != null && !MotionClock.Active, 2000), "the orb returns with the page");
         using (var page = new Bitmap(home.TestBody.Width, home.TestBody.Height))
         {
             home.TestBody.DrawToBitmap(page, new(0, 0, page.Width, page.Height));

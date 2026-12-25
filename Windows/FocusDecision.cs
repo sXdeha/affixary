@@ -111,7 +111,7 @@ internal sealed partial class Home
         bool guarded = Odak.Guarded(r);
         var lines = new List<(string Text, int Size, Color Ink)>();
         if ((Odak.Condition(r) != "" || r.Verdict == "SAKLA" && r.Conditions.Length > 0) && (guarded || !r.Reason.StartsWith(r.Conditions, StringComparison.Ordinal)))
-            lines.Add((r.Conditions, 14, Soft));
+            lines.Add((Odak.Later(r), 14, Soft));
         if (r.Out is { } way) lines.Add((way.Note, 15, White));
         foreach (var (more, ink) in Odak.Extras(P, r, candidate, slot)) lines.Add((more, 14, ink));
         lines.Add((Odak.CleanReason(Odak.Summary(r, rows), slot, compact: false), 15, Soft));
@@ -135,7 +135,7 @@ internal sealed partial class Home
         int most = shop ? 72 : 104, tallest = Math.Clamp((int)((room - fixedH) / 1.16), 44, most);
         var (size, high) = body.FitWord(cue.Text, Math.Min(wide - 24, 780), note != "" || all ? Math.Min(tallest, 64) : tallest, 24);
         int height = fixedH + high, y = all ? 0 : Math.Max(0, (room - height) * 45 / 100);
-        var orb = Orb.On ? body.PlanOrb(cue.Text, cue.Id, signal, slot, Math.Min(4, rows.Count), wide, all ? 0 : room, fixedH, rows.Count > 0 ? 70 : 0) : null;
+        var orb = body.PlanOrb(cue.Text, cue.Id, signal, slot, Math.Min(4, rows.Count), wide, all ? 0 : room, fixedH, rows.Count > 0 ? 70 : 0);
         if (orb is { } plan) { height = plan.Whole; y = all ? 0 : Math.Max(0, (room - height) * 45 / 100); }
 
         if (count > 1)
@@ -180,8 +180,8 @@ internal sealed partial class Home
         if (rows.Count > 0 && (rows.Count > 4 || rows.Any(d => d.Current != "" || d.Candidate != "")))
             row.Add(new(all ? Words.FewerDifferences : Words.AllDifferences(rows.Count), () => { expandedStats = all ? null : r; RefreshPage(); }));
         if (ownReason) row.Add(new(Words.ModelReason + (openReason ? "   ▴" : "   ▾"), () => { expandedReason = openReason ? null : r; RefreshPage(); }));
-        row.Add(new(Words.ShowPanel, app.Replay));
         VendorChip(row);
+        DoubtChip(row);
         MoreMenu(row, verdict: true);
         body.Mark(y);
         QuietRow(y, row, out y, cx, wide);

@@ -4,6 +4,9 @@ internal sealed partial class Session {
     // Next to the profile, on this computer only.
     internal WrongCalls Wrong=>new(Path.GetDirectoryName(Disk.FilePath)!);
     ReviewLog LoadReviews()=>new(Path.GetDirectoryName(Disk.FilePath)!,P.MemoryId);
+    #if VERIFY_UI
+    internal void TestReviews()=>Reviews=LoadReviews();
+    #endif
     internal bool VendorMode;
     internal bool Reconnecting;
     internal long SentAt;
@@ -17,6 +20,13 @@ internal sealed partial class Session {
         manualOffers.Clear();
         Capture.Cancel();
         Status(VendorMode?Words.VendorModeOnTurnIt:Words.VendorModeOffComparingGear,false);
+    }
+    // The same switch from inside the game. The answer is a card, because the window is not in front.
+    internal void VendorShortcut(){
+        if(!S.ChatMode)return;
+        ToggleVendor();
+        if(!S.ShowOverlay || Overlay is {IsLoading:true})return;
+        ShowGearNotice(new("","",null,P.Name,VendorMode?Words.VendorOnTitle:Words.VendorOffTitle,VendorMode?Words.VendorOnDetail(S.VendorKey):Words.VendorOffDetail,false,false,false){Plain=true,Cue=VendorMode?13:14});
     }
     string ComposeDraft(Item item,string? worn,bool collect){
         draftVendor=item.Vendor;

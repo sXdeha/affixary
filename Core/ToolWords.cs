@@ -28,9 +28,43 @@ public static partial class Words
     // 1.15.1
     // The reason a slot was passed over. The advice to repair it first belongs to a refusal, not to an item that is worn elsewhere.
     public static string WhyNot(string slot, string guard) {
-        string plain = System.Text.RegularExpressions.Regex.Replace(guard, @" (?:Takmadan önce|Recover) [^.]*\.$", "");
+        string plain = System.Text.RegularExpressions.Regex.Replace(guard, @" (?:Takmadan önce|Recover|Equip it once|\w+ değerin \d+ olunca) [^.]*\.$", "");
         return plain == guard ? guard : slot + ": " + plain;
     }
+    // 1.21.0
+    // What an attribute is missing for, and the value on the character sheet that settles it. An older record says how old it is.
+    public static string AttributeShort(string who, int need, string stat, double left) => string.Format(Culture, English
+        ? "{0} needs {1} {2}, {3:0} would be left." : "{0} için {1} {2} gerekiyor, {3:0} kalıyor.", who, need, stat, left);
+    public static string AttributeGoal(string stat, int goal, int now, int level) => English
+        ? $"Equip it once your {stat} is {goal}, " + (level > 0 ? $"it was {now} at Level {level}." : $"it is {now} now.")
+        : $"{stat} değerin {goal} olunca tak, " + (level > 0 ? $"Level {level} kaydında {now}." : $"şu an {now}.");
+    public static string StillMissing => English ? "Still missing:  " : "Eksiğin:  ";
+    public static string VendorOnTitle => English ? "Vendor mode is on" : "Satıcı modu açık";
+    public static string VendorOnDetail(string key) => English ? $"Copy what the vendor sells with Ctrl+C. Press {key} again to go back to your own finds." : $"Satıcıdaki eşyaları Ctrl+C ile kopyala. Kendi eşyalarına dönmek için yine {key} tuşlarına bas.";
+    public static string VendorOffTitle => English ? "Vendor mode is off" : "Satıcı modu kapalı";
+    public static string VendorOffDetail => English ? "What you copy now is compared as your own find." : "Kopyaladığın eşyalar yine kendi eşyan olarak değerlendirilir.";
+    public static string DescShortcutVendor(bool busy) => busy ? English ? "Another program holds this key. Choose a different one." : "Bu tuşu başka bir program kullanıyor. Farklı bir tuş seç." :
+        English ? "Turns vendor mode on and off while you play." : "Satıcı modunu oyundan çıkmadan açıp kapatır.";
+    public static string WhenMet(string needs) => English ? $"Needs {needs}, then equip it." : $"{needs} gerekiyor, sonra tak.";
+    // The overview when something without a slot of its own is wrong.
+    public static (string Text, bool Accent)[] SomethingToFix => English ? [("One thing to ", false), ("put right", true)] : [("Düzeltilecek ", false), ("bir şey", true), (" var", false)];
+    public static string OpenSkills => English ? "Open skills" : "Skill'leri aç";
+    public static string OpenGaps => English ? "See what is missing" : "Eksikleri gör";
+    public static string TabNext => English ? "Overview" : "Özet";
+    public static string TabSkills => English ? "Skills" : "Skill'ler";
+    public static string TabGuide => English ? "Guide" : "Rehber";
+    public static string TabCharacter => English ? "Character" : "Karakter";
+    public static string SessionTab => English ? "This session" : "Bu oturum";
+    public static string BackTo(string page) => English ? "Back to " + page : page + " sayfasına dön";
+    public static string VendorMode => English ? "Vendor mode" : "Satıcı modu";
+    public static string NoSkillsYet => English ? "No skills recorded yet" : "Henüz kayıtlı skill yok";
+    public static string CopiedGems => English ? "Copied in the game" : "Oyunda kopyaladıkların";
+    public static string AddShort => English ? "Add" : "Ekle";
+    public static string Ignore => English ? "Ignore" : "Yoksay";
+    public static string NoGuideTitle => English ? "No build guide yet" : "Henüz build rehberi yok";
+    public static string NoGuideNote => English ? "Add the guide you follow, and items are judged by what it asks for." : "Takip ettiğin rehberi ekle, eşyalar onun istediklerine göre değerlendirilsin.";
+    public static string OpenVerdict => English ? "Open this verdict" : "Bu kararı aç";
+    public static string BuildHasChanged => English ? "Open this verdict. Your build has changed since then." : "Bu kararı aç. O günden sonra build'in değişti.";
     // 1.16.0
     public static string BiggestHit(string element) => English ? $"Biggest {element} hit you survive" : $"Dayanabildiğin en büyük {element} vuruşu";
     public static string BiggestHits => English ? "Biggest hit you survive" : "Dayanabildiğin en büyük vuruş";
@@ -42,14 +76,15 @@ public static partial class Words
     public static string WearFirst(string name, string slot, string[] stats) => English
         ? $"Put on {name} ({slot}) first. It brings the {Listed(stats)} you need." : $"Önce {name} ({slot}) tak. Gereken {Listed(stats)} onda var.";
     public static string FitsAfter(string name, string slot) => English ? $"After this you can wear {name} ({slot}) as well." : $"Bundan sonra {name} ({slot}) da takılabilir.";
-    public static string WrongCall => English ? "This verdict is wrong" : "Bu karar yanlış";
+    public static string WrongCall => English ? "Wrong verdict?" : "Karar yanlış mı?";
     // What the player would have done instead. The first one is the opposite of the verdict.
     public static string[] WrongCallKinds(bool take, bool vendor) => vendor
         ? English ? [take ? "I should not buy it" : "I should buy it", "The verdict is right, the text is wrong"] : [take ? "Almamam gerekirdi" : "Almam gerekirdi", "Karar doğru, yazılanlar yanlış"]
         : English ? [take ? "I should not wear it" : "I should wear it", "The verdict is right, the text is wrong"] : [take ? "Takmamam gerekirdi" : "Takmam gerekirdi", "Karar doğru, yazılanlar yanlış"];
     public static string WrongCallSaved => English ? "Noted. The record stays on this computer." : "Not alındı. Kayıt bu bilgisayarda kalır.";
     public static string WrongCallFailed => English ? "The note could not be saved." : "Not kaydedilemedi.";
-    public static string WrongCallFile(int n) => English ? $"Show wrong verdicts ({n})" : $"Yanlış kararları göster ({n})";
+    public static string WrongCallTitle(int n) => (English ? "Verdicts you marked as wrong" : "Yanlış dediğin kararlar") + (n > 0 ? "  ·  " + n : "");
+    public static string WrongCallNote => English ? "The record stays on this computer and is never sent." : "Kayıt bu bilgisayarda kalır, hiçbir yere gönderilmez.";
     public static string HandFalls(string name) => English ? $"It needs both hands, so {name} comes off too." : $"İki elle tutuluyor, Off Hand'deki {name} çıkar.";
     public static string HandNeeds(string name, int need, string stat, double left) => string.Format(Culture, English
         ? "{0} needs {1} {2}, {3:0} would be left." : "{0} için {1} {2} gerekiyor, {3:0} kalır.", name, need, stat, left);
@@ -62,8 +97,9 @@ public static partial class Words
         English ? $"It needs {needs}. Verdicts now count with that." : $"{needs} istiyor. Kararlar artık buna göre verilecek.";
     public static string GemKnownDetail(string needs) => needs == "" ? English ? "This skill is part of your build." : "Bu skill build'inde kayıtlı." :
         English ? $"It needs {needs}." : $"{needs} istiyor.";
-    public static string GemNewDetail => English ? "It is not part of your build. If you use it, add it on the Build page." : "Build'inde kayıtlı değil. Kullanıyorsan Build sayfasından ekle.";
-    public static string GemLowerDetail(int level) => English ? $"Your record stays at Level {level}. You can change it on the Build page." : $"Kaydın Level {level} olarak kalıyor. Build sayfasından değiştirebilirsin.";
+    public static string GemNewDetail(string key) => English ? $"It is not part of your build yet. If you use it, press {key} to add it." : $"Build'inde kayıtlı değil. Kullanıyorsan eklemek için {key} tuşlarına bas.";
+    public static string GemAddedTitle => English ? "Added to your build" : "Build'ine eklendi";
+    public static string GemLowerDetail(int level, string key) => English ? $"Your record stays at Level {level}. Press {key} to use this one instead." : $"Kaydın Level {level} olarak kalıyor. Bunu kullanmak için {key} tuşlarına bas.";
     public static string RestoredTitle => English ? "Restored" : "Geri alındı";
     public static string GemMayNeed(string name, int need, string stat, double left) => string.Format(Culture, English
         ? "If you have leveled {0}, it may need {1} {2} and {3:0} would be left. Copy the gem to be sure."

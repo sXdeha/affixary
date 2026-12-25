@@ -21,10 +21,10 @@ internal static partial class Orb
         path.CloseFigure();
         return path;
     }
-    /// <summary>The corner every rounded shape of the other looks gets here. Circles and thin bars stay round.</summary>
+    /// <summary>The corner every rounded shape gets here. Circles and thin bars stay round.</summary>
     internal static GraphicsPath? Shape(RectangleF r, float radius)
     {
-        if (!On || radius < 2 || r.Height < 13 || r.Width < 13) return null;
+        if (radius < 2 || r.Height < 13 || r.Width < 13) return null;
         float half = Math.Min(r.Width, r.Height) / 2;
         if (radius >= half - 1 && Math.Abs(r.Width - r.Height) < 3) return null;
         return Notch(r, Math.Clamp(Math.Min(radius, half) * .34f, 2.5f, half));
@@ -57,7 +57,7 @@ internal static partial class Orb
     internal static void Light(Graphics g, float cx, float cy, float rx, float ry, Color ink, float a)
     {
         if (a < 1 || rx < 1 || ry < 1) return;
-        if (direct is { } canvas) { g.Flush(FlushIntention.Sync); Shine(canvas, cx, cy, rx, ry, ink, a); return; }
+        if (Straight(g) is { } canvas) { g.Flush(FlushIntention.Sync); Shine(canvas, cx, cy, rx, ry, ink, a); return; }
         using var round = new GraphicsPath(); round.AddEllipse(cx - rx, cy - ry, rx * 2, ry * 2);
         using var brush = new PathGradientBrush(round) { CenterPoint = new(cx, cy) };
         brush.InterpolationColors = new ColorBlend
@@ -153,6 +153,14 @@ internal static partial class Orb
         g.FillPath(body, shape);
     }
 
+    // The light at the end of a bar that is filling.
+    internal static void Tip(Graphics g, float x, float y, float rx, float ry, Color ink, float show)
+    {
+        using var area = new GraphicsPath(); area.AddEllipse(x - rx, y - ry, rx * 2, ry * 2);
+        using var light = new PathGradientBrush(area) { CenterPoint = new(x, y), CenterColor = Color.FromArgb((int)(235 * show), Obsidian.Mix(ink, Color.White, .75f)), SurroundColors = [Color.FromArgb(0, ink)] };
+        g.FillPath(light, area);
+    }
+
     // The beads of the switches. They roll, so their smoke turns with the way they have come.
     static readonly Dictionary<int, Glass> beads = [];
     static readonly Ramp Ash = new((0, 8, 8, 8), (.25f, 36, 34, 31), (.5f, 84, 79, 71), (.75f, 142, 134, 120), (1, 226, 216, 196));
@@ -191,6 +199,8 @@ internal static partial class Orb
     }
 
     /// <summary>The name of a page in the menu. The one that is open stands above a stone.</summary>
+    // How wide the letters of a name on the bar are.
+    internal static float TabWide(string text, Font font) => CapsWide(text, Book((int)MathF.Round(font.Size * 1.12f), true));
     internal static void Tab(Graphics g, string text, Font font, Rectangle box, Color ink, bool selected)
     {
         if (!Obsidian.Booked) { Draw(g, text, font, box, ink, false, true); return; }
@@ -210,15 +220,16 @@ internal static partial class Orb
         Lozenge(g, r.X + 5 * u, r.Y + r.Height / 2, 2.6f * u, 3.8f * u, Gilt.At(.82f));
         g.Restore(state);
     }
-    internal static void Tick(Graphics g, RectangleF r, float u, bool on, bool hover, bool enabled, bool focus)
+    internal static void Tick(Graphics g, RectangleF r, float u, float on, float hover, bool enabled, bool focus)
     {
         float show = enabled ? 1 : .45f;
         using var shape = Notch(r, 3 * u);
         using (var body = Down(r, Warm(5, 4, 3), Warm(22, 18, 13))) g.FillPath(body, shape);
-        if (on) Glow(g, shape, r.X + r.Width / 2, r.Y + r.Height / 2, r.Width * .8f, r.Height * .8f, Gold, 90 * show);
-        Frame(g, shape, r, u, on ? .7f : hover ? .5f : .1f, show);
+        if (on > 0) Glow(g, shape, r.X + r.Width / 2, r.Y + r.Height / 2, r.Width * .8f, r.Height * .8f, Gold, 90 * show * on);
+        float rest = .1f + .4f * hover; Frame(g, shape, r, u, rest + (.7f - rest) * on, show);
         if (focus) { using var pen = new Pen(Obsidian.Ink, u); g.DrawPath(pen, shape); }
-        if (on) Stone(g, RectangleF.Inflate(r, -r.Width * .20f, -r.Height * .20f), Gold, hover ? 1 : 0, show);
+        // The stone grows out of the middle into its setting.
+        float gap = .5f - .30f * on; if (on > .02f) Stone(g, RectangleF.Inflate(r, -r.Width * gap, -r.Height * gap), Gold, hover, show * on);
     }
     /// <summary>A cut stone.</summary>
     internal static void Stone(Graphics g, RectangleF r, Color ink, float light, float show = 1)

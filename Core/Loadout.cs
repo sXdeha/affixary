@@ -69,7 +69,8 @@ internal static class Loadout {
                 pair.Value.Needs.GetValueOrDefault(key)!=p.ReadSlot(pair.Key)!.Needs.GetValueOrDefault(key));
             if(!changed)continue;
             string stat=ChatDraft.StatName(key);
-            if(p.Estimated || !p.Totals.TryGetValue(key,out var total)){
+            // Totals carried over a confirmed swap count here as they do for one item. They were skipped, so two swaps could switch off a third item.
+            if(!p.Totals.TryGetValue(key,out var total) || (firm?!ResistanceRisk.Known(p,key):p.Estimated)){
                 if(!firm && (difference<0 || next.Any(x=>x.Value[key]<p.ReadSlot(x.Key)![key])))
                     return Words.ConfirmCurrentBeforeEquippingTogether(stat);
                 continue;

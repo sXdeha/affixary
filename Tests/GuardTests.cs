@@ -22,29 +22,26 @@ static class GuardTests {
     internal static void Run(Action<bool,string> check){
         bool english=Words.English;
         Words.Apply(new State{UiLanguage="en",ReplyLanguage="en"});
-        Look(check);Offers(check);Lines(check);Differences(check);Hands(check);Missing(check);Shifts(check);
+        Look(check);Offers(check);Lines(check);Differences(check);Hands(check);Missing(check);Goals(check);Shifts(check);Settled(check);Keys(check);
         var broken=DecisionFuzz.Run(1500,115);
         check(broken.Count==0,"1500 invented decisions keep every rule: "+string.Join(", ",broken.Select(x=>x.Value+" "+x.Key)));
         foreach(string met in new[]{"TAK","KORU","BUY","PASS","guard","counted","upgradable","other slot","second slot too","both hands note","no better line","no worse line","changed places","unread line"})
             check(DecisionFuzz.Met.GetValueOrDefault(met)>=5,"the random test reaches: "+met);
         Words.Apply(new State{UiLanguage=english?"en":"tr",ReplyLanguage=english?"en":"tr"});
     }
-    // Whoever used the app before 1.17.0 keeps the black look and the accent that was chosen.
+    // Obsidian is the only look. A record of any older version opens in it and keeps everything else.
     static void Look(Action<bool,string> check){
-        var old=JsonSerializer.Deserialize<State>("{\"Accent\":\"emerald\",\"Profiles\":[{\"Name\":\"Hero\"}]}")!;
-        check(old.Theme=="black" && old.Accent=="emerald","an older profile stays black with its accent");
-        check(new State().Theme=="black" && State.Fresh().Theme=="orb","only a new installation starts in Obsidian");
-        check(JsonSerializer.Deserialize<State>(JsonSerializer.Serialize(new State{Theme="orb",Accent="emerald"}))! is {Theme:"orb",Accent:"emerald"},"Obsidian is kept with the accent of black");
-        var kept=JsonSerializer.Deserialize<State>(JsonSerializer.Serialize(new State{Theme="orb",OrbAccent="violet",Accent="gold",Face="sans"}))!;
-        check(kept.OrbAccent=="violet" && kept.Accent=="gold" && kept.Face=="sans" && old.Face=="","each look keeps its own accent, the face is kept");
-        // Aero is gone. Its players get Obsidian, everything else in the record stays.
+        var kept=JsonSerializer.Deserialize<State>(JsonSerializer.Serialize(new State{OrbAccent="violet",Face="sans"}))!;
+        check(kept is {OrbAccent:"violet",Face:"sans",Theme:"orb"},"the accent and the letters are kept");
+        check(JsonSerializer.Serialize(new State()).Contains("\"Theme\":\"orb\""),"an older version that is put back opens in Obsidian too");
         string at=Path.Combine(Path.GetTempPath(),"lens-look-"+Guid.NewGuid().ToString("N"));
         try{
             Directory.CreateDirectory(at);
             var was=new Store(at);was.Load();
-            string sky=JsonSerializer.Serialize(new State{Theme="aero",Accent="rose",Face="odd"}).Replace("\"Theme\":\"aero\"","\"Theme\":\"aero\",\"AeroAccent\":\"lime\"");
-            File.WriteAllText(was.FilePath,sky);
-            check(new Store(at).Load() is {Theme:"orb",Accent:"rose",Face:""},"a record with Aero opens in Obsidian");
+            foreach(string theme in new[]{"black","aero","something else"}){
+                File.WriteAllText(was.FilePath,JsonSerializer.Serialize(new State{OrbAccent="cyan",Face="odd",CompactView=true,Inspect="Ctrl+Alt+I"}).Replace("\"Theme\":\"orb\"",$"\"Theme\":\"{theme}\",\"Accent\":\"rose\",\"AeroAccent\":\"lime\""));
+                check(new Store(at).Load() is {Theme:"orb",OrbAccent:"cyan",Face:"",CompactView:true,Inspect:"Ctrl+Alt+I"},"a record with "+theme+" opens in Obsidian and keeps its settings");
+            }
         }finally{if(Directory.Exists(at))Directory.Delete(at,true);}
     }
     static void Offers(Action<bool,string> check){
@@ -159,6 +156,53 @@ static class GuardTests {
         p.Totals["Cold res"]=45;p.Totals["Dex"]=50;p.Skills.Add(new Gem("Test Strike",5,false,"70 Dex"));
         p.Record("Belt",Make("Belts","+10 to Dexterity","Old Belt"));p.Totals["Dex"]=50;p.SheetDerived=false;p.SheetAt=DateTimeOffset.UtcNow;
         check(Ask(p,Make("Belts","+90 to maximum Life","New Belt"),.9).Verdict=="TAK","a gem that already lacks its attribute does not hold the swap");
+    }
+    // 1.21.0. A goal in the player's own words is not a conflict just because it is no preset.
+    static void Settled(Action<bool,string> check){
+        // A refusal that can be counted says so, instead of passing for an opinion.
+        var worn=Make("Belts","+40 to maximum Life\n+20% to Fire Resistance","Old Belt");
+        var p=Hero(3,("Belt",worn));
+        var no=Ask(p,Make("Belts","+30 to maximum Life\n+20% to Fire Resistance","Thin Belt"),.05);
+        check(no is {Verdict:"KORU",Counted:true} && no.Reason==Words.NoBetterLine(false),"an item without a better line is counted, also when the model refused it: "+no.Reason);
+        check(Ask(p,Make("Belts","+90 to maximum Life","Other Belt"),.05) is {Verdict:"KORU",Counted:false},"one that has a better line stays the model's decision");
+        // The Movement Speed of the boots is lost as a whole when nothing else brings any.
+        var boots=Make("Boots","25% increased Movement Speed\n+20 to maximum Life","Fast Trail");
+        var slow=Make("Boots","+90 to maximum Life\n+30% to Cold Resistance","Slow Trail");
+        var q=Hero(3,("Boots",boots));
+        check(MoveSense.Context(q,slow,"Boots")=="Movement Speed Boots: 25% -> 0%. No other equipped item gives any.","the lost Movement Speed is written for the model: "+MoveSense.Context(q,slow,"Boots"));
+        check(MoveSense.Context(q,Make("Boots","25% increased Movement Speed","Same Trail"),"Boots")=="" && MoveSense.Context(p,worn,"Belt")=="","nothing is written when it stays the same or for another slot");
+        // Totals that were carried over a swap also count when two items are worn at once.
+        var gate=Make("Helmets","+20 to maximum Life","Heavy Crown",shown:"Armour: 90",needs:"Level 40, 80 Str");
+        var two=Hero(0,("Belt",Make("Belts","+8 to Strength\n+10 to maximum Life","Strong Belt")),("Amulet",Make("Amulets","+8 to Strength\n+10 to maximum Life","Strong Charm")),("Helmet",gate));
+        two.Totals["Str"]=90;two.SheetDerived=true;
+        Item[] finds=[Make("Belts","+90 to maximum Life","Life Belt"),Make("Amulets","+90 to maximum Life","Life Charm")];
+        LootReply[] Both(int str){
+            two.Totals["Str"]=str;
+            var state=new State{UseApi=true,ProviderId="google",ReplyLanguage="en",UiLanguage="en"};
+            object Yes()=>new{choice="EQUIP",probabilities=new Dictionary<string,double>{["EQUIP"]=.9,["KEEP"]=.1}};
+            return new UniversalRequest(two,state,DecisionModel.Id,finds).Read(two,state,DecisionModel.Id,JsonSerializer.Serialize(new Dictionary<string,object>{["decision_1"]=Yes(),["decision_2"]=Yes()})).ToArray();
+        }
+        check(two.Estimated && Both(97).All(r=>r.Verdict=="TAK"),"two swaps that leave enough Strength are both worn");
+        check(Both(90).All(r=>r.LocalGuard?.Contains("Heavy Crown")==true),"two swaps that switch off a third item together are not: "+Both(90)[0].Reason);
+    }
+    // The key of 1.21.0 never takes one that the player already gave to something else.
+    static void Keys(Action<bool,string> check){
+        State Read(Action<State> set){
+            string at=Path.Combine(Path.GetTempPath(),"lens-keys-"+Guid.NewGuid().ToString("N"));
+            try{Directory.CreateDirectory(at);var store=new Store(at);store.Load();var s=new State();set(s);store.Save(s);return new Store(at).Load();}
+            finally{if(Directory.Exists(at))Directory.Delete(at,true);}
+        }
+        check(Read(_=>{}).VendorKey=="Ctrl+Shift+F7","vendor mode has a key of its own");
+        check(Read(s=>s.VendorKey="").VendorKey=="Ctrl+Shift+F7","a record without the key gets the usual one");
+        check(Read(s=>{s.Inspect="Ctrl+Shift+F7";s.VendorKey="";}) is {Inspect:"Ctrl+Shift+F7",VendorKey:"Ctrl+Alt+F7"},"a key that is already used stays where it was");
+        check(Read(s=>s.VendorKey="Ctrl+Alt+V").VendorKey=="Ctrl+Alt+V","a chosen key is kept");
+    }
+    static void Goals(Action<bool,string> check){
+        var p=Hero(1);p.Skills.Add(new("Lightning Arrow",9));p.Skills.Add(new("Ice Strike",9));p.PrimarySkill="Lightning Arrow";
+        check(!new BuildIntent(p).Conflict,"the preset of the main skill fits");
+        foreach(string mine in new[]{"Lightning Arrow Deadeye","my bow character"}){p.Plan=mine;check(!new BuildIntent(p).Conflict,"a goal in own words fits: "+mine);}
+        p.Plan="Ice Strike Monk";check(new BuildIntent(p).Conflict,"a goal that names another recorded skill does not");
+        p.Plan=Profile.Plans[3];check(new BuildIntent(p).Conflict,"nor does another preset");
     }
     static void Missing(Action<bool,string> check){
         var p=Hero(3,("Belt",Make("Belts","+20 to maximum Life","Old Belt",needs:"Level 12")));p.Level=0;p.SheetLevel=0;

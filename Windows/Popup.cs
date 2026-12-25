@@ -175,12 +175,19 @@ internal sealed partial class Popup : Form
     internal static Bitmap Preview(Session session, int dpi)
     {
         using var sample = new Popup(session, null, "", Session.DemoCards()) { Demo = true };
+        return sample.Whole(dpi);
+    }
+    // The card with its buttons as one picture. No window is opened for it.
+    internal Bitmap Whole(int dpi, bool pointed = false)
+    {
+        var sample = this;
+        Settle();
         sample.area = new Rectangle(0, 0, 4096, 4096);
         var image = sample.RenderPanel(dpi);
         sample.still = (Bitmap)image.Clone();
-        using var tools = new OverlayClose(sample);
+        using var tools = new OverlayClose(sample) { Pointed = pointed };
         int D(int n) => (int)Math.Round(n * sample.PanelDpi / 96d);
-        int tw = Math.Max(1, image.Width - D(20)), th = Math.Max(1, D(30));
+        int tw = Math.Max(1, image.Width - D(20)), th = Math.Max(1, sample.ExplainRow ? image.Height - D(14) : D(30));
         tools.ClientSize = new Size(tw, th);
         using var bar = new Bitmap(tw, th);
         using (var bg = Graphics.FromImage(bar)) tools.RenderTools(bg);
@@ -205,7 +212,6 @@ internal sealed partial class Popup : Form
     PointF cueAt;
     float cueUnit = 1;
     // The verdict and its icon leave room at the sides.
-    bool airy;
     Rectangle verdictPart;
     Rectangle[] columnParts = [];
     Bitmap Ground(int w, int h, int dpi)
@@ -243,26 +249,6 @@ internal sealed partial class Popup : Form
         g.Restore(saved);
     }
 
-    // What it is about, the item, then the verdict with its icon as one centered pair.
-    int Hero(Sheet s, string context, string name, string action, Color ink, Item? item, bool doctor = false)
-    {
-        // Without a line above it the name moves up, with one everything keeps clear of the toolbar.
-        int w = s.W, cx = w / 2, top = context == "" ? 45 : 61, word = top + (name == "" ? 0 : 30);
-        if (Orb.On) return OrbHero(s, context, name, action, ink, item, doctor);
-        s.Center(Theme.Short(context, 64), 0, 41, w, 20, 13, Obsidian.InkMuted);
-        if (doctor) s.Center(name, 0, top, w, 28, Odak.Compact, White, true); else if (name != "") s.CenterItem(name, cx, top, w, 19, 28, item);
-        int icon = cue.Id == 0 ? 0 : 36, gap = icon == 0 || action == "" ? 0 : 12;
-        // A short message keeps its headline smaller than a verdict.
-        var (size, high) = action == "" ? (19, 0) : s.FitWord(action, w - icon - gap - 6, name == "" ? 34 : 48, 19);
-        int text = action == "" ? 0 : Math.Min(w - icon - gap, s.Wide(action, size)), left = cx - (icon + gap + text) / 2;
-        if (action != "") s.Word(action, left + icon + gap + text / 2, word + (58 - high) / 2, size, ink, text + 6);
-        airy = s.Pad / (s.ScaleDpi / 96f) + left > 78;
-        float u = s.ScaleDpi / 96f;
-        cueUnit = u * icon / 32f;
-        cueAt = new(s.Pad + (left + icon / 2f) * u, (word + 29) * u);
-        verdictPart = new(0, s.Px(word), s.Px(PanelWidth), s.Px(58));
-        return word + 63;
-    }
     // The orb on the card: what it shows, how long it has been moving, and what was there before.
     OrbCard? orb, orbOld;
     OrbShow.State? orbWas;
@@ -297,7 +283,7 @@ internal sealed partial class Popup : Form
         using var g = Graphics.FromImage(layer);
         g.DrawImageUnscaled(plain, 0, 0); orb.Rest(g, 0);
     }
-    int OrbHero(Sheet s, string context, string name, string action, Color ink, Item? item, bool doctor)
+    int Hero(Sheet s, string context, string name, string action, Color ink, Item? item, bool doctor = false)
     {
         int w = s.W, cx = w / 2, y = OrbY + (int)MathF.Ceiling(OrbR * Orb.Reach);
         if (context != "") { s.Center(Theme.Short(context, 64), 0, y - 1, w, 18, 13, Obsidian.InkMuted); y += 18; } else y += 3;
@@ -305,7 +291,7 @@ internal sealed partial class Popup : Form
         if (name != "") y += 27;
         if (action == "")
         {
-            orb = Card(s, new("", cue.Id, cue.Ink, orbSlot)); airy = false; cueUnit = s.ScaleDpi / 96f; cueAt = orb.At;
+            orb = Card(s, new("", cue.Id, cue.Ink, orbSlot)); cueUnit = s.ScaleDpi / 96f; cueAt = orb.At;
             return y + 5;
         }
         var (size, high) = s.FitWord(action, w - 10, name == "" ? 34 : 50, 21);
@@ -314,18 +300,26 @@ internal sealed partial class Popup : Form
         s.Painted.Add(action);
         #endif
         orb = Card(s, new("", cue.Id, cue.Ink, orbSlot), action, s.Px(size), s.Px(y) + s.Px(room) / 2f + s.Px(size) * .33f, ink);
-        airy = false; cueUnit = s.ScaleDpi / 96f; cueAt = orb.At;
+        cueUnit = s.ScaleDpi / 96f; cueAt = orb.At;
         verdictPart = new(0, s.Px(y), s.Px(PanelWidth), s.Px(room + 2));
         return y + room + 6;
     }
-    int Deltas(Sheet s, IReadOnlyList<Obsidian.DeltaRow> rows, int y)
+    int Deltas(Sheet s, IReadOnlyList<Obsidian.DeltaRow> rows, int y, IReadOnlyList<SwapTotal?>? after = null)
     {
         var cells = rows.Select(r => (r.Delta, r.Label, r.Positive == true ? Good : r.Positive == false ? Bad : Obsidian.InkMuted)).ToList();
         var edges = s.Columns(cells, s.W / 2, y, s.W, DeltaSize).Select(x => s.Pad + s.Px(x)).Prepend(0).Append(s.Px(PanelWidth)).ToArray();
         columnParts = [.. Enumerable.Range(0, edges.Length - 1).Select(i => new Rectangle(edges[i], s.Px(y), edges[i + 1] - edges[i], s.Px(56)))];
         columnCells = [.. cells.Select(cell => (cell.Delta, cell.Item3))];
         columnFace = s.FontAt(DeltaSize, true, true); columnValue = new(s.Px(y), s.Px(DeltaSize + 9));
-        return y + 58;
+        if (after == null || after.All(t => t == null)) return y + 58;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (after[i] is not { } total) continue;
+            var (cellX, cellW) = s.LastCells[i];
+            s.Center(total.Text, cellX, y + 49, cellW, 18, 12, total.Hurts ? Bad : total.Better ? Good : Obsidian.InkMuted, true, true);
+        }
+        columnParts = [.. columnParts.Select(c => c with { Height = s.Px(72) })];
+        return y + 74;
     }
 
     const int DeltaSize = 21;
@@ -348,7 +342,7 @@ internal sealed partial class Popup : Form
     Bitmap RenderPanel(int? previewDpi = null)
     {
         int dpi = Scaled(previewDpi ?? DeviceDpi, app.S.PanelScale, PanelWidth, area.Width);
-        verdictPart = Rectangle.Empty; airy = false; columnParts = []; columnCells = []; columns = [];
+        verdictPart = Rectangle.Empty; columnParts = []; columnCells = []; columns = [];
         plain?.Dispose(); glow?.Dispose(); plain = glow = null; orb = null; orbSlot = "";
         if (HasCards || Notice != null || Bridge || IsLoading)
         {
@@ -413,16 +407,11 @@ internal sealed partial class Popup : Form
     int LoadingPanel(Sheet s)
     {
         var item = app.Queue.Active.FirstOrDefault() ?? app.Queue.Waiting.FirstOrDefault();
-        if (Orb.On)
-        {
-            string slot = item != null && Slots.For(item.Kind) is [var first, ..] ? first : "";
-            orb = Card(s, new("", 0, Gold, slot, true));
-            int y = OrbY + (int)MathF.Ceiling(OrbR * Orb.Reach) + 4;
-            if (item == null) s.Center(app.P.Plan, 0, y, s.W, 28, 17, White, true); else s.CenterItem(item.Name, s.W / 2, y, s.W, 20, 28, item);
-            return y + 58;
-        }
-        if (item == null) s.Center(app.P.Plan, 0, 42, s.W, 28, 17, White, true); else s.CenterItem(item.Name, s.W / 2, 42, s.W, 19, 28, item);
-        return 84;
+        string slot = item != null && Slots.For(item.Kind) is [var first, ..] ? first : "";
+        orb = Card(s, new("", 0, Gold, slot, true));
+        int y = OrbY + (int)MathF.Ceiling(OrbR * Orb.Reach) + 4;
+        if (item == null) s.Center(app.P.Plan, 0, y, s.W, 28, 17, White, true); else s.CenterItem(item.Name, s.W / 2, y, s.W, 20, 28, item);
+        return y + 58;
     }
 
     internal static void Fill(Sheet s, Result? result, string message, Icon icon, Profile profile, Advice? advice, string note, string confirm, IReadOnlyList<Result>? all = null, bool appWarning = false)

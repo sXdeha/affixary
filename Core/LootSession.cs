@@ -8,7 +8,7 @@ public sealed class Inspection {
     public Outcome Outcome {get;internal set;}
     public DateTime When {get;internal set;}
     public string Label=>Outcome switch{
-        Outcome.Upgrade=>"Upgrade",Outcome.Rejected=>Words.Rejected2,Outcome.Conditional=>Words.Conditional,
+        Outcome.Upgrade=>Words.UpgradeFound,Outcome.Rejected=>Words.Rejected2,Outcome.Conditional=>Words.Conditional,
         Outcome.Recorded=>Words.SlotVerified,_=>Words.Pending3
     };
 }

@@ -8,7 +8,8 @@ internal sealed partial class Popup
     // The sound belongs to the moment in which the icon lands.
     internal int ContactMs => ReducedFadeOnly || show == null ? 0 : (int)show.Lands - 12;
     LootReply? Explained => HasCards && !Demo && !Standalone ? cards[index] : null;
-    internal bool ExplainRow => Explained is { } r && app.Explainable(r);
+    // The closed card says what to do. Asking for the reasons belongs to the open one.
+    internal bool ExplainRow => Expanded && Explained is { } r && app.Explainable(r);
     internal bool ExplainBusy => Explained is { } r && app.Explaining && ReferenceEquals(app.ExplainFor, r);
     internal void Explain() { if (Explained is { } r) _ = app.Explain(r); }
     internal void RefreshExplanation()
@@ -406,6 +407,9 @@ internal sealed partial class Popup
         app.AskWarning ? LensState.Error :
         HasCards ? LensState.Completed : LensState.Idle;
 
+    // What stands beside the mark while nobody looks at the buttons: only something the card itself does not say.
+    internal bool Speaks => Bridge || Demo || Standalone || Working || app.Queue.Paused || Notice == null && HasCards && (unread.Count > 0 || cards[index].TopPick || app.LastResult == Words.Failed && app.AskWarning);
+
     internal string HeaderText
     {
         get
@@ -466,6 +470,9 @@ internal sealed partial class Popup
         RedrawPanel(); RestartClock();
     }
 
+    #if VERIFY_UI
+    internal bool? TestPointed;
+    #endif
     void Pulse()
     {
         if (HasCards || Bridge)
@@ -474,6 +481,11 @@ internal sealed partial class Popup
             if (down && !detailHeld) ToggleDetails();
             detailHeld = down;
         }
+        bool here = Bounds.Contains(Cursor.Position);
+        #if VERIFY_UI
+        here = TestPointed ?? here;
+        #endif
+        Dismiss?.Near(here);
         var now = Environment.TickCount64;
         bool busy = Working;
         FollowGame(now);
@@ -652,27 +664,38 @@ internal sealed partial class Popup
         bool review = !card.Doctor && !card.Local && card.Archive == null && !card.Unreadable;
         bool deficit = cue.Id==17 && !Odak.Guarded(card);
         bool guided = review && (summary.Count > 0 || Odak.Guarded(card) || deficit);
+        // What there is to say, the most important first. The closed card takes the first sentence, and one more only after a warning.
+        var told = review ? app.Explanation(card) : "";
+        var names = ItemHighlight.CollectVerifiedNames(app.P, card, cards, candidate);
+        var says = new List<(string Text, int Size, bool Bold, Color Ink, IReadOnlyList<string>? Names, bool Warns)>();
+        void Say(string text, int size, bool bold, Color ink, IReadOnlyList<string>? marked = null, bool warns = false) { if (text != "") says.Add((text, size, bold, ink, marked, warns)); }
         if (review && card.Verdict=="SAKLA" && !string.IsNullOrWhiteSpace(card.Conditions) && card.Conditions is not ("-" or "?"))
-            Block(card.Conditions,0,Odak.Note,true,Soft);
+            Say(Odak.Later(card), Odak.Note, true, Soft, null, true);
         else if (review && Odak.Condition(card) is { Length: > 0 } condition && (Odak.Guarded(card) || !card.Reason.StartsWith(condition,StringComparison.Ordinal)))
-            Block(condition, 0, Odak.Note, true, Soft);
-        if (review && card.Out is { } way) Block(way.Note, 0, Odak.Body, true, White, 8);
-        if (review) foreach (var (more, ink) in Odak.Extras(app.P, card, candidate, slot)) Block(more, 0, Odak.Note, false, ink, 8);
-        if (guided)
-        {
-            var lead = deficit && !Expanded ? (Words.English ? "Meet the attribute requirement before equipping." : "Takmadan önce eksik niteliği tamamla.") : Odak.CleanReason(Odak.Summary(card, summary), slot, compact: !Expanded);
-            if (lead.Length > 0) Block(lead, 0, Odak.Note, false, Soft, 8,
-                Odak.Guarded(card) ? null : ItemHighlight.CollectVerifiedNames(app.P, card, cards, candidate));
-        }
-        if (review && app.Explanation(card) is { Length: > 0 } told)
-            Block(told, 0, Odak.Body, false, Soft, 8, ItemHighlight.CollectVerifiedNames(app.P, card, cards, candidate));
-        else if (review && ReferenceEquals(app.ExplainFor, card) && app.ExplainNote != "") Block(app.ExplainNote, 0, Odak.Note, false, Warn, 8);
-        if (summary.Count > 0) { y += 4; y = Deltas(s, summary, y); }
+            Say(condition, Odak.Note, true, Soft, null, true);
+        string lead = !guided ? "" : deficit && !Expanded ? (Words.English ? "Meet the attribute requirement before equipping." : "Takmadan önce eksik niteliği tamamla.") : Odak.CleanReason(Odak.Summary(card, summary), slot, compact: !Expanded);
+        bool stops = Odak.Guarded(card) || deficit || card.With != null;
+        if (stops) Say(lead, Odak.Note, false, Soft, Odak.Guarded(card) ? null : names, true);
+        var extras = review ? Odak.Extras(app.P, card, candidate, slot).ToArray() : [];
+        foreach (var (more, ink) in extras.Where(x => x.Ink == Warn)) Say(more, Odak.Note, false, ink, null, true);
+        if (review && card.Out is { } way) Say(way.Note, Odak.Body, true, White);
+        Say(told, Odak.Body, false, Soft, names);
+        if (told == "" && review && ReferenceEquals(app.ExplainFor, card) && app.ExplainNote != "") Say(app.ExplainNote, Odak.Note, false, Warn);
+        foreach (var (more, ink) in extras.Where(x => x.Ink != Warn)) Say(more, Odak.Note, false, ink);
+        if (!stops) Say(lead, Odak.Note, false, Soft, names);
+        foreach (var line in Expanded ? says : says.Take(says.Count > 0 && says[0].Warns ? 2 : 1)) Block(line.Text, 0, line.Size, line.Bold, line.Ink, 8, line.Names);
+        // Where the Resistances stand after the swap is written under the number it belongs to.
+        var totals = review ? SwapTotal.For(app.P, candidate, slot, card.With) : [];
+        SwapTotal? Total(Obsidian.DeltaRow row) => totals.FirstOrDefault(t => row.Label.StartsWith(t.Name + " ", StringComparison.Ordinal) && row.Label.Contains("Resist", StringComparison.Ordinal));
+        if (summary.Count > 0) { y += 4; y = Deltas(s, summary, y, [.. summary.Select(Total)]); }
+        totals = [.. totals.Where(t => !summary.Any(row => Total(row) == t))];
         // Only for an item that was just judged. An old record may belong to other gear.
         // One line at most on the closed card. The hit already contains the Resistances, so they wait in the details.
         var hits = review ? Endurance.For(app.P, candidate, slot, card.With) : [];
         bool one = !Expanded && Endurance.Weakest(hits) != null;
-        if (review && !one && SwapTotal.For(app.P, candidate, slot, card.With) is { Length: > 0 } totals) y = s.Outcome(totals, cx, y + 4, w - 6) + 6;
+        // A loss that no number above shows is never kept back.
+        if (!Expanded) totals = one ? [] : [.. totals.Where(t => t.Hurts)];
+        if (totals.Length > 0) y = s.Outcome(totals, cx, y + 4, w - 6) + 6;
         if (one || Expanded && hits.Length > 0) y = s.Hits(hits, Expanded, cx, y, w - 6) + 6;
         if (guided && !Expanded) return y + 12;
 
@@ -699,7 +722,7 @@ internal sealed partial class Popup
                 if (Expanded && !card.Local && !card.Unreadable && !card.NeedsGear && card.LocalGuard==null) Block((card.Certainty is double sure ? Words.Certainty(sure) : Words.ModelReason) + (card.Evidence == Evidence.Missing ? "  ·  " + card.Confidence : ""), 0, Odak.Meta, true, Muted);
                 if((card.LocalGuard??card.Reason)!="") Block(Odak.CleanReason(card.LocalGuard??card.Reason,slot,!Expanded), 0, Odak.Body, false, White, gap: 8, itemNames: itemNames);
             }
-            else if (Expanded && card.Certainty is double known && Odak.Judged(card)) Block(Words.Certainty(known), 0, Odak.Meta, true, Muted);
+            else if (Expanded && card.Certainty != null && Odak.Judged(card)) { }
             else if (Expanded && card.Evidence == Evidence.Missing) Block(card.Confidence, 0, Odak.Meta, true, Muted);
 
             if ((card.Local || card.Archive != null) && !string.IsNullOrWhiteSpace(card.Conditions) && !DecisionHeadline.CoversCondition(card) && !card.Reason.Contains(card.Conditions, StringComparison.Ordinal))
@@ -739,8 +762,8 @@ internal sealed partial class Popup
                 if (candidate != null && ModTiers.Of(candidate) is { Length: > 0 } tiers) y = s.Tiers(tiers, cx, y + 4, w - 6);
                 if (result is { Current: Item kept } comparison) Block(comparison.Slot + "  ·  " + kept.Name, 0, 13, false, Soft, itemNames: itemNames);
                 else if (result != null) Block(Words.NoAnswer, 0, 12, false, Soft);
-                if (card.Archive == null && !card.Vendor && !Demo) return y + 12;
                 var info = card.Archive ?? card.Source;
+                if (card.Archive == null && card.Certainty is double known && Odak.Judged(card) && guided && !Odak.Guarded(card)) info = Words.Certainty(known) + (info == "" ? "" : "  ·  " + info);
                 if (!card.Vendor && card.Timing != "") info += "  ·  " + card.Timing;
                 s.Center(info, 0, y, w, 18, 12, Muted);
                 y += 22;

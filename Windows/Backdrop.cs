@@ -27,6 +27,15 @@ internal sealed unsafe class Canvas : IDisposable
     {
         if (other.W == W && other.H == H) Buffer.MemoryCopy(other.data, data, 4L * W * H, 4L * W * H);
     }
+    // Draws into one part of the picture. Words need a copy of the whole picture they are written on, so they get a small one.
+    internal void Patch(Rectangle area, Action<Graphics> paint, Canvas? ground = null)
+    {
+        var part = Rectangle.Intersect(area, new(0, 0, W, H)); if (part.Width <= 0 || part.Height <= 0) return;
+        using var piece = new Canvas(part.Width, part.Height);
+        for (int y = 0; y < part.Height; y++) (ground == null ? Row(part.Y + y)[part.Left..part.Right] : ground.Row(y)).CopyTo(piece.Row(y));
+        using (var g = Graphics.FromImage(piece.Image)) { g.TranslateTransform(-part.X, -part.Y); paint(g); }
+        for (int y = 0; y < part.Height; y++) piece.Row(y).CopyTo(Row(part.Y + y)[part.Left..part.Right]);
+    }
     [StructLayout(LayoutKind.Sequential)]
     struct Header { public int Size, Width, Height; public short Planes, Bits; public int Compression, Bytes, X, Y, Used, Important; }
     [DllImport("gdi32.dll")]
@@ -111,6 +120,28 @@ internal sealed unsafe class Canvas : IDisposable
         }
     }
 
+    // The same for lines that travel far: a full letter or a button keeps its own colour, only what lets the light through takes the light of the new place.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+    internal static void Stand(Span<uint> dst, ReadOnlySpan<uint> under, ReadOnlySpan<uint> src, ReadOnlySpan<uint> ground, int weight)
+    {
+        int n = Vector<uint>.Count;
+        for (int x = 0; x < dst.Length; x++)
+        {
+            if (x <= dst.Length - n && new Vector<uint>(src[x..]) == new Vector<uint>(ground[x..])) { x += n - 1; continue; }
+            uint s = src[x], g = ground[x], u = under[x], d = dst[x];
+            if (s == g) continue;
+            int far = 0;
+            for (int c = 0; c < 24; c += 8) far = Math.Max(far, Math.Abs((int)(s >> c & 255) - (int)(g >> c & 255)));
+            int lets = Math.Max(0, 64 - far); uint made = 0xFF000000;
+            for (int c = 0; c < 24; c += 8)
+            {
+                int goal = Math.Clamp((int)(s >> c & 255) + ((int)(u >> c & 255) - (int)(g >> c & 255)) * lets / 64, 0, 255), old = (int)(d >> c & 255);
+                made |= (uint)(old + ((goal - old) * weight >> 8)) << c;
+            }
+            dst[x] = made;
+        }
+    }
+
     public void Dispose()
     {
         if (data == null) return;
@@ -146,7 +177,7 @@ internal sealed class Backdrop : IDisposable
     {
         if (key == (ink, dpi) && now != null)
         {
-            if (Orb.On && center != Center) moved = true;
+            if (center != Center) moved = true;
             Center = center; return false;
         }
         // While it is drawn Windows may ask the window to paint, so the light on screen stays whole until the new one is there.
@@ -161,7 +192,7 @@ internal sealed class Backdrop : IDisposable
         }
         finally { making = false; }
         // In the orb look the light stands behind the orb, wherever the page has put it.
-        if (Orb.On && now != null && center != Center) moved = true;
+        if (now != null && center != Center) moved = true;
         Center = center;
         bool blend = now != null && key.Dpi == dpi;
         old?.Dispose(); old = blend ? now : null;

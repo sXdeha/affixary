@@ -240,10 +240,22 @@ internal static class VerifyWorkflow {
         value=Reply(app.Draft,"Click Steps");app.Overlay!.Dismiss!.TestClick(true,230);
         check(app.Replies.Single().Name=="Click Steps" && !app.CanImport && app.Overlay?.IsAnswer==true,
             "click on import in manual toolbar without a registered shortcut");
+        // Vendor mode is switched from the game. Nothing that is worn, waiting or decided may move.
+        string Kept()=>System.Text.Json.JsonSerializer.Serialize(new{app.P.Gear,app.P.Totals,app.Backlog,app.Reviews.Rows.Count,app.PendingDrafts});
+        string kept=Kept();app.Overlay?.Close();
+        foreach(bool on in new[]{true,false}){
+            app.DispatchRegistered(5);
+            check(app.VendorMode==on && Kept()==kept && app.Window==null,"the vendor key switches the mode and touches nothing else, on "+on);
+            using var shot=app.Overlay!.TestPicture(144);shot.Save(Path.Combine(folder,"vendor-key-"+(on?"on":"off")+".png"));
+            check(app.Overlay.Notice is {IsWarning:false,IsError:false} && app.Overlay.TestPainted.Any(t=>t.Equals(on?Words.VendorOnTitle:Words.VendorOffTitle,StringComparison.CurrentCultureIgnoreCase)) &&
+                (!on || app.Overlay.TestPainted.Any(t=>t.Contains("F7"))),"a card tells which mode is on "+on+": "+string.Join(" | ",app.Overlay.TestPainted));
+        }
+        app.Overlay?.Close();s.ChatMode=false;app.DispatchRegistered(5);
+        check(!app.VendorMode && app.Overlay==null,"without a chat there is no vendor mode to switch");s.ChatMode=true;
         var store=new Store(Path.Combine(folder,Guid.NewGuid().ToString("N")));
         var legacy=Initial();legacy.Inspect=legacy.ImportKey;
         store.Save(legacy);var loaded=store.Load();
-        check(loaded.Inspect==legacy.Inspect && new[]{loaded.Inspect,loaded.Confirm,loaded.ImportKey,loaded.WebKey}.Distinct().Count()==4,
+        check(loaded.Inspect==legacy.Inspect && new[]{loaded.Inspect,loaded.Confirm,loaded.ImportKey,loaded.WebKey,loaded.VendorKey}.Distinct().Count()==5,
             "existing custom hotkeys survive default bridge collision");
     }
 }

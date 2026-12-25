@@ -44,8 +44,8 @@ internal static class Program
             return;
         }
         if(args.Length==2 && args[0]=="--orb"){OrbSheet.Run(args[1]);return;}
-        if(args.Length==3 && args[0]=="--real"){Showcase.Real(args[1],args[2]);return;}
-        if(args.Length==3 && args[0]=="--pages"){Showcase.Pages(args[1],args[2]);return;}
+        if(args.Length==2 && args[0]=="--real"){Showcase.Real(args[1]);return;}
+        if(args.Length==2 && args[0]=="--pages"){Showcase.Pages(args[1]);return;}
         if(args.Length==2 && args[0]=="--compact"){MotionRecorder.Compact(args[1]);return;}
         if(args.Length==2 && args[0]=="--panel-time"){MotionRecorder.PanelTime(args[1]);return;}
         if(args.Length==2 && args[0]=="--orb-time"){MotionRecorder.OrbTime(args[1]);return;}
@@ -115,7 +115,7 @@ internal sealed class KeySink : NativeWindow,IDisposable
         var ok=RegisterHotKey(Handle,id,mods,(uint)key); LastError=Marshal.GetLastWin32Error();return ok;
     }
     internal static int LastError;
-    public void Clear(){for(int i=1;i<=4;i++)UnregisterHotKey(Handle,i);}
+    public void Clear(){for(int i=1;i<=5;i++)UnregisterHotKey(Handle,i);}
     public void Dispose(){Clear();DestroyHandle();}
 }
 internal sealed partial class Session : ApplicationContext
@@ -161,11 +161,13 @@ internal sealed partial class Session : ApplicationContext
     internal void Shortcut(int code){
         if(code==3 && S.ChatMode && !Api){Import(true);return;}
         if(code==4 && S.ChatMode && !Api){VisitProvider();return;}
+        if(code==5){VendorShortcut();return;}
         if(code==1)Inspect(true);
         else if(code==2 && Overlay?.CanConfirm==true && Overlay.CurrentSuggestion is LootReply r){
             Results=Compare.All(P,suggestions[r.Candidate-1]);Chosen=Results.FindIndex(x=>x.Slot==r.Slot);
             Record(true,true);
         }
+        else if(code==2 && Overlay?.HasCards!=true)AddCopiedGem();
     }
     internal Session(Store store,State state,Func<string>? clipboard=null)
     {
@@ -232,7 +234,7 @@ internal sealed partial class Session : ApplicationContext
         menu.Items.Add(autoMenu);
         var vendor=new ToolStripMenuItem(Words.CompareVendor(false));
         vendor.Click+=(_,_)=>ToggleVendor();
-        menu.Opening+=(_,_)=>{vendor.Text=Words.CompareVendor(false);vendor.Checked=VendorMode;vendor.Enabled=S.ChatMode;};
+        menu.Opening+=(_,_)=>{vendor.Text=Words.CompareVendor(false);vendor.Checked=VendorMode;vendor.Enabled=S.ChatMode;vendor.ShortcutKeyDisplayString=VendorKeyBusy?"":S.VendorKey;};
         tools.DropDownItems.Add(vendor);
         Tool(()=>Words.Nav[5],(_,_)=>ShowDoctor());
         Tool(()=>Words.Nav[9],(_,_)=>Open(9));
@@ -292,6 +294,7 @@ internal sealed partial class Session : ApplicationContext
         Window.Show(); if(Window.WindowState==FormWindowState.Minimized){Window.WindowState=FormWindowState.Normal;Window.RefreshPage();}
         Window.Activate();
     }
+    internal bool VendorKeyBusy {get;private set;}
     internal bool Bind(bool? manualMode=null){
         sink.Clear();
         var failures=new List<string>();
@@ -305,6 +308,8 @@ internal sealed partial class Session : ApplicationContext
             TryBind(3,S.ImportKey);
             TryBind(4,S.WebKey);
         }
+        // Another program may hold this one. Settings says so, nothing else depends on it.
+        VendorKeyBusy=S.ChatMode && !sink.Bind(5,S.VendorKey);
         KeyError=failures.Count==0?"":accessDenied?(Capture.Listening?Words.ExtraHotkeysUnavailablePoECtrl:Words.WindowsBlockedHotkeysUseInspect):Words.UnavailableShortcut+string.Join(", ",failures)+Words.CheckSettings;
         return failures.Count==0;
     }
@@ -341,7 +346,7 @@ internal sealed partial class Session : ApplicationContext
     {
         Item item;
         string raw;
-        try{raw=verified??read();if(ObserveGem(raw))return;item=Reader.Parse(raw);}
+        try{raw=verified??read();if(ObserveGem(raw))return;copiedGem=null;item=Reader.Parse(raw);}
         catch(ExternalException){ClipboardUnavailable();return;}
         catch(FormatException){if(Window?.Page==2)Window.RefreshPage();return;}
         catch(System.Text.RegularExpressions.RegexMatchTimeoutException){return;}

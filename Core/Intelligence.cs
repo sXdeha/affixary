@@ -42,7 +42,11 @@ public readonly struct BuildIntent {
             Str=Math.Max(Str,g.Required("Str"));Dex=Math.Max(Dex,g.Required("Dex"));Int=Math.Max(Int,g.Required("Int"));
         }
         Primary=selected!=""?selected:matched?planned:"";
-        Conflict=Primary=="Lightning Arrow" && !p.Bow || Primary=="Blade of Night" && !p.Blade;
+        // A goal the player typed names no preset. It conflicts only when it names another recorded skill instead of the main one.
+        bool own=!Profile.Plans.Contains(p.Plan),named=p.Plan.Contains(Primary,StringComparison.OrdinalIgnoreCase);
+        string main=Primary;
+        Conflict=(main=="Lightning Arrow" && !p.Bow || main=="Blade of Night" && !p.Blade) &&
+            (!own || !named && p.Skills.Any(g=>!g.Support && g.Name!=main && p.Plan.Contains(g.Name,StringComparison.OrdinalIgnoreCase)));
         bool urgent=ConfirmedSheet && Item.Res.Take(3).Any(k=>p.Totals.TryGetValue(k,out int n) && n<p.Cap-20);
         bool offence=p.Focus=="Hasar",defence=p.Focus=="Savunma";
         Offence=offence?1.24:defence?.92:Early?1.09:1;

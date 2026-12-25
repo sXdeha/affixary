@@ -1,46 +1,48 @@
-<h1 align="center">Affixary</h1>
+<p align="center"><img src="docs/images/banner.png" alt="Affixary" width="840"></p>
 
-<p align="center"><b>Copy an item in Path of Exile 2. Know in a second whether to wear it.</b></p>
+<h3 align="center">Copy an item in Path of Exile 2. Know in a second whether to wear it.</h3>
 
 <p align="center">
-  <a href="https://github.com/sXdeha/affixary/releases/latest">Download for Windows</a> ·
-  <a href="#getting-started">Getting started</a> ·
+  <a href="https://github.com/sXdeha/affixary/releases/latest"><b>Download for Windows</b></a> &nbsp;·&nbsp;
+  <a href="#getting-started">Getting started</a> &nbsp;·&nbsp;
+  <a href="#shortcuts">Shortcuts</a> &nbsp;·&nbsp;
   <a href="README.tr.md">Türkçe</a>
 </p>
 
-![Affixary showing the verdict Equip inside a green glass orb, with the stats gained and lost on both sides](docs/images/home.png)
+<p align="center"><img src="docs/images/verdict.png" alt="The card in the game, turning from Equip to Salvage to Upgradable" width="840"></p>
 
-You pick up a rare, and now you are doing math. Is 34 life worth losing the cold resistance? Are you still capped? Does your build even want this?
+You pick up a rare, and now you are doing math. Is 34 Life worth losing the Cold Resistance? Are you still capped? Does your build even want this?
 
 Press **Ctrl+C** on the item. Affixary compares it with what you are wearing, looks at your build, and puts the answer on screen without leaving the game.
 
-![In-game panels: one says Equip, one says Salvage](docs/images/panel.png)
+## A straight answer
 
-## What it does
+![The Home page with the verdict Equip inside a green glass orb, and the stats gained and lost on both sides](docs/images/home.png)
 
-- **Gives a straight answer.** *Equip*, or what to do with the item instead: *Salvage*, *Disenchant* or *Sell*.
-- **Shows the trade.** Every stat you gain and lose against the piece you have on, including resistances that would drop below the cap.
-- **Says what it means for survival.** See the biggest hit you live through before and after the swap, estimated from your Life, Energy Shield and Resistances.
-- **Thinks in pairs.** When an item costs you a Resistance or an attribute that another recent find makes up for, the card says "Equip together" and names it.
-- **Reads modifier tiers.** Open the details to see which rolls are T1.
-- **Spots items worth improving.** A find with good modifiers for your build and room for more is marked Upgradable, with the next step to take.
-- **Knows your class and your Spirit.** It tells you how many more buffs fit, and which one you would lose.
-- **Knows your character.** It remembers your gear, level, resistances and build goal, for as many characters as you like.
-- **Follows your build guide.** Import a guide from Maxroll or Mobalytics, or paste a Path of Building 2 code, and items are judged against that plan, at the stage you have reached.
-- **Points at your weakest slot.** The Build page tells you which piece to replace next and what to look for on it, and copies a search you can paste into any vendor window.
-- **Compares vendor items.** Copy a few in a row and see which one is worth the gold.
+- **One word first.** *Equip*, or what to do with the item instead: *Salvage*, *Disenchant*, *Sell*, or *Upgradable* when it is worth a little currency.
+- **Then the trade.** The stats that matter most, gained and lost, against the piece you have on. Press **F8** for the rest: resistances that drop below the cap, modifier tiers and how sure the model is.
+- **It checks what you would break.** If a swap leaves a skill or an item without the attributes it needs, the card says how much is missing and when you can wear it.
 
-![An Equip together card for a ring, with the boots that make up for the lost Fire Resistance, and the same card opened to show the biggest hit you survive](docs/images/pair.png)
+## Two finds, one upgrade
 
-Here the ring costs 30% Fire Resistance, and boots copied a little earlier bring it back. The opened card on the right shows what both swaps do to the hits you can take.
+![An Equip together card for a ring, with the boots that make up for the lost Fire Resistance. Opened, it shows the biggest hit you survive](docs/images/pair.png)
 
-![The Build page suggesting the amulet as the next upgrade](docs/images/build.png)
+This ring costs 30% Fire Resistance. Boots copied a little earlier bring it back, so the card says to wear both. Opened, it also shows the biggest hit you live through before and after.
 
-## Two looks
+## Shopping at a vendor
 
-The pictures above show **Obsidian**, the look a new installation starts with. Its sounds of iron, coins and glass are made by the app itself. **Settings → General** also has a plain **Black** look for OLED screens, six accent colors and a choice of two fonts. The pages and buttons stay in the same place, and the card in the game changes with the look.
+![Vendor mode with three offers: one to buy and two to leave](docs/images/vendor.png)
 
-![The same verdict in the Obsidian look and in the Black look](docs/images/looks.png)
+Press **Ctrl+Shift+F7** in the game and copy what the vendor sells. Affixary compares the offers with your gear and with each other, and tells you which one is worth the gold. Press it again when you are done.
+
+## It knows your build
+
+![The Build check page with resistances, the next target and what is still missing](docs/images/build.png)
+
+- **Your weakest slot.** See which piece to replace next and what to look for on it. One button copies a search you can paste into any vendor window.
+- **Your guide.** Import one from Maxroll or Mobalytics, or paste a Path of Building 2 code. Items are judged against that plan, at the stage you have reached.
+- **Your skills and Spirit.** Copy a skill gem and press **Ctrl+Shift+F9** to add it. Affixary then watches its requirements, and tells you how many buffs fit.
+- **All your characters.** Each one keeps its own gear, level, goal and history.
 
 ## Getting started
 
@@ -49,8 +51,12 @@ You need Windows 10 or 11 (64-bit) and the free [.NET 10 Desktop Runtime](https:
 1. Download **AffixarySetup** from the [latest release](https://github.com/sXdeha/affixary/releases/latest) and run it.
 2. Press **Set up free key** on the first screen. This connects Gemini Decision 2, the option we recommend: it answers fast and Google offers it with a free quota. See [Free verdicts with Gemini](#free-verdicts-with-gemini).
 3. In the game, hover each piece you are wearing and press **Ctrl+C**. Affixary now knows your gear.
-4. On the **Build** page, enter your Resistances, Life and Energy Shield once. Without them Affixary cannot warn you about caps, work out the biggest hit or find pairs.
+4. Open **Build → Character** and enter your Resistances, Life and Energy Shield once. Without them Affixary cannot warn you about caps, work out the biggest hit or find pairs.
 5. Copy anything you find. The verdict appears over the game.
+
+Keep the game language on English, because Affixary reads the English item text. The app itself speaks English and Turkish.
+
+> **Windows says "Windows protected your PC".** The installer is not code signed, so SmartScreen warns about it. If you downloaded it from this page, choose **More info → Run anyway**. Each release lists the SHA-256 of its files if you want to check them first.
 
 ### Free verdicts with Gemini
 
@@ -58,37 +64,40 @@ You need Windows 10 or 11 (64-bit) and the free [.NET 10 Desktop Runtime](https:
 2. Paste the key into Affixary and press **List models**. **gemini-decision-2** is already selected.
 3. Press **Use this model**. From now on every item you copy is judged automatically.
 
-What free means here:
+<details>
+<summary><b>What free means here</b></summary>
 
 - Google sets the limits and can change them. When you reach one, Affixary tells you and you can continue later. Judging an item usually takes two questions, and a promising pair can take up to four more. See [Google's current limits](https://aistudio.google.com/docs/rate-limits).
 - Keep billing off in that Google project. Once billing is on, Google can charge for use.
 - On the free quota Google may use the item and build text you send to improve its products, and people may read it.
 - [Google's terms](https://aistudio.google.com/docs/terms) offer the API for professional use by people aged 18 or over. For apps used in the European Economic Area, the United Kingdom and Switzerland they require a paid plan.
 
-### Other ways
+</details>
+
+<details>
+<summary><b>Other ways, with or without a key</b></summary>
 
 - **ChatGPT or Claude with a key.** Choose one under **Settings → Item analysis**. These keys are billed by use.
 - **No key at all.** Affixary prepares the question, you paste it into a chat you already use and copy the answer back.
 
-Keep the game language on English, because Affixary reads the English item text.
-
-> **Windows says "Windows protected your PC".** The installer is not code signed, so SmartScreen warns about it. If you downloaded it from this page, choose **More info → Run anyway**. Each release lists the SHA-256 of its files if you want to check them first.
-
-## Updates
-
-When a new version is out, an **Update** button appears at the top of the window. Press it once: Affixary downloads the update from this page, checks it, restarts, and your characters and settings are still there. You can turn the automatic check off under **Settings → General → System**.
+</details>
 
 ## Shortcuts
 
 | Key | What it does |
 | --- | --- |
 | `Ctrl+C` | Judge the item under the cursor, or record it if you are wearing it |
-| `F8` | Show or hide all stat changes in the panel |
+| `F8` | Open or close the details on the card |
+| `Ctrl+Shift+F7` | Vendor mode on or off |
 | `Ctrl+Shift+F8` | Judge the item on the clipboard |
-| `Ctrl+Shift+F9` | Record the suggested item as equipped |
+| `Ctrl+Shift+F9` | Record the suggested item as equipped, or add the skill gem you just copied |
 | `Ctrl+F` | Search the items in your history, in the Affixary window |
 
-The global ones can be changed in **Settings → Shortcuts**.
+The keys that work in the game can be changed in **Settings → Shortcuts**.
+
+## Updates
+
+When a new version is out, an **Update** button appears at the top of the window. Press it once: Affixary downloads the update from this page, checks it, restarts, and your characters and settings are still there. You can turn the automatic check off under **Settings → General → System**.
 
 ## Privacy and fair play
 
@@ -99,10 +108,9 @@ The global ones can be changed in **Settings → Shortcuts**.
 
 ## Good to know
 
-- The verdict is advice from a language model, checked against the stats Affixary can read. It can be wrong, especially about unusual Uniques.
-- If a verdict looks wrong, choose **More → This verdict is wrong**. It is saved on your computer only, so you can look at it later or attach it to a bug report.
+- The verdict is advice from a language model, checked against the stats Affixary can read. It can be wrong, especially about unusual Uniques. If one looks off, press **Wrong verdict?**. The note stays on your computer, and you can attach it to a bug report.
 - "Equip together" looks at what you copied in the last 30 minutes, two items at a time. Affixary cannot see whether you have sold one of them.
-- The biggest hit is an estimate and leaves out Armour, Evasion and Block.
+- The biggest hit is an estimate from Life, Energy Shield and Resistances. It leaves out Armour, Evasion and Block.
 - Affixary does not know trade prices. Look up anything rare before you salvage it.
 - Automatic tracking of what you equip works best at 16:9.
 

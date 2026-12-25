@@ -11,8 +11,11 @@ namespace Lens;
 internal static unsafe partial class Orb
 {
     [ThreadStatic] static Canvas? direct;
-    /// <summary>While this is set, the graphics that is passed along has to draw into the same canvas without any transform.</summary>
-    internal static Canvas? Direct { get => direct; set => direct = value; }
+    [ThreadStatic] static Graphics? owner;
+    /// <summary>What this graphics draws goes straight into its canvas, without any transform. Windows can ask another part of
+    /// the window to paint itself while a frame is being made, so nothing that is drawn with another graphics may end up here.</summary>
+    internal static void Onto(Canvas? canvas, Graphics? g) { direct = canvas; owner = g; }
+    static Canvas? Straight(Graphics g) => ReferenceEquals(g, owner) ? direct : null;
 
     // Two pixels mixed by f / 256, all four channels in two steps.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -72,7 +75,7 @@ internal static unsafe partial class Orb
     /// <summary>A thin circle of light.</summary>
     internal static void Circle(Graphics g, float cx, float cy, float r, float wide, Color ink)
     {
-        if (direct is { } canvas) { g.Flush(FlushIntention.Sync); Trace(canvas, cx, cy, r, wide, ink); return; }
+        if (Straight(g) is { } canvas) { g.Flush(FlushIntention.Sync); Trace(canvas, cx, cy, r, wide, ink); return; }
         using var pen = new Pen(ink, wide); g.DrawEllipse(pen, cx - r, cy - r, r * 2, r * 2);
     }
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]

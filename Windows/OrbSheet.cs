@@ -9,7 +9,7 @@ internal static class OrbSheet
     static readonly string[] names = ["main-hand", "off-hand", "helmet", "body", "gloves", "boots", "belt", "amulet", "ring-left", "ring-right"];
     internal static void Run(string file)
     {
-        Obsidian.Dress(new State { Theme = Orb.Id });
+        Obsidian.Dress(new State());
         var log = new List<string>();
         using var page = new Bitmap(1640, 1180); using var g = Graphics.FromImage(page); g.Clear(Color.Black);
         for (int i = 0; i < names.Length; i++)

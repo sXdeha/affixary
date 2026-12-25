@@ -233,15 +233,13 @@ internal sealed partial class Home
     static Point Within(Rectangle area, Point at, Size size) => new(
         Math.Clamp(at.X, area.Left, Math.Max(area.Left, area.Right - size.Width)), Math.Clamp(at.Y, area.Top, Math.Max(area.Top, area.Bottom - size.Height)));
 
-    internal bool SetTheme(string theme) { string old = S.Theme; return theme == old || Redress(() => S.Theme = theme, () => S.Theme = old); }
     internal bool SetFace(string face) { string old = S.Face; return face == old || Redress(() => S.Face = face, () => S.Face = old); }
     internal bool SetAccent(string id)
     {
-        string old = Obsidian.AccentId; bool orb = Orb.On;
-        void Take(string to) { if (orb) S.OrbAccent = to; else S.Accent = to; }
-        return id == old || Redress(() => Take(id), () => Take(old));
+        string old = Obsidian.AccentId;
+        return id == old || Redress(() => S.OrbAccent = id, () => S.OrbAccent = old);
     }
-    // Another look, face or accent. The whole window passes from one picture into the other, nothing on it moves.
+    // Another face or accent. The whole window passes from one picture into the other, nothing on it moves.
     bool Redress(Action change, Action back)
     {
         bool play = ready && Visible && IsHandleCreated && ActionButton.Motion && WindowState != FormWindowState.Minimized && body is { IsDisposed: false };
@@ -493,7 +491,7 @@ internal static class Warmup
             foreach (var type in new[] { typeof(Home), typeof(Sheet), typeof(GearDock), typeof(TransitionStage), typeof(WindowMorph), typeof(Portrait), typeof(Flight), typeof(Compositor), typeof(Canvas), typeof(Backdrop),
                 typeof(ActionButton), typeof(ObsidianSwitch), typeof(FocusArt), typeof(BuildHealth), typeof(BuildFit), typeof(LiveBuild), typeof(PanelShow), typeof(Pixels), typeof(Light), typeof(LensCue), typeof(Popup), typeof(OverlayClose) }) Prepare(type);
             // The orb is only compiled here. Its pictures belong to the thread of the window.
-            if (Orb.On) { Orb.Clouds(); foreach (var type in new[] { typeof(Orb), typeof(OrbShow), typeof(OrbView), typeof(OrbCard) }) Prepare(type); }
+            Orb.Clouds(); foreach (var type in new[] { typeof(Orb), typeof(OrbShow), typeof(OrbView), typeof(OrbCard) }) Prepare(type);
             Compositor.Prepare();
             try { PanelShow.Warm(); Telling.Warm(); }
             catch (Exception) { /* The first verdict does the same work itself. */ }

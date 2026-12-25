@@ -24,7 +24,6 @@ public static partial class Words
     public static string DescStartup => English ? "Starts quietly in the system tray at sign-in." : "Windows açıldığında tepside sessiz başlar.";
 
     public static string LabelProvider => English ? "AI service" : "Yapay zekâ";
-    public static string DescEvalMethod => English ? "Choose how copied items are evaluated." : "Kopyalanan eşyaların nasıl değerlendirileceği.";
     public static string DescProvider => English ? "Which service should evaluate your items?" : "Yanıtı hangi hizmetten almak istiyorsun?";
     public static string DescModelId => English ? "Enter your key, then pick from the list or type a name." : "Anahtarını gir, listeden seç veya adını yaz.";
     public static string DescApiKeyStored => English ? "Leave blank to keep the saved key." : "Kayıtlı anahtarı kullanmak için boş bırak.";
@@ -40,7 +39,6 @@ public static partial class Words
         : $"{provider} için kayıtlı API anahtarı ve model kimliği silinsin mi? Aktifse API yöntemi kapatılır.";
 
     public static string DescOverlayShow => English ? "Show the compact decision panel over the game." : "Eşya kopyalandığında oyun içi karar panelini açar.";
-    public static string DescOverlaySound => English ? "Play a soft chime when an AI reply arrives." : "Yapay zekâ yanıtı geldiğinde hafif bildirim sesi çalar.";
     public static string DescOverlayPosition => English ? "Where new panels appear." : "Yeni panelin açılacağı köşe.";
     public static string DescOverlayScale => English ? "Scales text and icons together." : "Yazı ve simgeleri birlikte büyütür.";
     public static string DescOverlayPrimary => English ? "Turn off to follow the game across displays." : "Kapalıysa panel oyunun bulunduğu ekranı izler.";
@@ -48,8 +46,6 @@ public static partial class Words
     public static string DescLocalDuration => English ? "Offline comparisons stay open for 2 to 30 seconds." : "Çevrimdışı karşılaştırma, 2 ile 30 saniye.";
     public static string LabelReplyDuration => English ? "Decision duration" : "Kararın gösterim süresi";
     public static string DescReplyDuration => English ? "Set to 0 to keep the panel open." : "Süresiz açık kalması için 0 yaz.";
-    public static string LabelOverlayTools => English ? "Preview and position" : "Önizleme ve konum";
-    public static string DescOverlayTools => English ? "Preview the panel now or clear a dragged position." : "Paneli dene veya sürüklenmiş konumu sıfırla.";
     public static string SecondsShort => English ? "s" : "sn";
 
     public static string TitleAutoCopy => English ? "Inspect items with Ctrl+C" : "Ctrl+C ile eşyayı incele";
@@ -70,9 +66,8 @@ public static partial class Words
     public static string TitleAutoProgress => English ? "Read level from game log" : "Seviyeyi oyun günlüğünden al";
 
     public static string DescShortcutInspect => English ? "Inspect the current clipboard item immediately." : "Panodaki eşyayı anında değerlendirir.";
-    public static string DescShortcutConfirm => English ? "Update your worn slot after equipping a suggested item." : "Önerilen eşyayı taktıktan sonra slot kaydını günceller.";
+    public static string DescShortcutConfirm => English ? "Records a suggested item as worn, or adds a gem you just copied." : "Önerilen eşyayı takılı olarak kaydeder, yeni kopyaladığın gem'i build'ine ekler.";
     public static string DescShortcutManualActive => English ? "Active in manual transfer mode." : "Manuel aktarım yönteminde etkindir.";
-    public static string DescShortcutManualInactive => English ? "Registered only while manual transfer mode is active." : "Yalnız manuel aktarım yönteminde kaydedilir.";
     public static string BuiltInShortcutsTitle => English ? "Built-in shortcuts" : "Yerleşik kısayollar";
     public static string BuiltInShortcutsLine => English
         ? "F8 Details   ·   Ctrl+F Search history   ·   Ctrl+1/2/3 Navigation   ·   Ctrl+L Session   ·   Ctrl+D Diagnostics"

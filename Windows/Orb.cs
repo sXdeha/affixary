@@ -7,22 +7,11 @@ using static Lens.Theme;
 namespace Lens;
 
 /// <summary>
-/// The look a new installation starts with: black glass, old gold and one orb that holds the verdict. The layout rules, the wording and every decision
-/// stay those of the black look. Metal, smoke and letters are all drawn here from numbers, there is no picture file and
+/// The look of the application: black glass, old gold and one orb that holds the verdict. Metal, smoke and letters are all drawn here from numbers, there is no picture file and
 /// nothing in it was taken from the game.
 /// </summary>
 internal static partial class Orb
 {
-    internal const string Id = "orb", BlackId = "black";
-    internal static bool On { get; private set; }
-    internal static void Apply(string? theme)
-    {
-        bool on = Id.Equals(theme, StringComparison.OrdinalIgnoreCase);
-        if (on == On) return;
-        On = on;
-        if (!on) Forget();
-    }
-
     // ---- Materials -------------------------------------------------------------------------------------------------
 
     /// <summary>A material: the color of a surface from its darkest to its brightest light.</summary>
@@ -368,7 +357,7 @@ internal static partial class Orb
     internal static void Lay(Graphics g, Bitmap image, float x, float y, float show = 1, float scale = 1)
     {
         if (show <= .004f) return;
-        if (direct is { } canvas) { g.Flush(FlushIntention.Sync); Blit(canvas, image, x, y, show, scale); return; }
+        if (Straight(g) is { } canvas) { g.Flush(FlushIntention.Sync); Blit(canvas, image, x, y, show, scale); return; }
         if (show >= .996f && scale == 1 && x == MathF.Round(x) && y == MathF.Round(y)) { g.DrawImage(image, new Rectangle((int)x, (int)y, image.Width, image.Height), 0, 0, image.Width, image.Height, GraphicsUnit.Pixel); return; }
         var state = g.Save();
         g.InterpolationMode = InterpolationMode.Bilinear; g.PixelOffsetMode = PixelOffsetMode.Half;

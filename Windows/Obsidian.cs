@@ -13,36 +13,36 @@ internal enum LensState { Idle, Capturing, Analyzing, Completed, Error }
 internal static class Obsidian
 {
     public static Color Hex(int c) => Color.FromArgb((c >> 16) & 255, (c >> 8) & 255, c & 255);
-    // Every color has a value for the black look and one for the orb look. The black values never change with the other look.
-    static Color Tone(int black, int orb) => Orb.On ? Orb.Dye(Hex(orb)) : Hex(black);
+    // Every warm color follows the chosen metal.
+    static Color Tone(int color) => Orb.Dye(Hex(color));
     public static string Upper(string s) => s.ToUpper(Words.Culture);
 
     // 1. Background Layers & Surface Hierarchy (Pure OLED Black -> Subtle Stepped Charcoal)
     public static Color Void => Color.Black;                // #000000 true OLED canvas
-    public static Color Recessed => Tone(0x0C0B10, 0x0A0907);          // instrument rail / secondary column
-    public static Color Surface => Tone(0x141318, 0x100E0B);           // subtle recessed well / input fill
-    public static Color Elevated => Tone(0x1C1A22, 0x1A160F);          // dock tile, hover / active row tint
-    public static Color Well => Tone(0x2A2832, 0x282118);              // active control fill / track
+    public static Color Recessed => Tone(0x0A0907);          // instrument rail / secondary column
+    public static Color Surface => Tone(0x100E0B);           // subtle recessed well / input fill
+    public static Color Elevated => Tone(0x1A160F);          // dock tile, hover / active row tint
+    public static Color Well => Tone(0x282118);              // active control fill / track
 
     // 2. Border & Hairline Treatments (Swiss 1px discipline)
-    public static Color RowDivider => Orb.On ? Color.FromArgb(26, Orb.Dye(Hex(0xD3B478))) : Hex(0x1B1A20);        // subtle intra-table / intra-group row hairline
-    public static Color Hairline => Orb.On ? Color.FromArgb(44, Orb.Dye(Hex(0xD3B478))) : Hex(0x25232B);          // primary structural divider
-    public static Color Line => Tone(0x35333D, 0x4A3D2A);              // control border / focused divider
-    public static Color LineBright => Tone(0x625F6C, 0x9C8255);        // hover / active edge
+    public static Color RowDivider => Color.FromArgb(26, Orb.Dye(Hex(0xD3B478)));        // subtle intra-table / intra-group row hairline
+    public static Color Hairline => Color.FromArgb(44, Orb.Dye(Hex(0xD3B478)));          // primary structural divider
+    public static Color Line => Tone(0x4A3D2A);              // control border / focused divider
+    public static Color LineBright => Tone(0x9C8255);        // hover / active edge
     public static Color SelectedEdge => activeAccent.SelectedEdge;  // subtle accent edge on selected rows/offers
-    public static Color Sheen => Tone(0x404040, 0x5A4A32);             // subtle 1px optical highlight
+    public static Color Sheen => Tone(0x5A4A32);             // subtle 1px optical highlight
 
     // 3. Typography Ink Hierarchy (Controlled Bone-White to prevent OLED halation)
-    public static Color Ink => Tone(0xF4F3F1, 0xEFE6D2);               // primary editorial text
-    public static Color InkSoft => Tone(0xCFCDD6, 0xD6CAB2);           // secondary body copy
-    public static Color InkMuted => Tone(0xA5A2AE, 0xB2A68E);          // labels, captions, metadata
-    public static Color InkGhost => Tone(0x8A8794, 0x948970);          // indices, disabled, unknown markers
+    public static Color Ink => Tone(0xEFE6D2);               // primary editorial text
+    public static Color InkSoft => Tone(0xE0D5BF);           // secondary body copy
+    public static Color InkMuted => Tone(0xC6BAA2);          // labels, captions, metadata
+    public static Color InkGhost => Tone(0xA79B82);          // indices, disabled, unknown markers
 
     // 4. Restrained Semantic & Precision Signal Accents
-    public static Color Equip => Hex(Orb.On ? 0xB4DC98 : 0x80D6A7);             // Patina Emerald (EQUIP / BUY / gain)
-    public static Color Brass => Orb.On ? Orb.Dye(Hex(0xEDBB66)) : Hex(0xF1B45E); // Obsidian Brass (CHECK / KEEP / Vendor / active index)
-    public static Color Sell => Hex(Orb.On ? 0xEE8E76 : 0xFF9286);              // Crimson Clay (SELL / PASS / loss / error)
-    public static Color Info => Hex(Orb.On ? 0xC6D0D8 : 0xCECECE);              // Muted Steel (informational note)
+    public static Color Equip => Hex(0xB4DC98);             // Patina Emerald (EQUIP / BUY / gain)
+    public static Color Brass => Orb.Dye(Hex(0xEDBB66)); // Obsidian Brass (CHECK / KEEP / Vendor / active index)
+    public static Color Sell => Hex(0xEE8E76);              // Crimson Clay (SELL / PASS / loss / error)
+    public static Color Info => Hex(0xC6D0D8);              // Muted Steel (informational note)
 
     // Dynamic User-Selectable Accent Palette (defaults to Champagne Gold)
     public sealed record AccentPreset(string Id, Color Primary, Color Light, Color Dark, Color SelectedFill, Color SelectedHover, Color SelectedEdge);
@@ -58,7 +58,7 @@ internal static class Obsidian
     // The accents a player can choose from, in the colors of the look that is on.
     // In the orb look the accent is the metal itself: frames, lines, letters and lights all follow it.
     static readonly AccentPreset[] gilded = [new("gold", Hex(0xD3B478), Hex(0xF6E6BD), Hex(0xA98A52), Hex(0x1E1810), Hex(0x2A2216), Hex(0x5A482C)), .. Accents[1..]];
-    public static AccentPreset[] Choices => Orb.On ? gilded : Accents;
+    public static AccentPreset[] Choices => gilded;
     static int accent;
     static AccentPreset activeAccent => Choices[accent];
     public static string AccentId => activeAccent.Id;
@@ -67,24 +67,18 @@ internal static class Obsidian
     public static Color AccentDark => activeAccent.Dark;
     public static Color SelectedFill => activeAccent.SelectedFill;
     public static Color SelectedHover => activeAccent.SelectedHover;
-    // The look and the accent that belongs to it. Each look remembers its own accent.
     public static void Dress(State s)
     {
-        string look = s.Theme;
-        #if VERIFY_UI
-        // Every check can run on the other look as well.
-        look = Environment.GetEnvironmentVariable("LENS_LOOK") ?? look;
-        #endif
-        face = s.Face; Orb.Apply(look); ApplyAccent(Orb.On ? s.OrbAccent : s.Accent);
+        face = s.Face; ApplyAccent(s.OrbAccent);
     }
     // Text on a filled accent, disabled text and the pictograms of the equipment.
-    public static Color Off => Tone(0x707070, 0x746A55);
-    public static Color Rail => Tone(0x1E1E1E, 0x1D1811);
+    public static Color Off => Tone(0x746A55);
+    public static Color Rail => Tone(0x1D1811);
     public static Color Art => ItemGold;
     public static void ApplyAccent(string? id)
     {
         accent = Math.Max(0, Array.FindIndex(Accents, a => a.Id.Equals(id, StringComparison.OrdinalIgnoreCase)));
-        if (Orb.On) Orb.Tint(AccentId, ItemGold);
+        Orb.Tint(AccentId, ItemGold);
     }
 
     // 5. Stat Category Micro-Tick Colors (2px vertical key markers only — never heavy fills)
@@ -96,10 +90,10 @@ internal static class Obsidian
     public static Color CatAttr => Hex(0x84B0CE);
 
     // Buttons that are not the main one, and the bar that holds the equipment.
-    public static Color Pill => Tone(0x1C1A22, 0x15120C);
-    public static Color PillHover => Tone(0x2A2832, 0x272015);
-    public static Color DockFill => Tone(0x0F0E13, 0x0B0A08);
-    public static Color SwitchOff => Tone(0x39393F, 0x2A251C);
+    public static Color Pill => Tone(0x15120C);
+    public static Color PillHover => Tone(0x272015);
+    public static Color DockFill => Tone(0x0B0A08);
+    public static Color SwitchOff => Tone(0x2A251C);
 
     // 6. Geometry & Radius Tokens. Buttons are pills, fields and surfaces share one soft corner.
     public const int RadiusNone = 0;
@@ -123,7 +117,7 @@ internal static class Obsidian
     public const float DurExitMs = 115f;
     public const float DurNavMs = 200f;
     public const float DurMorphMs = 155f;
-    public const float DurBarMs = 210f;
+    public const float DurBarMs = 900f;
     public const float DurNoticeAccentMs = 220f;
 
     // Single proportional family, including legacy technical labels.
@@ -154,24 +148,17 @@ internal static class Obsidian
     static readonly string serif = Pick("Georgia", "Cambria", "Times New Roman");
     // The face of the orb look. It is part of Windows, the others only stand in for it.
     internal static readonly string Book = Pick("Palatino Linotype", "Book Antiqua", "Georgia", "Cambria");
-    // Each look has a face of its own until the player asks for the other one.
+    // The book letters belong to the look. A player can ask for the plain ones instead.
     static string face = "";
-    internal static bool Booked => face == "" ? Orb.On : face == "book";
+    internal static bool Booked => face != "sans";
     internal static string Serif => Booked ? Book : serif;
     public static Font ItemFace(int px) => new(Serif, px, FontStyle.Bold, GraphicsUnit.Pixel);
-    public static Color ItemInk(Item? item) => Orb.On ? item?.Rarity switch
+    public static Color ItemInk(Item? item) => item?.Rarity switch
     {
         "Normal" => Hex(0xD9D3C6),
         "Magic" => Hex(0xA9B0F8),
         "Rare" => Hex(0xF0DC92),
         "Unique" => Hex(0xE09A5C),
-        _ => ItemGold
-    } : item?.Rarity switch
-    {
-        "Normal" => Hex(0xECEBE8),
-        "Magic" => Hex(0xC2D4FA),
-        "Rare" => Hex(0xF4EFE0),
-        "Unique" => Hex(0xE7D2F8),
         _ => ItemGold
     };
 
@@ -246,7 +233,7 @@ internal static class Obsidian
     public static void DrawLensCore(Graphics g, Rectangle bounds, LensState state, float phase = 0f, bool reducedMotion = false)
     {
         // The mark never turns into a warning. What went wrong is written next to it.
-        var ink = Orb.On ? Color.White : state == LensState.Completed ? ItemGold : Ink;
+        var ink = Color.White;
         if (state == LensState.Analyzing && !reducedMotion)
             ink = Mix(InkSoft, Ink, (1 + MathF.Sin(phase * 2 * MathF.PI)) * .5f);
         FocusArt.Mark(g, bounds, ink);

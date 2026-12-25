@@ -197,16 +197,19 @@ public static class BatchPrompt {
                 if(firm)continue;
                 return Check(Words.VerifyCurrentBeforeReplacing(slot,name));
             }
-            if(need>total-current[key])return Check(Words.NeedsRemovingLeaves(item.Name,need,name,current.Name,total-current[key]));
+            // The value on the character sheet from which the swap works, while the worn item is still on.
+            string Short(string who,int wants,double left)=>Words.AttributeShort(who,wants,name,left)+" "+
+                Words.AttributeGoal(name,(int)Math.Ceiling(total+wants-left),total,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0);
+            if(need>total-current[key])return Check(Short(item.Name,need,total-current[key]));
             if(delta>=0)continue;
             // A gem that does not work today is not broken by the swap.
             var gem=p.Skills.FirstOrDefault(g=>g.Required(key)>total+delta && g.Required(key)<=total);
-            if(gem!=null)return Check(Words.NeedsEquippingLeaves(gem.Name,gem.Required(key),name,item.Name,total+delta));
+            if(gem!=null)return Check(Short(gem.Name,gem.Required(key),total+delta));
             // The item whose requirement breaks, and what the player would have without its own bonus.
             string? emptied=HandSwap.Falls(p,item,slot)!=null?p.Partner(slot):null;
             var short_=LiveBuild.SlotsFor(p).Where(s=>s!=slot && s!=emptied).Select(s=>p.ReadSlot(s)).OfType<Item>()
                 .Where(other=>other.Needs.TryGetValue(key,out int req) && req>total+delta-other[key]).MaxBy(other=>other.Needs[key]+other[key]);
-            if(short_!=null)return Check(Words.LeavesOtherGearRequirementsFail(current.Name,total+delta-short_[key],name,short_.Name,short_.Needs[key]));
+            if(short_!=null)return Check(Short(short_.Name,short_.Needs[key],total+delta-short_[key]));
         }
         foreach(string key in Item.Res)
             if(item[key]<current[key]){

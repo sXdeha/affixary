@@ -48,19 +48,20 @@ internal sealed partial class Home
         bool add = draft == S.Profiles.Count;
         var p = add ? new Profile { Name = Words.NewCharacter } : P;
         var kept = profileDraft; profileDraft = null;
-        Header(Words.BuildsPage, add ? Words.TheNewCharacterHasIndependent : Words.ProfileFormHint, false);
+        BuildTabs();
+        body.Center(add ? Words.TheNewCharacterHasIndependent : Words.ProfileFormHint, 0, 48, W, 20, 14, Soft);
 
-        var who = body.Button(add ? Words.Cancel : Short(P.Name, 18) + "   ▾", 0, 74, 180, () => { }, "", 30);
+        var who = body.Button(add ? Words.Cancel : Short(P.Name, 18) + "   ▾", 0, 76, 180, () => { }, "", 30);
         who.Click += (_, _) => { if (add) Go(3); else Choose(Switch, S.Profiles.Select(x => x.Name), who); };
-        body.Button(Words.AddProfile, 188, 74, 112, () => { draft = S.Profiles.Count; RefreshPage(); }, "", 30);
-        if (!add && S.Profiles.Count > 1) body.Button(Words.Remove, 308, 74, 88, () =>
+        body.Button(Words.AddProfile, 188, 76, 112, () => { draft = S.Profiles.Count; RefreshPage(); }, "", 30);
+        if (!add && S.Profiles.Count > 1) body.Button(Words.Remove, 308, 76, 88, () =>
         {
             if (OdakDialog.Show(this, P.Name + Words.AndAllRecordedGearConfirm, Words.RemoveProfile, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
             {
                 int removed = S.Index;
                 S.Index = 0; S.Profiles.RemoveAt(removed); Switch(0);
             }
-        }, "quiet", 30);
+        }, "", 30);
 
         // Hidden fields stay in this map, so saving never depends on what is on screen.
         var values = kept?.Values ?? new Dictionary<string, string>
@@ -173,7 +174,7 @@ internal sealed partial class Home
         }, "", 26);
 
         int y = 358;
-        var more = body.Button(Words.ProfileMore(profileMore), 0, y + 8, 190, () => { }, "quiet", 30);
+        var more = body.Button(Words.ProfileMore(profileMore), 0, y + 8, 190, () => { }, "", 30);
         more.Click += (_, _) =>
         {
             Rebuild(!profileMore);
@@ -261,7 +262,7 @@ internal sealed partial class Home
             if (add) { S.Profiles.Add(p); Switch(S.Profiles.IndexOf(p)); }
             else { app.Reset(); if (app.Save()) { app.LinkProgress(); Go(7); } }
         }
-        body.Button(Words.SaveProfile, W - 134, 74, 134, SaveBuild, "primary", 30);
+        body.Button(Words.SaveProfile, W - 134, 76, 134, SaveBuild, "primary", 30);
         // The long form needs a second button at its end. The short one keeps both ends in view.
         if (profileMore) body.Button(Words.SaveProfile, W - 134, y, 134, SaveBuild, "primary", 30);
         if (side > 0) body.Txt(Words.SwitchingSetsClearsTotals, 0, y + 2, W - 146, 11, Muted);
@@ -300,13 +301,12 @@ internal sealed partial class Home
         int next = Math.Clamp(category, 0, 5);
         if (Page != 4)
         {
-            Go(4);
-            settingsCategory = next;
-            RefreshPage();
+            wanted = next; Go(4);
             return;
         }
         if (settingsCategory != next)
         {
+            pendingStageKind = StageTransitionKind.SettingsTab; pendingStageDir = next > settingsCategory ? 1 : -1;
             settingsCategory = next;
             settingsNote = "";
             settingsWarn = false;
@@ -319,6 +319,7 @@ internal sealed partial class Home
         if (Page != 4) return;
         apiDraft ??= new() { ProviderId = S.ProviderId };
         apiDraft.PendingApi = true;
+        if (settingsCategory != 1) { pendingStageKind = StageTransitionKind.SettingsTab; pendingStageDir = settingsCategory < 1 ? 1 : -1; }
         settingsCategory = 1;
         RefreshPage();
         body.Controls.OfType<ActionButton>().FirstOrDefault(b => b.AccessibleName == Words.PickModel)?.PerformClick();
@@ -353,9 +354,9 @@ internal sealed partial class Home
         }
 
         string[] categories = [Words.SettingsCatGeneral, Words.SettingsCatAi, Words.SettingsCatOverlay,
-            Words.SettingsCatGame, Words.SettingsCatShortcuts];
+            Words.SettingsCatGame, Words.SettingsCatShortcuts, Words.SettingsCatSystem];
         const int header = 48;
-        Tabs("settings", 0, categories, settingsCategory == 5 ? 0 : settingsCategory, SelectCategory, 38);
+        Tabs("settings", 0, categories, settingsCategory, SelectCategory, 38);
 
         // Category header
         var (catTitle, catSub) = settingsCategory switch
@@ -533,7 +534,7 @@ internal sealed partial class Home
         bool More(ref int at)
         {
             Close(ref at);
-            body.Button(Words.MoreOptions(settingsMore), paneX + (paneW - 180) / 2, at - 4, 180, () => { settingsMore = !settingsMore; RefreshPage(); }, "quiet", 30);
+            body.Button(Words.MoreOptions(settingsMore), paneX + (paneW - 180) / 2, at - 4, 180, () => { settingsMore = !settingsMore; RefreshPage(); }, "", 30);
             at += 38;
             if (settingsMore) Open(at);
             return settingsMore;
@@ -565,19 +566,9 @@ internal sealed partial class Home
                 });
 
                 int lookW = Math.Min(190, paneW - 180);
-                y = Row(y, Words.ThemeTitle, Words.DescTheme, lookW, (cx, ry, rh) =>
-                {
-                    Segmented(cx, ry + (rh - 32) / 2, lookW, [Words.ThemeOrb, Words.ThemeBlack], Orb.On ? 0 : 1, i =>
-                    {
-                        string next = i == 0 ? Orb.Id : Orb.BlackId;
-                        // The bar that was pressed is part of the page that changes, so its click ends first.
-                        if (IsHandleCreated && Visible) BeginInvoke(() => SetTheme(next)); else SetTheme(next);
-                    });
-                });
-
                 y = Row(y, Words.FontTitle, Words.DescFont, lookW, (cx, ry, rh) =>
                 {
-                    Segmented(cx, ry + (rh - 32) / 2, lookW, [Words.ThemeOrb, Words.ThemeBlack], Obsidian.Booked ? 0 : 1, i =>
+                    Segmented(cx, ry + (rh - 32) / 2, lookW, [Words.FontBook, Words.FontPlain], Obsidian.Booked ? 0 : 1, i =>
                     {
                         string next = i == 0 ? "book" : "sans";
                         if (IsHandleCreated && Visible) BeginInvoke(() => SetFace(next)); else SetFace(next);
@@ -635,9 +626,6 @@ internal sealed partial class Home
                 {
                     updateRow = body.Button(app.UpdateButton, cx, ry + (rh - 30) / 2, 120, app.PressUpdate, app.Offer != null ? "primary" : "", 30);
                 });
-                y=Row(y,Words.English?"Files and troubleshooting":"Dosyalar ve sorun giderme",
-                    Words.English?"Data folder, diagnostics, version and exit.":"Veri klasörü, tanılama, sürüm ve uygulamadan çıkış.",120,
-                    (cx,ry,rh)=>body.Button(Words.SettingsCatSystem,cx,ry+(rh-30)/2,120,()=>SelectCategory(5),"",30));
                 break;
             }
 
@@ -780,7 +768,7 @@ internal sealed partial class Home
                     // Manual transfer contextual row (zero API clutter)
                     y = Row(y, Words.ShortcutHint(S.WebKey, S.ImportKey), Words.DescManualFlow, 152, (cx, ry, rh) =>
                     {
-                        body.Button(Words.EditShortcuts, cx, ry + (rh - 30) / 2, 152, () => SelectCategory(4), "quiet", 30);
+                        body.Button(Words.EditShortcuts, cx, ry + (rh - 30) / 2, 152, () => SelectCategory(4), "", 30);
                     });
                     break;
                 }
@@ -835,12 +823,11 @@ internal sealed partial class Home
                 Close(ref y);
                 int confirmW = 176;
                 int forgetW = hasStored ? 122 : 0;
-                int actionsW = confirmW + (hasStored ? forgetW + 10 : 0);
-                int hintW = Math.Max(140, paneW - actionsW - 18);
+                int hintW = paneW;
                 // Sending with the decision model starts without a question, so what it does and costs is told here.
                 string hintText = Words.ApiHint(provider.Id) + (DecisionModel.Is(provider.Id, activeModel) ? Words.BothWays + Words.ExplainNotice : "");
                 int hintH = MeasureWrapped(hintText, hintW, body.FontAt(12));
-                body.Wrapped(hintText, body.FontAt(12), new Rectangle(body.Px(paneX), body.Px(y + 2), body.Px(hintW), body.Px(hintH + 6)), Muted);
+                body.Wrapped(hintText, body.FontAt(12), new Rectangle(body.Px(paneX), body.Px(y + 44), body.Px(hintW), body.Px(hintH + 6)), Muted);
 
                 int btnRight = paneX + paneW;
                 confirmBtn = body.Button(api.PendingApi ? Words.SaveAndEnableApi : Words.SaveAndApply,
@@ -881,7 +868,7 @@ internal sealed partial class Home
                         }
                     }, "", 32);
                 }
-                y += Math.Max(42, hintH + 10);
+                y += 44 + hintH + 10;
                 break;
             }
 
@@ -922,7 +909,7 @@ internal sealed partial class Home
                 {
                     int? ox = S.PanelX, oy = S.PanelY;
                     AutoSave(() => { S.PanelX = null; S.PanelY = null; }, () => { S.PanelX = ox; S.PanelY = oy; }, note: Words.SettingsPositionReset, refresh: false);
-                }, "quiet", 30);
+                }, "", 30);
                 body.Card(cardX, cardY, cardW, toolsY + 44 - cardY);
                 if (!sidePreview) y = toolsY + 58;
                 Open(y);
@@ -932,7 +919,7 @@ internal sealed partial class Home
                     AutoSave(() => S.ShowOverlay = next, () => S.ShowOverlay = prev, refresh: false);
                 });
 
-                y = Row(y, Words.Chime, Orb.On ? Words.English ? "Iron, coin and glass sounds for verdicts, gear and clicks." : "Karar, ekipman ve basışlarda demir, para ve cam sesi çalar." : Words.English ? "Crystal sounds for decisions and equipment records." : "Karar ve ekipman kayıtlarında Kristal sesi çalar.", 154, (cx, ry, rh) =>
+                y = Row(y, Words.Chime, Words.English ? "Iron, coin and glass sounds for verdicts, gear and clicks." : "Karar, ekipman ve basışlarda demir, para ve cam sesi çalar.", 154, (cx, ry, rh) =>
                 {
                     var test=body.Button(Words.TestSound,cx,ry+(rh-28)/2,100,()=>{},"quiet",28);
                     test.Click+=(_,_)=>Choose(i=>Chime.Play(i>=20?i+3:i>=3?i+2:i+1,S.CrystalVolume,preview:true),
@@ -946,7 +933,7 @@ internal sealed partial class Home
                     };
                 });
 
-                y = Row(y, Orb.On?Words.English?"Sound volume":"Ses seviyesi":Words.English?"Crystal volume":"Kristal ses seviyesi", "", 100, (cx,ry,rh)=>{
+                y = Row(y, Words.English?"Sound volume":"Ses seviyesi", "", 100, (cx,ry,rh)=>{
                     var level=body.Button($"{Words.Percent(S.CrystalVolume)}  ▾",cx,ry+(rh-28)/2,100,()=>{},"quiet",28);
                     level.Flush=1;
                     level.Click+=(_,_)=>Choose(i=>{
@@ -1123,7 +1110,7 @@ internal sealed partial class Home
                 {
                     string prev = get();
                     set(next);
-                    string[] all = [S.Inspect, S.Confirm, S.ImportKey, S.WebKey];
+                    string[] all = [S.Inspect, S.Confirm, S.ImportKey, S.WebKey, S.VendorKey];
                     if (all.Distinct().Count() != all.Length || !all.All(KeySink.Allowed))
                     {
                         set(prev);
@@ -1142,6 +1129,8 @@ internal sealed partial class Home
                     next => UpdateShortcut(next, () => S.Inspect, v => S.Inspect = v));
                 ShortcutRow(Words.ConfirmAi, Words.DescShortcutConfirm, S.Confirm,
                     next => UpdateShortcut(next, () => S.Confirm, v => S.Confirm = v));
+                if (S.ChatMode) ShortcutRow(Words.VendorMode, Words.DescShortcutVendor(app.VendorKeyBusy), S.VendorKey,
+                    next => UpdateShortcut(next, () => S.VendorKey, v => S.VendorKey = v));
                 if (manualActive) ShortcutRow(Words.WebHot, manualDesc, S.WebKey,
                     next => UpdateShortcut(next, () => S.WebKey, v => S.WebKey = v));
                 if (manualActive) ShortcutRow(Words.ImportHot, manualDesc, S.ImportKey,
@@ -1155,7 +1144,7 @@ internal sealed partial class Home
 
             case 5: // System
             {
-                body.Button(Words.English?"‹ General":"‹ Genel",paneX,y-4,110,()=>SelectCategory(0),"quiet",28); y+=32; Open(y);
+                Open(y);
                 y = Row(y, Words.Diagnostics, Words.DescDiagnostics, 152, (cx, ry, rh) =>
                 {
                     body.Button(Words.OpenDiagnostics, cx, ry + (rh - 30) / 2, 152, () => Go(10), "", 30);
@@ -1169,6 +1158,13 @@ internal sealed partial class Home
                         Directory.CreateDirectory(folder);
                         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true });
                     }, "", 30);
+                });
+
+                // A record that cannot be read is still the player's, so its file can still be opened.
+                if (app.Wrong.Count is not 0) y = Row(y, Words.WrongCallTitle(app.Wrong.Count ?? 0), Words.WrongCallNote, 152, (cx, ry, rh) =>
+                {
+                    body.Button(Words.OpenFolder, cx, ry + (rh - 30) / 2, 152, () =>
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "/select,\"" + app.Wrong.FilePath + "\"") { UseShellExecute = true }), "", 30);
                 });
 
                 y = SwitchRow(y, Words.UpdateAuto, Words.UpdateAutoNote, S.CheckUpdates, next => AutoSave(() => S.CheckUpdates = next, () => S.CheckUpdates = !next, refresh: false));

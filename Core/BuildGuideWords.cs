@@ -5,13 +5,8 @@ public static partial class Words
     public static string CurrentBuildHeading => English ? "Current Build" : "Mevcut Build";
     public static string TargetBuildHeading => English ? "Target Build" : "Hedef Build";
     public static string BuildGuideTitle => English ? "Build Guide" : "Build Rehberi";
-    public static string NoGuideYet => English ? "No target build guide added" : "Henüz hedef build rehberi eklenmedi";
-    public static string NoGuideDesc => English
-        ? "Import a Mobalytics or Maxroll guide, paste guide text, or enter your target build so AI separates leveling and endgame goals."
-        : "Mobalytics veya Maxroll bağlantısı, kopyalanmış rehber metni ya da elle hedef girerek yapay zekâya Leveling ve Endgame hedefini tanıt.";
-    public static string AddGuide => English ? "Add guide" : "Rehber ekle";
     public static string EditGuide => English ? "Edit" : "Düzenle";
-    public static string ReanalyzeGuide => English ? "Re-analyze" : "Yeniden analiz et";
+    public static string ReanalyzeGuide => English ? "Read again" : "Yeniden oku";
     public static string RemoveGuide => English ? "Remove" : "Kaldır";
     public static string RemoveGuideConfirm => English
         ? "Remove the Target Build blueprint from this character? Your Current Build gear, skills and history stay intact."
@@ -69,60 +64,55 @@ public static partial class Words
             ? (English ? "Detected: " : "Algılanan: ") + string.Join(", ", captured)
             : (English ? "Limited build sections detected." : "Sınırlı rehber bölümü algılandı.");
         if (!c.PossiblyIncomplete || missing.Length == 0) return cap;
-        string miss = (English ? " · May be in unopened tabs: " : " · Açılmamış sekmelerde kalmış olabilir: ") + string.Join(", ", missing);
+        string miss = (English ? " · May be in another tab: " : " · Başka sekmede olabilir: ") + string.Join(", ", missing);
         return cap + miss;
     }
     public static string GuidePartialTabWarning(GuideCoverage c) => English
-        ? "Some guide sections may be missing from dynamic tabs (" + string.Join(", ", c.MissingCoreKeys().Select(GuideSectionName)) + "). Verify empty fields or add another tab."
-        : "Dinamik sekmelerdeki bazı bölümler eksik kalmış olabilir (" + string.Join(", ", c.MissingCoreKeys().Select(GuideSectionName)) + "). Boş alanları kontrol et veya başka sekme ekle.";
+        ? "Some parts of the guide may be missing (" + string.Join(", ", c.MissingCoreKeys().Select(GuideSectionName)) + "). Check the empty fields or add another tab."
+        : "Rehberin bazı bölümleri eksik kalmış olabilir (" + string.Join(", ", c.MissingCoreKeys().Select(GuideSectionName)) + "). Boş alanları kontrol et veya başka sekme ekle.";
     public static string BpVariants => English ? "Build variants" : "Build varyantları";
     public static string BpShortVariants => English ? "Variants" : "Varyantlar";
 
     public static string GuideTabUrl => English ? "Mobalytics / Maxroll" : "Mobalytics / Maxroll";
     public static string GuideTabText => English ? "Paste / Clipboard" : "Metin / Pano";
-    public static string GuideTabManual => English ? "Manual Blueprint" : "Elle Blueprint";
+    public static string GuideTabManual => English ? "Fill in yourself" : "Elle doldur";
     public static string GuideUrlLabel => English ? "Guide URL (HTTPS)" : "Rehber bağlantısı (HTTPS)";
     public static string GuideFetchBtn => English ? "Fetch guide" : "Rehberi getir";
     public static string GuideFetching => English ? "Fetching guide…" : "Rehber alınıyor…";
     public static string GuideFetchedOk(int chars) => English
-        ? $"Guide text loaded ({chars} chars). Ready for AI blueprint extraction."
-        : $"Rehber metni alındı ({chars} karakter). Yapay zekâ analizine hazır.";
-    public static string GuidePasteFromClip => English ? "Paste clipboard" : "Panodan yapıştır";
+        ? $"Guide text loaded ({chars} chars). The AI can read it now."
+        : $"Rehber metni alındı ({chars} karakter). Yapay zekâ artık okuyabilir.";
     public static string GuideTextLabel => English ? "Build code or guide text" : "Build kodu veya rehber metni";
     public static string GuideTextHint => English
         ? "Paste a Path of Building code, text from Mobalytics or Maxroll, or your own notes. A code is read on your PC without AI."
         : "Path of Building kodu, Mobalytics veya Maxroll metni ya da kendi notlarını yapıştır. Kod, yapay zekâ olmadan bilgisayarında okunur.";
-    public static string GuideAnalyzeApi(string provider) => English
-        ? $"Analyze with {provider} API"
-        : $"{provider} API ile analiz et";
     public static string GuideAnalyzing => English ? "Analyzing build guide…" : "Rehber analiz ediliyor…";
-    public static string GuideCopyPrompt => English ? "Copy AI prompt" : "Analiz taslağını kopyala";
-    public static string GuideImportJson => English ? "Import JSON reply" : "JSON yanıtını al";
+    public static string GuideCopyPrompt => English ? "Copy the request" : "İsteği kopyala";
+    public static string GuideImportJson => English ? "Take the reply" : "Yanıtı al";
     public static string GuidePromptCopied => English
-        ? "Extraction prompt copied. Paste it in your AI chat, copy the JSON reply, then click Import JSON reply."
-        : "Analiz taslağı kopyalandı. Yapay zekâ sohbetine yapıştırıp JSON yanıtını kopyala, ardından “JSON yanıtını al”a bas.";
-    public static string GuideUsePasteFallback => English ? "Switch to paste text" : "Metin yapıştırmaya geç";
+        ? "Copied. Paste it into your AI chat, copy the whole reply and press Take the reply."
+        : "Kopyalandı. Yapay zekâ sohbetine yapıştır, yanıtın tamamını kopyala ve “Yanıtı al”a bas.";
     public static string GuideFetchProblem(GuideFetchIssue issue) => issue switch
     {
         GuideFetchIssue.InvalidUrl => English ? "Enter a valid HTTPS guide URL." : "Geçerli bir HTTPS rehber bağlantısı gir.",
         GuideFetchIssue.UnsupportedHost => English ? "Only Mobalytics and Maxroll HTTPS links are supported. For other sources, paste the guide text." : "Yalnızca Mobalytics ve Maxroll HTTPS bağlantıları desteklenir. Diğer kaynaklar için rehber metnini yapıştır.",
-        GuideFetchIssue.BlockedOrChallenge => English ? "Direct access was blocked by site protection. Copy the guide text in your browser and paste it below — Affixary never bypasses site checks." : "Site koruması doğrudan erişimi engelledi. Tarayıcıdan rehber metnini kopyalayıp aşağı yapıştır; Affixary güvenlik kontrollerini aşmaz.",
-        GuideFetchIssue.EmptyOrDynamic => English ? "The page returned no readable guide text (likely JavaScript-rendered). Copy the guide text in your browser and paste it below." : "Sayfadan okunabilir rehber metni alınamadı (sayfa JavaScript ile yükleniyor olabilir). Tarayıcıdan metni kopyalayıp yapıştır.",
+        GuideFetchIssue.BlockedOrChallenge => English ? "The site does not let programs read this page. Open it in your browser, copy the text and paste it below." : "Site bu sayfayı programlara kapatıyor. Tarayıcıda aç, metni kopyala ve aşağı yapıştır.",
+        GuideFetchIssue.EmptyOrDynamic => English ? "No guide text was found on the page. Open it in your browser, copy the text and paste it below." : "Sayfada rehber metni bulunamadı. Tarayıcıda aç, metni kopyala ve aşağı yapıştır.",
         GuideFetchIssue.TooLarge => English ? "Guide page is too large to download. Copy the relevant guide sections and paste them below." : "Rehber sayfası indirilemeyecek kadar büyük. İlgili bölümleri kopyalayıp yapıştır.",
         _ => English ? "Could not reach the guide URL. Copy and paste the guide text instead." : "Rehber bağlantısına ulaşılamadı. Bunun yerine rehber metnini kopyalayıp yapıştır."
     };
 
-    public static string GuideVerifyHeading => English ? "Verify extracted Blueprint" : "Çıkarılan Blueprint'i doğrula";
+    public static string GuideVerifyHeading => English ? "Check what was read" : "Okunanları kontrol et";
     public static string GuideVerifySub => English
-        ? "Review every field before saving. Empty fields mean the guide did not state them — never guess."
-        : "Kaydetmeden önce alanları kontrol et. Boş alanlar rehberde belirtilmediği anlamına gelir.";
+        ? "Check the fields before saving. An empty one means the guide did not say."
+        : "Kaydetmeden önce alanları kontrol et. Boş alan, rehberde yazmıyor demektir.";
     public static string ConfirmAndSaveBlueprint => English ? "Confirm & save" : "Onayla ve kaydet";
     public static string BlueprintNeedText => English ? "Fetch a guide or paste guide text first." : "Önce bir rehber getir veya rehber metni yapıştır.";
     public static string BlueprintNeedFields => English ? "Enter at least a build title, skill, stat priority or goal." : "En azından bir başlık, skill, stat önceliği veya hedef gir.";
-    public static string BlueprintParseFailed => English ? "Could not read a valid Blueprint JSON matching this request." : "Bu istekle eşleşen geçerli bir Blueprint JSON yanıtı okunamadı.";
+    public static string BlueprintParseFailed => English ? "That is not the reply to this request. Copy the whole reply and try again." : "Bu, isteğin yanıtı değil. Yanıtın tamamını kopyalayıp yeniden dene.";
     public static string BlueprintInjectionFiltered => English
-        ? "Suspicious instruction-like lines inside external guide text were ignored."
-        : "Harici rehber metnindeki komut benzeri şüpheli satırlar yok sayıldı.";
+        ? "Lines in the guide that read like commands were left out."
+        : "Rehberdeki komuta benzeyen satırlar dikkate alınmadı.";
     public static string BlueprintClassMismatch(string target, string current) => English
         ? $"Target class ({target}) differs from Current Build ({current})."
         : $"Hedef sınıf ({target}) mevcut karakterle ({current}) farklı.";
@@ -133,8 +123,8 @@ public static partial class Words
         ? $"Conflicting guide note: \"{stat}\" appears in both priorities and avoid list."
         : $"Çelişkili rehber bilgisi: \"{stat}\" hem önceliklerde hem kaçınılacaklarda yer alıyor.";
     public static string BlueprintSparseWarning => English
-        ? "Guide data is sparse; verify skills, stat priorities and goals manually."
-        : "Rehber verisi sınırlı; skill, stat öncelikleri ve hedefleri elle doğrula.";
+        ? "The guide says little. Check the skills, stats and goals yourself."
+        : "Rehberde az bilgi var. Skill, stat ve hedefleri kendin kontrol et.";
 
     // Blueprint field labels
     public static string BpTitle => English ? "Build title" : "Build adı";

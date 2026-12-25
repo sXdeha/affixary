@@ -11,15 +11,31 @@ internal sealed partial class Session {
         bool held=P.Skills.Contains(gem);
         P.Observe(gem,!Gem.Offered(text));
         bool tracked=P.Skills.Contains(gem);
+        // The key that confirms a swap also adds this gem, so nobody has to look for the right page.
+        copiedGem=tracked?null:gem;copiedAt=Environment.TickCount64;
         if(!PersistMemory())return true;
         Status(tracked?held?Words.GemAlreadyTracked:Words.GemUpdated:Words.GemCopiedAddItIn,false);
         if(Window?.Page==7)Window.RefreshPage();
         if(S.ShowOverlay && Overlay is not ({IsAnswer:true} or {IsLoading:true}))
             ShowGearNotice(new("",gem.Name,null,P.Name,tracked?held?Words.GemKnownTitle:Words.GemUpdatedTitle:Words.GemCopiedTitle,
                 tracked?held?Words.GemKnownDetail(gem.Requirements):Words.GemUpdatedDetail(gem.Requirements):
-                    P.Skills.Find(s=>s.Name.Equals(gem.Name,StringComparison.OrdinalIgnoreCase)) is Gem kept?Words.GemLowerDetail(kept.Level):Words.GemNewDetail,
+                    P.Skills.Find(s=>s.Name.Equals(gem.Name,StringComparison.OrdinalIgnoreCase)) is Gem kept?Words.GemLowerDetail(kept.Level,S.Confirm):Words.GemNewDetail(S.Confirm),
                 false,false,held){Context=Words.GemContext(gem.Level),Cue=tracked?held?14:24:16,Stone=gem.Requirements});
         return true;
+    }
+    Gem? copiedGem;
+    long copiedAt;
+    // Only a gem that was copied a moment ago, and only by the player's own press.
+    internal void AddCopiedGem(){
+        if(copiedGem is not Gem gem || Environment.TickCount64-copiedAt>60000)return;
+        copiedGem=null;
+        P.Track(gem);
+        if(P.SelectedSkill=="")P.PrimarySkill="";
+        if(!Save())return;
+        CheckMemory();
+        Status(Words.GemUpdated,false);
+        if(Window?.Page is 7 or 12)Window.RefreshPage();
+        if(S.ShowOverlay)ShowGearNotice(new("",gem.Name,null,P.Name,Words.GemAddedTitle,Words.GemUpdatedDetail(gem.Requirements),false,false,false){Context=Words.GemContext(gem.Level),Cue=24,Stone=gem.Requirements});
     }
     internal void CheckMemory(){
         var fresh=LiveBuild.Signature(P);
@@ -60,7 +76,7 @@ internal sealed partial class Session {
     internal void SwitchProfile(int index){
         if(index<0 || index>=S.Profiles.Count)return;
         StopSending(false);
-        ClearConversation();Reset();Recent.Clear();S.Index=index;
+        ClearConversation();Reset();Recent.Clear();S.Index=index;copiedGem=null;
         LastSuccess=LastFailure="";LastResult=Words.Ready;Retry=Words.None;
         Reviews=LoadReviews();LoadRoute();
         memorySnapshot=LiveBuild.Signature(P);

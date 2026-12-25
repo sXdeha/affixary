@@ -11,7 +11,7 @@ public sealed class UniversalRequest {
     public readonly Guid Owner;
     public readonly string Build,Route,Language,ProviderId,Prompt;
     public readonly Item[] Items;
-    public static string RouteFor(State s,string model)=>(s.UseApi && DecisionModel.Is(s.ProviderId,model)?"u8/":"u1/")+s.ProviderId+(s.UseApi?"/api/"+model:"/manual");
+    public static string RouteFor(State s,string model)=>(s.UseApi && DecisionModel.Is(s.ProviderId,model)?"u9/":"u1/")+s.ProviderId+(s.UseApi?"/api/"+model:"/manual");
     // The model only picks options. Its answer is completed locally, see DecisionModel.
     public bool Choice {get;}
     internal readonly bool PreferGold;

@@ -24,29 +24,38 @@ internal sealed partial class Home
 
     internal List<(string Title, Action Run)> HomeActions()
     {
-        var list = new List<(string, Action)> { (Words.InspectClipboard, () => app.Inspect(false)), (Words.CompareVendor(app.VendorMode), app.ToggleVendor) };
+        var list = new List<(string, Action)>();
+        // An empty page has this as its main button.
+        if (app.Replies.Count > 0 || app.Selected != null || app.Draft != "") list.Add((Words.InspectClipboard, () => app.Inspect(false)));
         void Tab(string title, int index) => list.Add((title, () => { SelectChatTab(index); RefreshPage(); }));
         if (app.AnswerText != "") list.Add((app.Replies.Count > 1 ? Words.CopyAll : Words.CopyReply, () => CopyOut(app.AnswerText)));
         if (app.Selected != null) list.Add((Words.InspectorPage, () => Go(2)));
         if (app.Draft != "") { Tab(Words.Draft, 1); Tab(Words.ItemText, 2); }
         if (app.Queue.Count > 0 || app.BatchDraft != "") Tab(Words.Queue + app.Queue.Count, 3);
-        if (S.TrackSession) list.Add((Words.Nav[9], () => Go(9)));
         return list;
     }
 
-    // Everything that is not the next step waits behind one quiet button.
-    void MoreMenu(List<Quiet> row, bool verdict = false) => row.Add(new(Words.MoreActions + "  ▾", () =>
+    // The few things that are seldom needed. The button is there only when it has something to offer.
+    void MoreMenu(List<Quiet> row, bool verdict = false)
     {
-        var list = HomeActions();
-        var anchor = body.Controls.OfType<ActionButton>().FirstOrDefault(b => b.AccessibleName == Words.MoreActions);
-        if (anchor == null) return;
-        if (verdict && Doubted() is { } shown) list.Insert(0, (Words.WrongCall, () => BeginInvoke(() =>
+        if (!verdict && HomeActions().Count == 0) return;
+        row.Add(new(Words.MoreActions + "  ▾", () =>
         {
-            // The first menu closes before the second one opens in its place.
-            if (!anchor.IsDisposed) Choose(i => NoteWrong(shown.Reply, shown.Item, i == 0), Words.WrongCallKinds(WrongCall.Took(shown.Reply), shown.Item.Vendor), anchor, centered: true);
-        })));
-        Choose(i => list[i].Run(), list.Select(a => a.Title), anchor, centered: true);
-    }, Name: Words.MoreActions));
+            var list = (verdict ? new List<(string Title, Action Run)> { (Words.ShowPanel, app.Replay) } : []).Concat(HomeActions()).ToList();
+            if (Named(Words.MoreActions) is { } anchor) Choose(i => list[i].Run(), list.Select(a => a.Title), anchor, centered: true);
+        }, Name: Words.MoreActions));
+        ActionButton? Named(string name) => body.Controls.OfType<ActionButton>().FirstOrDefault(b => b.AccessibleName == name);
+    }
+    // A verdict the player does not agree with is one press away from being noted.
+    void DoubtChip(List<Quiet> row)
+    {
+        if (Doubted() is not { } shown) return;
+        row.Add(new(Words.WrongCall, () =>
+        {
+            if (body.Controls.OfType<ActionButton>().FirstOrDefault(b => b.AccessibleName == Words.WrongCall) is { } anchor)
+                Choose(i => NoteWrong(shown.Reply, shown.Item, i == 0), Words.WrongCallKinds(WrongCall.Took(shown.Reply), shown.Item.Vendor), anchor, centered: true);
+        }, null, Words.WrongCallNote));
+    }
     // Only a verdict whose item and gear are still the ones it was made for can be noted.
     internal (LootReply Reply, Item Item)? Doubted()
     {
@@ -63,7 +72,8 @@ internal sealed partial class Home
     }
     void VendorChip(List<Quiet> row)
     {
-        if (app.VendorMode) row.Add(new(Words.VendorShort + "  ✕", app.ToggleVendor, null, Words.ReturnToGearTracking, "on", Words.CompareVendor(true)));
+        row.Add(new(app.VendorMode ? Words.VendorMode + "  ✕" : Words.VendorMode, app.ToggleVendor, null,
+            (app.VendorMode ? Words.ReturnToGearTracking : Words.CompareVendorItemsTogether) + (app.VendorKeyBusy ? "" : "  (" + S.VendorKey + ")"), app.VendorMode ? "on" : "", Words.CompareVendor(app.VendorMode)));
     }
 
     // Progress and problems share one centered line. It stays away when there is nothing to say.
@@ -75,7 +85,7 @@ internal sealed partial class Home
         homeNote = "";
         if (!busy || text == "") return y;
         body.Mark(y);
-        return body.CenterText(text, W / 2, y + 2, Math.Min(W, 640), 13, ink) + 6;
+        return body.CenterText(text, W / 2, y + 2, Math.Min(W, 640), 14, ink) + 6;
     }
 
     int EmptyHome(int top, bool queue = false)
@@ -94,21 +104,12 @@ internal sealed partial class Home
         int room = Room - top, art = room >= 360 ? 84 : 64, cx = W / 2, text = Math.Min(W - 40, 620);
         int height = art + 18 + 50 + body.TextHeight(note, text, 15) + 8 + (run == null ? 0 : 60) + 40;
         int y = top + Math.Max(0, (room - height) * 45 / 100);
-        if (Orb.On)
-        {
-            // The line for the manual way takes its room from the orb, not from the page.
-            if (S.ChatMode && !app.Api && !app.VendorMode && app.Capture.Listening && !queue) height += body.TextHeight(Words.ManualIdle, text, 13) + 6;
-            int r = Math.Clamp((int)((room - (height - art)) / 2 / Orb.Reach), 34, 100);
-            y = top + Math.Max(0, (room - (height - art) - Sheet.OrbHigh(r)) * 45 / 100);
-            body.Flex = new(top + height - art, 34, 100, .45f);
-            y = body.OrbAt(new("", 0, Gold, judging ? app.DraftSlot : "", judging), cx, y, r) + 10;
-        }
-        else
-        {
-            if (judging) body.Add(new LensPulse(), cx - art / 2 - 14, y - 14, art + 28, art + 28);
-            else body.LensCoreAt(cx - art / 2 + 8, y + 8, art - 16, LensState.Idle);
-            y += art + 18;
-        }
+        // The line for the manual way takes its room from the orb, not from the page.
+        if (S.ChatMode && !app.Api && !app.VendorMode && app.Capture.Listening && !queue) height += body.TextHeight(Words.ManualIdle, text, 13) + 6;
+        int r = Math.Clamp((int)((room - (height - art)) / 2 / Orb.Reach), 34, 100);
+        y = top + Math.Max(0, (room - (height - art) - Sheet.OrbHigh(r)) * 45 / 100);
+        body.Flex = new(top + height - art, 34, 100, .45f);
+        y = body.OrbAt(new("", 0, Gold, judging ? app.DraftSlot : "", judging), cx, y, r) + 10;
         body.Mark(y);
         body.Headline(cx, y, W - 40, 36, (title, false)); y += 50;
         body.Mark(y);
@@ -124,8 +125,8 @@ internal sealed partial class Home
         VendorChip(row);
         if (!judging && !queue && app.Reviews.Rows.FirstOrDefault() is ReviewEntry latest)
         {
-            string verdict = latest.Build != ReviewLog.BuildKey(P) ? Words.PreviousBuild : LensCue.For(latest.Reply with { Archive = "history" }, null, "").Text;
-            row.Add(new(Words.LastVerdict(Short(latest.Reply.Name, 34), verdict), () => Go(8), null, latest.When.ToLocalTime().ToString("dd MMM HH:mm", Words.Culture)));
+            string verdict = LensCue.For(latest.Reply with { Archive = "history" }, null, "").Text;
+            row.Add(new(Words.LastVerdict(Short(latest.Reply.Name, 30), verdict), () => Go(8), null, latest.When.ToLocalTime().ToString("dd MMM HH:mm", Words.Culture)));
         }
         if (S.ChatMode && !app.Api) row.Add(new(Words.OpenWeb, () => app.OpenChat()));
         if (!S.ChatMode) row.Add(new(Words.Method, () => OpenSettings(1)));
@@ -150,7 +151,7 @@ internal sealed partial class Home
         int cx = W / 2, text = Math.Min(W - 40, 620);
         var (size, high) = body.FitWord(action, Math.Min(W - 60, 720), known == null ? 44 : Room >= 400 ? 84 : 60, 26);
         int height = 24 + 40 + high + body.TextHeight(reason, text, 15) + 12 + (rows.Count > 0 ? 72 : 0) + 96, y = Math.Max(0, (Room - height) * 45 / 100);
-        var orb = Orb.On ? body.PlanOrb(action, known == null ? 0 : known.Verdict is "TAK" or "GİY" ? 1 : 3, ink, r.Slot, rows.Count, W, Room, height - high, rows.Count > 0 ? 72 : 0) : null;
+        var orb = body.PlanOrb(action, known == null ? 0 : known.Verdict is "TAK" or "GİY" ? 1 : 3, ink, r.Slot, rows.Count, W, Room, height - high, rows.Count > 0 ? 72 : 0);
         if (orb is { } plan) y = Math.Max(0, (Room - plan.Whole) * 45 / 100);
         body.Center(Words.WearingNow(r.Slot, r.Current?.Name), 0, y, W, 24, 15, Muted); y += 24;
         body.Mark(y);
@@ -162,8 +163,9 @@ internal sealed partial class Home
         if (rows.Count > 0) { body.Mark(y, 1, body.Columns(Cells(rows), cx, y, Math.Min(W, 640))); y += 72; }
         body.Mark(y);
         HeroButton(Words.InspectorPage, cx, y, () => Go(2), ""); y += 50;
-        if (app.Error != "") y = body.CenterText(app.Error, cx, y, text, 13, Warn) + 6;
-        var row = new List<Quiet> { new(Words.InspectClipboard, () => app.Inspect(false)), new(Words.Nav[6], () => Go(6)), new(Words.Method, () => OpenSettings(1)) };
+        if (app.Error != "") y = body.CenterText(app.Error, cx, y, text, 14, Warn) + 6;
+        var row = new List<Quiet> { new(Words.InspectClipboard, () => app.Inspect(false)), new(Words.Method, () => OpenSettings(1)) };
+        VendorChip(row);
         MoreMenu(row);
         body.Mark(y);
         QuietRow(y, row, out y);
@@ -184,7 +186,7 @@ internal sealed partial class Home
         {
             var shown = Enumerable.Range(0, tabs.Length).Where(i => !(i == 0 && !reply && draft || i is 1 or 2 && !draft ||
                 i == 3 && !queue && !app.AutoAsk && app.Queue.Count == 0 && app.BatchDraft == "")).ToArray();
-            Tabs("chat", 0, [.. shown.Select(i => tabs[i])], Array.IndexOf(shown, chatTab), i => { chatTab = shown[i]; fullDraft = false; RefreshPage(); }, 34);
+            Tabs("chat", 0, [.. shown.Select(i => tabs[i])], Array.IndexOf(shown, chatTab), i => { pendingStageKind = StageTransitionKind.SettingsTab; pendingStageDir = shown[i] > chatTab ? 1 : -1; chatTab = shown[i]; fullDraft = false; RefreshPage(); }, 34);
         }
         int top = showTabs ? 48 : 0;
         if (showTabs) body.Mark(top - 4);
@@ -267,14 +269,10 @@ internal sealed partial class Home
         string detail = app.Asking ? Words.Evaluating2 : app.Api || app.AskWarning ? Message() : Words.ManualGuide;
         int height = art + 8 + 42 + body.TextHeight(detail, text, 15) + 10 + (cells.Count > 0 ? 72 : 0) + 88;
         int y = top + Math.Max(0, (room - height) * 45 / 100);
-        if (Orb.On)
-        {
-            int r = Math.Clamp((int)((room - (height - art)) / 2 / Orb.Reach), 34, 84);
-            y = top + Math.Max(0, (room - (height - art) - Sheet.OrbHigh(r)) * 45 / 100);
-            body.Flex = new(top + height - art, 34, 84, .45f);
-            y = body.OrbAt(new("", 0, Gold, app.DraftSlot, app.Asking), cx, y, r) + 6;
-        }
-        else { body.SlotArt(app.DraftSlot, cx - art / 2, y, art); y += art + 8; }
+        int r = Math.Clamp((int)((room - (height - art)) / 2 / Orb.Reach), 34, 84);
+        y = top + Math.Max(0, (room - (height - art) - Sheet.OrbHigh(r)) * 45 / 100);
+        body.Flex = new(top + height - art, 34, 84, .45f);
+        y = body.OrbAt(new("", 0, Gold, app.DraftSlot, app.Asking), cx, y, r) + 6;
         body.Mark(y);
         body.CenterItem(app.DraftName, cx, y, W - 40, 30, 40, null); y += 42;
         y = body.CenterText(detail, cx, y, text, 15, app.AskWarning ? Warn : Soft) + 10;

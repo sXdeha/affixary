@@ -9,7 +9,7 @@ namespace Lens;
 /// </summary>
 internal sealed class ObsidianCheck : CheckBox
 {
-    bool hover;
+    readonly Eased light, mark;
     public ObsidianCheck()
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
@@ -17,9 +17,14 @@ internal sealed class ObsidianCheck : CheckBox
         Cursor = Cursors.Hand;
         BackColor = Obsidian.Void;
         ForeColor = Obsidian.Ink;
+        light = new(this); mark = new(this);
     }
-    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseEnter(EventArgs e) { light.Go(1, Obsidian.DurHoverMs); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { light.Go(0, Obsidian.DurExitMs); base.OnMouseLeave(e); }
+    protected override void OnCheckedChanged(EventArgs e) { mark.Go(Checked ? 1 : 0, Obsidian.DurSwitchMs); base.OnCheckedChanged(e); }
+    #if VERIFY_UI
+    internal float TestMark => mark.Now;
+    #endif
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
@@ -31,36 +36,11 @@ internal sealed class ObsidianCheck : CheckBox
         var rect = new Rectangle(0, top, box, box);
 
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        Color fill = !Enabled ? Obsidian.Recessed : Checked ? Obsidian.ItemGold : hover ? Obsidian.Elevated : Obsidian.Surface;
-        Color border = !Enabled ? Obsidian.Hairline : Focused && ShowFocusCues ? Obsidian.Ink : Checked ? Obsidian.ItemGold : hover ? Obsidian.LineBright : Obsidian.Line;
-
-        if (Orb.On) Orb.Tick(g, rect, dpi / 96f, Checked, hover, Enabled, Focused && ShowFocusCues);
-        else
-        using (var path = Box(rect, D(5)))
-        using (var brush = new SolidBrush(fill))
-        using (var pen = new Pen(border))
-        {
-            g.FillPath(brush, path);
-            g.DrawPath(pen, path);
-        }
-
-        if (Checked && !Orb.On)
-        {
-            using var mark = new Pen(Enabled ? Obsidian.Void : Obsidian.InkGhost, Math.Max(1.6f, D(2)))
-            {
-                StartCap = LineCap.Square,
-                EndCap = LineCap.Square,
-                LineJoin = LineJoin.Miter
-            };
-            g.DrawLines(mark, [
-                new PointF(rect.X + box * 0.24f, rect.Y + box * 0.52f),
-                new PointF(rect.X + box * 0.43f, rect.Y + box * 0.71f),
-                new PointF(rect.X + box * 0.78f, rect.Y + box * 0.30f)
-            ]);
-        }
+        float hover = light.Now, on = mark.Now;
+        Orb.Tick(g, rect, dpi / 96f, on, hover, Enabled, Focused && ShowFocusCues);
 
         var textRect = new Rectangle(box + D(10), 0, Math.Max(1, Width - box - D(10)), Height);
-        Color ink = !Enabled ? Obsidian.InkGhost : hover ? Obsidian.Ink : ForeColor;
+        Color ink = !Enabled ? Obsidian.InkGhost : Obsidian.Mix(ForeColor, Obsidian.Ink, hover);
         Draw(g, Text, Font, textRect, ink, false, false);
     }
 }
@@ -377,13 +357,14 @@ internal sealed class AccentSwatch : Control
     readonly Color swatchColor;
     readonly bool selected;
     readonly Action onPick;
-    bool hover;
+    readonly Eased light;
 
     public AccentSwatch(Color color, bool isSelected, string label, Action pick)
     {
         swatchColor = color;
         selected = isSelected;
         onPick = pick;
+        light = new(this);
         AccessibleName = label;
         AccessibleRole = AccessibleRole.RadioButton;
         Cursor = Cursors.Hand;
@@ -391,8 +372,8 @@ internal sealed class AccentSwatch : Control
         SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.Selectable, true);
     }
 
-    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseEnter(EventArgs e) { light.Go(1, Obsidian.DurHoverMs); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { light.Go(0, Obsidian.DurExitMs); base.OnMouseLeave(e); }
     protected override void OnClick(EventArgs e) { base.OnClick(e); onPick(); }
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -413,14 +394,61 @@ internal sealed class AccentSwatch : Control
             using var ring = new Pen(Obsidian.Ink, Math.Max(1.5f, s * 0.08f));
             g.DrawEllipse(ring, x + 1, y + 1, s - 2, s - 2);
         }
-        else if (hover)
+        else if (light.Now > 0)
         {
-            using var ring = new Pen(Obsidian.LineBright, 1f);
+            using var ring = new Pen(Color.FromArgb((int)(255 * light.Now), Obsidian.LineBright), 1f);
             g.DrawEllipse(ring, x + 1, y + 1, s - 2, s - 2);
         }
         int inset = selected ? Math.Max(4, s / 5) : Math.Max(3, s / 6);
-        if (Orb.On) { Orb.Stone(g, new RectangleF(x + inset, y + inset, s - inset * 2, s - inset * 2), swatchColor, hover ? 1 : 0); return; }
-        using var fill = new SolidBrush(swatchColor);
-        g.FillEllipse(fill, x + inset, y + inset, s - inset * 2, s - inset * 2);
+        Orb.Stone(g, new RectangleF(x + inset, y + inset, s - inset * 2, s - inset * 2), swatchColor, light.Now);
     }
+}
+
+/// <summary>One value of a control that goes softly to its goal. It can be turned round at any moment and holds no clock at rest.</summary>
+internal sealed class Eased
+{
+    readonly Control of;
+    readonly Action<double> tick;
+    float from, goal, over;
+    bool running;
+    FrameTime time;
+    internal float Now { get; private set; }
+    internal Eased(Control control)
+    {
+        of = control; tick = Frame;
+        control.Disposed += (_, _) => Stop();
+    }
+    internal void Go(float to, float ms)
+    {
+        if (to == goal && (running || Now == to)) return;
+        from = Now; goal = to; over = ms;
+        if (!ActionButton.Motion || !of.IsHandleCreated || !of.Visible) { Stop(); Now = goal; of.Invalidate(); return; }
+        time.Reset();
+        if (!running) { running = true; MotionClock.Subscribe(tick); }
+    }
+    void Frame(double now)
+    {
+        float t = Math.Min(1, (float)time.Step(now) / over);
+        Now = t >= 1 ? goal : from + (goal - from) * Obsidian.Ease(t);
+        if (t >= 1 || of.IsDisposed || !of.Visible) { Now = goal; Stop(); }
+        if (!of.IsDisposed) of.Invalidate();
+    }
+    void Stop() { if (running) MotionClock.Unsubscribe(tick); running = false; }
+}
+
+// A field that says what it is for until something stands in it. The words are also there in a picture of the page.
+internal sealed class CueBox : TextBox
+{
+    internal string Cue = "";
+    protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); if (IsHandleCreated && TextLength < 2) Invalidate(); }
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        if (m.Msg is not (0x000F or 0x0318) || Cue == "" || TextLength > 0) return;
+        // Painted by Windows, or printed into a picture.
+        if (m.Msg == 0x000F) { using var g = Graphics.FromHwnd(Handle); Write(g); }
+        else { using var g = Graphics.FromHdc(m.WParam); Write(g); }
+    }
+    void Write(Graphics g) => TextRenderer.DrawText(g, Cue, Font, ClientRectangle, Obsidian.InkMuted,
+        TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsTranslateTransform);
 }

@@ -3,7 +3,7 @@ using System.Diagnostics;
 using static Lens.VerifyPolish;
 namespace Lens;
 
-/// <summary>The two looks of the window: black stays exactly what it was, Obsidian can be read in every accent, and the change between them never flashes.</summary>
+/// <summary>Obsidian can be read in every accent and in both faces, and the change between them never flashes.</summary>
 internal static class VerifyLooks
 {
     static double Light(Color c)
@@ -36,31 +36,26 @@ internal static class VerifyLooks
 
     internal static void Run(string folder, Action<bool, string> check)
     {
-        string? forced = Environment.GetEnvironmentVariable("LENS_LOOK");
-        Environment.SetEnvironmentVariable("LENS_LOOK", null);
         bool? old = ActionButton.MotionOverride;
         string at = Path.Combine(folder, "looks-" + Guid.NewGuid().ToString("N"));
-        try { Colors(check); Readable(folder, check); Change(folder, at, check); VerifyOrb.Run(folder, at + "-orb", check); foreach (string look in new[] { Orb.Id, forced ?? Orb.BlackId }.Distinct()) VerifyFrame.Run(at + "-" + look, look, check); }
+        try { Colors(check); Readable(folder, check); Change(folder, at, check); VerifyOrb.Run(folder, at + "-orb", check); VerifyFrame.Run(at + "-frame", check); }
         finally
         {
-            Environment.SetEnvironmentVariable("LENS_LOOK", forced);
             ActionButton.MotionOverride = old;
             Obsidian.Dress(new State());
-            foreach (string made in new[] { at, at + "-orb" }) if (Directory.Exists(made)) Directory.Delete(made, true);
+            foreach (string made in new[] { at, at + "-orb", at + "-frame" }) if (Directory.Exists(made)) Directory.Delete(made, true);
         }
     }
 
     static void Colors(Action<bool, string> check)
     {
         Obsidian.Dress(new State());
-        check(!Orb.On && Obsidian.Void.ToArgb() == Color.Black.ToArgb() && Obsidian.Ink.ToArgb() == Color.FromArgb(244, 243, 241).ToArgb() && Obsidian.Equip.ToArgb() == Color.FromArgb(128, 214, 167).ToArgb() && Obsidian.Sell.ToArgb() == Color.FromArgb(255, 146, 134).ToArgb(), "the usual look is black with its own colors");
         var gold = Obsidian.ItemGold;
-        Obsidian.Dress(new State { Theme = "something new" });
-        check(!Orb.On, "a look this version does not know stays black");
-        Obsidian.Dress(new State { Theme = Orb.Id, Accent = "gold", OrbAccent = "cyan" });
-        check(Orb.On && Obsidian.ItemGold != gold, "Obsidian has its own accent");
-        Obsidian.Dress(new State());
-        check(!Orb.On && Obsidian.ItemGold == gold, "black comes back with the accent it had");
+        check(Obsidian.Void.ToArgb() == Color.Black.ToArgb() && Obsidian.AccentId == "gold" && Obsidian.Booked, "the look is black glass, old gold and book letters");
+        Obsidian.Dress(new State { OrbAccent = "cyan" });
+        check(Obsidian.ItemGold != gold, "another accent colors the metal");
+        Obsidian.Dress(new State { OrbAccent = "a color this version does not know" });
+        check(Obsidian.ItemGold == gold, "an unknown accent is gold");
     }
 
     // The metal takes the accent, so every accent is measured on the light it throws itself.
@@ -69,7 +64,7 @@ internal static class VerifyLooks
         var lines = new List<string>();
         foreach (var accent in Obsidian.Accents)
         {
-            Obsidian.Dress(new State { Theme = Orb.Id, OrbAccent = accent.Id });
+            Obsidian.Dress(new State { OrbAccent = accent.Id });
             var ground = Backdrop.Shade(Obsidian.ItemGold, .2f);
             double ink = Contrast(Obsidian.Ink, ground), muted = Contrast(Obsidian.InkMuted, ground), mark = Contrast(Obsidian.ItemGold, ground);
             lines.Add($"{accent.Id}: ink {ink:0.0} muted {muted:0.0} accent {mark:0.0}");
@@ -82,29 +77,28 @@ internal static class VerifyLooks
             }
             check(Obsidian.Equip.GetHue() is > 80 and < 150 && Obsidian.Sell.GetHue() is < 25 or > 345, "green and red keep their meaning in " + accent.Id);
         }
-        Obsidian.Dress(new State { Theme = Orb.Id, OrbAccent = "violet" }); Obsidian.Dress(new State { Theme = Orb.Id });
+        Obsidian.Dress(new State { OrbAccent = "violet" }); Obsidian.Dress(new State());
         check(Orb.Gilt.At(.72f).ToArgb() == Color.FromArgb(171, 135, 78).ToArgb() || Math.Abs(Orb.Gilt.At(.72f).R - 172) < 3 && Math.Abs(Orb.Gilt.At(.72f).B - 79) < 3, "gold comes back as it was " + Orb.Gilt.At(.72f));
-        // The face of the letters belongs to the look until the player asks for the other one.
-        Obsidian.Dress(new State { Theme = Orb.Id }); check(Obsidian.Booked, "Obsidian has its book letters");
-        Obsidian.Dress(new State { Theme = Orb.Id, Face = "sans" }); using (var plain = Obsidian.CreateFont(14)) check(!Obsidian.Booked && plain.Name.StartsWith("Segoe"), "Obsidian can have the plain letters");
-        Obsidian.Dress(new State()); check(!Obsidian.Booked, "black has its plain letters");
-        Obsidian.Dress(new State { Face = "book" }); using (var book = Obsidian.CreateFont(14)) check(Obsidian.Booked && book.Name == Obsidian.Book, "black can have the book letters");
+        // The player can ask for the plain letters.
+        Obsidian.Dress(new State()); using (var book = Obsidian.CreateFont(14)) check(Obsidian.Booked && book.Name == Obsidian.Book, "Obsidian has its book letters");
+        Obsidian.Dress(new State { Face = "sans" }); using (var plain = Obsidian.CreateFont(14)) check(!Obsidian.Booked && plain.Name.StartsWith("Segoe"), "the plain letters can be chosen");
+        Obsidian.Dress(new State());
         File.WriteAllLines(Path.Combine(folder, "looks.txt"), lines);
     }
 
     static void Change(string folder, string at, Action<bool, string> check)
     {
         ActionButton.MotionOverride = true;
-        var state = new State { ShowOverlay = false, QuickChecks = false, ReplySound = false, UiLanguage = "en", ReplyLanguage = "en", Accent = "gold" };
+        var state = new State { ShowOverlay = false, QuickChecks = false, ReplySound = false, UiLanguage = "en", ReplyLanguage = "en" };
         Words.Apply(state); state.Active.Level = state.Active.SheetLevel = 48;
         Obsidian.Dress(state);
         var store = new Store(at);
         using var app = new Session(store, state, () => throw new Exception("Unexpected clipboard access")) { TestBridge = true };
         using var home = new Home(app, 4) { StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, Opacity = .01 };
         app.Window = home; home.Show(); Until(() => false, 700);
-        using var black = Shot(home);
+        using var first = Shot(home);
         var size = home.Bounds;
-        check(home.SetTheme(Orb.Id) && Orb.On && state.Theme == Orb.Id && home.Bounds == size && home.TestMorph is { Moving: true }, "the window passes into Obsidian without moving");
+        check(home.SetFace("sans") && !Obsidian.Booked && state.Face == "sans" && home.Bounds == size && home.TestMorph is { Moving: true }, "the letters change without the window moving");
         if (home.TestMorph is not { } morph) return;
         morph.TestPause();
         using (var sheet = new Bitmap(6 * 320, 250))
@@ -121,14 +115,14 @@ internal static class VerifyLooks
             }
             sheet.Save(Path.Combine(folder, "looks-change.png"));
             double low = Math.Min(seen[0], seen[^1]) - 1, high = Math.Max(seen[0], seen[^1]) + 1;
-            check(seen.All(v => v >= low && v <= high) && still, "the light never leaves the range of the two looks, nothing flashes and nothing moves " + string.Join(" ", seen.Select(v => v.ToString("0.0"))));
+            check(seen.All(v => v >= low && v <= high) && still, "the light never leaves the range of the two pictures, nothing flashes and nothing moves " + string.Join(" ", seen.Select(v => v.ToString("0.0"))));
         }
         morph.TestResume();
         check(Until(() => home.TestArrived, 3000), "the change ends");
         Until(() => !MotionClock.Active, 2000);
         check(!MotionClock.Active, "nothing runs after the change");
-        check(new Store(at).Load().Theme == Orb.Id, "the look is saved");
-        home.ClientSize = new(928, 520); Until(() => false, 350);
+        check(new Store(at).Load().Face == "sans", "the letters are saved");
+        home.ClientSize = new(928, 430); Until(() => false, 350);
         var scroll = home.Controls.OfType<GlassBar>().SingleOrDefault();
         check(scroll is { Visible: true } && scroll.TestThumb.Height > 20, "a long page has a bar of its own");
         if (scroll != null)
@@ -143,17 +137,16 @@ internal static class VerifyLooks
         }
         home.Bounds = size; Until(() => false, 350);
         // Pressed again in the middle, it turns back from the picture on screen.
-        home.SetTheme(Orb.BlackId); Until(() => false, 90); home.SetTheme(Orb.Id); home.SetTheme(Orb.BlackId);
-        check(Until(() => home.TestArrived, 3000) && !Orb.On && state.Theme == Orb.BlackId && state.Accent == "gold", "quick presses end on the last choice");
+        home.SetFace("book"); Until(() => false, 90); home.SetFace("sans"); home.SetFace("book");
+        check(Until(() => home.TestArrived, 3000) && Obsidian.Booked && state.Face == "book", "quick presses end on the last choice");
         Until(() => !MotionClock.Active, 2000);
-        check(!home.Controls.OfType<GlassBar>().Any(b => b.Visible), "black keeps the bar of Windows");
-        using (var again = Shot(home)) check(Same(black, again), "black looks exactly as before");
+        using (var again = Shot(home)) check(Same(first, again), "the first letters come back exactly as they were");
         ActionButton.MotionOverride = false;
-        home.SetTheme(Orb.Id);
-        check(home.TestArrived && Orb.On, "without animation effects the look changes at once");
+        home.SetAccent("violet");
+        check(home.TestArrived && state.OrbAccent == "violet" && Obsidian.AccentId == "violet", "without animation effects the accent changes at once");
         home.Go(0); home.Go(7); home.SetCompact(true);
-        check(home.TestArrived && Orb.On && home.Page == 7, "the pages and the compact view follow");
-        home.SetTheme(Orb.BlackId);
+        check(home.TestArrived && home.Page == 7, "the pages and the compact view follow");
+        home.SetAccent("gold");
         home.Close();
     }
 }

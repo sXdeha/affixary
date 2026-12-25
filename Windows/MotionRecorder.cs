@@ -268,7 +268,7 @@ internal static class MotionRecorder
     /// <summary>Lets the panel perform on the real screen and writes how evenly it was painted.</summary>
     // What one frame of the large orb costs, with and without the direct way into the pixels.
     internal static void OrbTime(string file){
-        Obsidian.Dress(new State{Theme=Orb.Id});
+        Obsidian.Dress(new State());
         var lines=new List<string>();
         foreach(var (word,cue,ink) in new[]{("Equip",1,Obsidian.Equip),("Skip",3,Obsidian.Sell),("Salvage",24,Obsidian.Sell)})foreach(int r in new[]{96,132}){
             var place=new OrbPlace(505,300,r); var scene=new OrbScene(word,cue,ink); var old=new OrbScene("Skip",3,Obsidian.Sell);
@@ -280,7 +280,7 @@ internal static class MotionRecorder
                 for(int turn=0;turn<4;turn++)for(float ms=0;ms<1200;ms+=7){
                     using var g=Graphics.FromImage(canvas.Image);g.Clear(Color.Black);
                     long start=System.Diagnostics.Stopwatch.GetTimestamp();
-                    Orb.Direct=direct?canvas:null;show.Paint(g,ms,0,0);Orb.Direct=null;g.Flush(System.Drawing.Drawing2D.FlushIntention.Sync);
+                    Orb.Onto(direct?canvas:null,g);show.Paint(g,ms,0,0);Orb.Onto(null,null);g.Flush(System.Drawing.Drawing2D.FlushIntention.Sync);
                     if(turn==0)continue;
                     cost[(int)(ms/200)]+=System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;count[(int)(ms/200)]++;
                 }
@@ -289,7 +289,7 @@ internal static class MotionRecorder
             using var far=new Canvas(1010,620);
             foreach(float ms in new[]{260f,520f}){
                 using(var g=Graphics.FromImage(canvas.Image)){g.Clear(Color.Black);show.Paint(g,ms,0,0);}
-                using(var g=Graphics.FromImage(far.Image)){g.Clear(Color.Black);Orb.Direct=far;show.Paint(g,ms,0,0);Orb.Direct=null;}
+                using(var g=Graphics.FromImage(far.Image)){g.Clear(Color.Black);Orb.Onto(far,g);show.Paint(g,ms,0,0);Orb.Onto(null,null);}
                 int most=0;long sum=0;for(int y=0;y<620;y++){var a=canvas.Row(y);var b=far.Row(y);for(int x=0;x<1010;x++)for(int c=0;c<24;c+=8){int d=Math.Abs((int)(a[x]>>c&255)-(int)(b[x]>>c&255));most=Math.Max(most,d);sum+=d;}}
                 lines.Add($"   at {ms}: largest difference {most}, mean {sum/(1010*620*3d):0.000}");
             }
@@ -354,7 +354,7 @@ internal static class MotionRecorder
             var cards = Session.DemoCards();
             (string Name, float[] At)[] rows = [("arrive", [20, 90, 130, 180, 240, 320, 420, 560, 700, 900]), ("wait", [20, 90, 130, 180, 240, 320, 420, 560, 700, 900]),
                 ("next", [20, 60, 100, 140, 190, 250, 330, 430, 560, 720]), ("unfold", [20, 60, 100, 140, 190, 250, 330, 430, 560, 720]), ("salvage", [40, 90, 120, 150, 190, 240, 320, 420, 560, 800]), ("notice", [40, 90, 120, 150, 190, 240, 320, 420, 560, 800]), ("back", [20, 60, 100, 140, 190, 250, 330, 430, 560, 720]), ("loading", [0, .1f, .2f, .3f, .4f, .5f, .6f, .7f, .8f, .9f])];
-            int cw = 500, ch = Orb.On ? 420 : 330;
+            int cw = 500, ch = 420;
             for (int r = 0; r < rows.Length; r++)
             {
                 using var sheet = new Bitmap(cw * 5, ch * 2);

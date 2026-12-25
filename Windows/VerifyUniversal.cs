@@ -91,12 +91,11 @@ internal static class VerifyUniversal {
         string words=lang=="en"?"The lost Fire Resistance matters more than the extra Life here.":"Kaybedilen Fire Resistance, gelen Life ve Movement Speed artışından daha önemli.";
         using(var panel=new Popup(app,null,"GPT  /  ",app.Replies){TestOffscreen=true}){
             app.Overlay=panel;panel.Display();Settle(panel);
-            check(panel.Dismiss!.HasExplain && panel.Bounds.Contains(panel.Dismiss.Bounds),"panel has a clickable reason button and stays click-through above it "+lang);
+            check(!panel.Dismiss!.HasExplain,"the closed card does not ask for reasons "+lang);
             shot(panel,"reason-panel-"+lang);
             panel.ToggleDetails();Settle(panel);
-            check(panel.Dismiss.HasExplain,"reason button follows the open details "+lang);
+            check(panel.Dismiss.HasExplain && panel.Bounds.Contains(panel.Dismiss.Bounds),"the open card has a clickable reason button and stays click-through above it "+lang);
             shot(panel,"reason-details-"+lang);
-            panel.ToggleDetails();Settle(panel);
             fake.Pending=new();panel.Dismiss.TestExplain();
             check(app.Explaining && panel.Reading && fake.Calls==calls+1 && fake.Payload.Contains("\"thinkingLevel\":\"low\"") && !fake.Payload.Contains("synthetic-test-token"),"panel button sends one explanation request and holds the panel open "+lang);
             shot(panel,"reason-busy-"+lang);

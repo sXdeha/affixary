@@ -19,7 +19,10 @@ internal static class Verify
         if(part is "" or "tools")VerifyTools.Run(folder,check);
     }
     // LENS_PART splits the long run: "api", "decision", "workflow", "polish" and "tools" play the request flows, "views" is everything else. Empty runs both.
+    sealed class Handless : IMessageFilter { public bool PreFilterMessage(ref Message m) => m.Msg is 0x0200 or 0x00A0 or 0x02A0 or 0x02A1 or 0x02A2 or 0x02A3; }
     internal static void PreviewLoot(string folder){
+        // The pointer of whoever sits at this computer may rest over a window that is being checked. It touches nothing.
+        Application.AddMessageFilter(new Handless());
         Directory.CreateDirectory(folder);
         string part=Environment.GetEnvironmentVariable("LENS_PART")??"";
         var failed=new List<string>();
@@ -94,7 +97,7 @@ internal static class Verify
                       Odak.Action(normal with {Verdict="BUY",Price="1 Gold",Conditions="Level 52"}) == Words.ConditionalBuy &&
                       normal.Verdict == "TAK" && normal.Evidence == Evidence.Conditional, "direct verdicts and conditional/price guards are presentation only");
                 focus.PublishReplies([normal with {Name="Storm Trail of the Everlasting Winter Beyond the Silent Citadel",Conditions="Requires 98 Dexterity and Level 52."}]);
-                review.PageCheck=(page,height)=>Check(new[]{Words.ShowPanel}.All(name=>
+                review.PageCheck=(page,height)=>Check(new[]{Words.MoreActions}.All(name=>
                     page.Controls.OfType<ActionButton>().Single(b=>b.AccessibleName==name).Bottom+page.Top<=height),"long item keeps its actions visible in the smallest window");
                 review.Preview(Path.Combine(folder,"long.png"),800,520,0,0);
                 using(var failure=new Popup(focus,null,""){TestOffscreen=true,Notice=new GearNotice("Boots","Storm Trail",null,"Aangully","Kayıt başarısız","Kaydı doğrula ve yeniden dene.",true,false,false)}){
@@ -125,13 +128,6 @@ internal static class Verify
                     var example=normal with {Verdict=code,Price="280 Gold"};
                     var mapped=LensCue.For(example,null,"");
                     Check(mapped.Ink!=Theme.Warn && mapped.Id>0 && mapped.Text.Length>0,"Lens mapping "+code);
-                }
-                var audio=typeof(Popup).Assembly;
-                foreach(int sound in Enumerable.Range(1,26).Except(new[]{4,22})){
-                    using var stream=audio.GetManifestResourceStream($"Crystal.{sound}.wav");
-                    using var player=new System.Media.SoundPlayer(stream!);
-                    player.Load();
-                    Check(player.IsLoadCompleted,"Crystal WAV "+sound);
                 }
                 foreach(int side in new[]{16,32}){
                     // The white mark needs its own dark tile, and must fill it, or the icon is lost on a light taskbar or folder.
@@ -244,7 +240,7 @@ internal static class Verify
                 using var home185=new Home(session185,0);
                 home185.Preview(Path.Combine(folder,$"spells-{language}.png"),928,760,0,0);
                 home185.PageCheck=(page,_)=>Check(page.Controls.OfType<ActionButton>().Count(b=>b.AccessibleName==Words.Details)==1 &&
-                    page.Controls.OfType<ActionButton>().Count(b=>b.AccessibleName==Words.RecentChanges)==1,"equipment shows one slot with its links, "+language);
+                    page.Controls.OfType<ActionButton>().Count(b=>b.AccessibleName==Words.RemoveRecord)==1,"equipment shows one slot with its links, "+language);
                 home185.Preview(Path.Combine(folder,$"spells-gear-{language}.png"),928,760,1,0);
                 Check(session185.Loot?.Action=="EQUIP","caster plan recognises a better wand, "+language);
                 home185.Preview(Path.Combine(folder,$"spells-doctor-{language}.png"),928,760,5,0);
@@ -671,9 +667,7 @@ internal static class Verify
                 temp.P.TargetBuild=new BuildBlueprint{Class=temp.P.Class,Ascendancy=temp.P.Ascendancy,Title="Chaos Dagger",Verified=true,StatPriorities=["Attack Speed"],LevelingGoal="Boots üzerinde Movement Speed ara.",PrimarySkills=["Viper Strike"]};
                 h.Preview(Path.Combine(folder,"progression-tr.png"),928,624,7,0);
                 temp.P.TargetBuild=savedTarget;
-                h.PreviewDetails(true);
-                h.Preview(Path.Combine(folder,"guide-open.png"),1010,1040,7,0);
-                h.PreviewDetails(false);
+                h.Preview(Path.Combine(folder,"guide-open.png"),1010,1040,13,0);
                 using(var gd=new BuildGuideDialog(temp,temp.P.TargetBuild,false)){
                     _=gd.Handle;gd.LayoutView();
                     var panel=gd.Controls[0];
@@ -762,7 +756,7 @@ internal static class Verify
                     dash.Preview(Path.Combine(folder,"session.png"),860,690,9,0);
                     dash.Preview(Path.Combine(folder,"diagnostics.png"),1010,660,10,0);
                     string report=dash.DiagnosticText("cpu","ram",play.Disk.Integrity());
-                    Check(!report.Contains(play.P.Name) && !report.Contains(play.AskStatus) && !report.Contains("Soul Stinger") && !report.Contains(folder) && report.Contains("Smart Queue"),"diagnostic projection excludes name, model, paths, clipboard and gear");
+                    Check(!report.Contains(play.P.Name) && !report.Contains(play.AskStatus) && !report.Contains("Soul Stinger") && !report.Contains(folder) && report.Contains(Words.Queue.Trim()),"diagnostic projection excludes name, model, paths, clipboard and gear");
                     Check(!dash.Sampling,"hidden diagnostic screen never polls");
                     dash.Preview(Path.Combine(folder,"sessionLarge.png"),1600,980,9,0);
                     Check(!dash.Sampling,"leaving diagnostics releases its sampler");
@@ -950,7 +944,7 @@ internal static class Verify
                 using var full=new Bitmap(sheet.Px(480),sheet.Height);
                 using(var g=Graphics.FromImage(full)){
                     g.Clear(Theme.Surface);g.DrawImageUnscaled(bitmap,sheet.Px(20),0);
-                    OverlayClose.PaintIcon(g,OverlayLayout.CloseBounds(new Rectangle(Point.Empty,full.Size),dpi),false,false);
+                    OverlayClose.PaintIcon(g,OverlayLayout.CloseBounds(new Rectangle(Point.Empty,full.Size),dpi),0,false);
                 }
                 full.Save(Path.Combine(folder,"answer"+dpi+".png"),ImageFormat.Png);
             }
@@ -1057,7 +1051,7 @@ internal static class Verify
             clip=clip.Replace("Sample Candidate","Second Sample");
             app.AutoInspect(new InventoryPoint(910,499));
             Check(s.Active.Gear.Count==2 && reads==15 && app.Selected!=null,"bag inspection does not equip");
-            home.Go(6);Shot(home,"RecentLoot");
+            home.Go(9);Shot(home,"RecentLoot");
             Check(app.Recent.Count==3 && reads==15,"recent list deduplicated without clipboard reads");
             app.ApplyAutomatic("Off I",app.Selected!.Next,true);
             Check(app.Loot?.Action=="REVIEW" && app.Selected?.Verdict=="CHECK","inferred gear requires confirmation and never authorizes a swap");

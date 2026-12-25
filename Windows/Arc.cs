@@ -29,6 +29,26 @@ internal sealed partial class Sheet
         motionActive = false;
         if (motionTick != null) MotionClock.Unsubscribe(motionTick);
     }
+    #if VERIFY_UI
+    internal float TestBar;
+    internal bool TestFilling => motionActive;
+    internal bool TestWaits => unseen != null;
+    #endif
+    // The bars of a page fill while the page is still arriving. The stage draws them over its picture, so the picture is taken without them.
+    internal bool BarsAside;
+    readonly List<Action<Graphics>> barDraws = [];
+    internal bool Filling => motionActive || unseen != null;
+    internal Rectangle BarArea => unseen?.Region ?? motionRegion;
+    internal void PaintBars(Graphics g) { int pad = Pad; Pad = barPad; foreach (var draw in barDraws) draw(g); Pad = pad; }
+    int barPad;
+    // Bars further down wait until they are scrolled into view.
+    (Rectangle Region, float Ms)? unseen;
+    bool InView(Rectangle region) => Parent is not { } view || Top + region.Top + region.Height / 2 < view.ClientSize.Height - Px(90);
+    protected override void OnLocationChanged(EventArgs e)
+    {
+        base.OnLocationChanged(e);
+        if (unseen is { } bars && InView(bars.Region)) Reveal(bars.Region, durationMs: bars.Ms, delayMs: 200);
+    }
     internal void PrepareReveal()
     {
         if (!ActionButton.Motion) return;
@@ -37,10 +57,11 @@ internal sealed partial class Sheet
     }
     internal void Reveal(Rectangle region, Rectangle? detail = null, float durationMs = Obsidian.DurNavMs, float delayMs = 0f)
     {
-        StopSheetMotion();
+        StopSheetMotion(); unseen = null;
         progress = 1f; motionDuration = Math.Max(1f, durationMs); motionElapsed = motionDuration;
         if (!ActionButton.Motion || !Visible || !IsHandleCreated) return;
         progress = 0f; motionElapsed = 0f;
+        if (detail == null && !InView(region)) { unseen = (region, durationMs); return; }
         motionRegion = region; motionDetail = detail;
         motionTime.Reset(); motionDelay = Math.Max(0f, delayMs);
         motionTick ??= nowMs =>
@@ -97,7 +118,10 @@ internal sealed partial class Sheet
         state.number.Aim(fromVal, toVal, Obsidian.DurBarMs, resume);
         bars.Add(state);
         Color c0 = fromInk ?? Obsidian.Mix(Obsidian.InkMuted, fill, 0.45f);
-        Later(g =>
+        barPad = Pad;
+        barDraws.Add(Fill);
+        Later(g => { if (!BarsAside) Fill(g); });
+        void Fill(Graphics g)
         {
             int px = Pad + Px(x), py = Px(y), pw = Math.Max(1, Px(w)), ph = Math.Max(1, Px(h));
             var smooth = g.SmoothingMode;
@@ -110,15 +134,20 @@ internal sealed partial class Sheet
             else if (motionElapsed <= delayMs) localEased = 0f;
             else localEased = FluidSpring.Ease((motionElapsed - delayMs) / Obsidian.DurBarMs);
 
+            #if VERIFY_UI
+            if (y != 0 && bars.Count > 0 && state == bars[0]) TestBar = (float)Math.Clamp(state.ratio.Value, 0, 1);
+            #endif
             float ratio = Math.Clamp((float)state.ratio.At(motionElapsed - delayMs, settled), 0, 1);
             Color curInk = settled ? fill : Obsidian.Mix(c0, fill, localEased);
             if (ratio > 0.001f)
             {
-                int fw = Math.Max(2, (int)Math.Round(pw * ratio));
+                // On its way the end of the bar moves by parts of a pixel, at rest it stands on a whole one.
+                float fw = Math.Max(ph, settled ? Math.Max(2, (int)Math.Round(pw * ratio)) : pw * ratio);
                 using var fb = new SolidBrush(curInk);
-                using var full = Box(new Rectangle(px, py, Math.Max(ph, fw), ph), ph / 2);
-                if (Orb.On) Orb.Vein(g, new RectangleF(px, py, Math.Max(ph, fw), ph), curInk);
-                else g.FillPath(fb, full);
+                Orb.Vein(g, new RectangleF(px, py, fw, ph), curInk);
+                // The end of a bar on its way carries a light, which goes out as the bar arrives.
+                float spark = settled ? 0 : Math.Clamp((1 - localEased) * 1.6f, 0, 1) * Math.Clamp(ratio * 12, 0, 1);
+                if (spark > .02f) Orb.Tip(g, px + fw - ph / 2f, py + ph / 2f, Px(9), Px(4), curInk, spark);
             }
             g.SmoothingMode = smooth;
             if (capAnchor is Color cap)
@@ -134,7 +163,7 @@ internal sealed partial class Sheet
                 var vf = FontAt(valSize, true, true);
                 Draw(g, txt, vf, new Rectangle(Pad + Px(valX), Px(valY), Px(valW), Px(valSize + 10)), curInk, valRight);
             }
-        });
+        }
     }
 
     // Subtle structural hairline left-to-right arrival sweep for mouse-initiated section changes
@@ -166,8 +195,7 @@ internal sealed partial class Sheet
     }
     internal void Well(int x, int y, int w, int h, Color? accentLeft = null, bool hairlineBorder = true)
     {
-        if (Orb.On) { Later(g => { var saved = g.Save(); g.SmoothingMode = SmoothingMode.AntiAlias; Orb.Pane(g, new RectangleF(Pad + Px(x) + .5f, Px(y) + .5f, Px(w) - 1, Px(h) - 1), Px(14), ScaleDpi / 96f); g.Restore(saved); }); return; }
-        Round(x, y, w, h, 14, Obsidian.Recessed, hairlineBorder ? Hairline : null);
+        Later(g => { var saved = g.Save(); g.SmoothingMode = SmoothingMode.AntiAlias; Orb.Pane(g, new RectangleF(Pad + Px(x) + .5f, Px(y) + .5f, Px(w) - 1, Px(h) - 1), Px(14), ScaleDpi / 96f); g.Restore(saved); });
     }
 
     // Signature LensCore vector emblem painted directly on Sheet
@@ -251,12 +279,21 @@ internal sealed partial class Sheet
     #if VERIFY_UI
     internal readonly List<string> Painted = [];
     #endif
-    internal void Center(string text, int x, int y, int w, int h, int size, Color color, bool bold = false, bool mono = false)
+    // A short sum of what the page says and of the controls on it. Two pages with the same sum look the same.
+    internal int Sum { get; private set; }
+    void Say(string text)
     {
-        var f = FontAt(size, bold, mono);
+        Sum = HashCode.Combine(Sum, text);
         #if VERIFY_UI
         Painted.Add(text);
         #endif
+    }
+    #if VERIFY_UI
+    #endif
+    internal void Center(string text, int x, int y, int w, int h, int size, Color color, bool bold = false, bool mono = false)
+    {
+        var f = FontAt(size, bold, mono);
+        Say(text);
         Later(g => Draw(g, text, f, new(Pad + Px(x), Px(y), Px(w), Px(h)), color, false, true));
     }
     internal void Symbol(string glyph, int x, int y, int size, Color color, int h = 24)

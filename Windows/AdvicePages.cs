@@ -8,23 +8,20 @@ internal sealed partial class Home
     {
         if (P.PlanPending)
         {
-            Header(Words.Nav[5], P.Name + "   ·   Set " + P.Set, false);
-            int at = Nothing(90, Words.PlanRequired, Words.GoalFirstNote);
+            int at = Nothing(BuildTabs(), Words.PlanRequired, Words.GoalFirstNote);
             HeroButton(Words.PickGoal, W / 2, at, () => Go(3));
             return at + 60;
         }
         var health = BuildHealth.Analyze(P);
         var report = health.Report;
-        Header(Words.Nav[5], P.Name + "   ·   " + BuildFit.Model(P) + "   ·   " + Level(P) + "   ·   Set " + P.Set, false);
-        body.Button(Words.ShowPanel, W - 140, 2, 140, app.ShowDoctor, "", 30);
+        BuildTabs();
 
-        // Full-bleed 4-channel Resistance Telemetry Strip (1px vertical dividers, zero rounded cards)
         // Without a single value or recorded item the strip would be four empty columns.
         bool measured = P.Gear.Count > 0 || report.Defences.Any(r => r.Total != null);
-        int stripY = measured ? 80 : -20;
+        int stripY = measured ? TabRoom + 6 : TabRoom - 100;
         if (measured) { body.Card(0, stripY - 6, W, 100); body.Mark(stripY - 6); }
         int cellW = (W - 16) / 4;
-        int[] stagger = [0, 20, 38, 52];
+        int[] stagger = [0, 70, 140, 210];
         var nextRatios = new float[4];
         var nextValues = new int[4];
         var nextInks = new Color[4];
@@ -37,7 +34,7 @@ internal sealed partial class Home
             var r = report.Defences[j];
             var ink = r.Total == null || health.Estimated ? Muted : r.Missing >= 40 && j != 3 ? Bad : r.Missing > 0 ? Warn : Good;
             body.Dot(tx, stripY + 10, 6, Obsidian.StatCategoryColor(r.Name));
-            body.Txt(ChatDraft.StatName(r.Name), tx + 12, stripY + 4, tw - 12, 12, Muted, false, 18);
+            body.Txt(ChatDraft.StatName(r.Name), tx + 12, stripY + 3, cellW - 14, S.CompactView ? 13 : 14, Soft, false, 20);
             bool hasTotal = r.Total is int;
             int totalVal = r.Total ?? 0;
             float targetRatio = hasTotal && totalVal > 0 ? (float)Math.Clamp((double)totalVal / Math.Max(1, r.Cap), 0, 1) : 0f;
@@ -53,12 +50,12 @@ internal sealed partial class Home
                 drawValue: hasTotal, fromVal: fromVal, toVal: totalVal, valPrefix: health.Estimated ? "~" : "",
                 valX: tx, valY: stripY + 26, valW: tw, valSize: 22, valRight: false, fromInk: fromInk);
             body.Txt(r.Total == null ? (P.Gear.Count == 0 ? Words.MissingData : Words.GearOnly) : health.Estimated ? Words.CheckTotal : r.Missing > 0 ? r.Missing + Words.PointsShort : Words.Capped,
-                tx, stripY + 67, tw, 11, Muted, false, 18);
+                tx, stripY + 67, tw, 13, Muted, false, 18);
         }
         lastResRatios = nextRatios; lastResValues = nextValues; lastResInks = nextInks; lastResProfile = P.MemoryId; lastResPage = 5;
         if (anyBarMoves && morphBars)
         {
-            pendingReveal = new Rectangle(0, D(stripY + 22), D(W), D(46));
+            pendingReveal = new Rectangle(0, D(stripY + 22), body.Width, D(46));
             pendingRevealMs = stagger[^1] + Obsidian.DurBarMs;
         }
 
@@ -79,7 +76,7 @@ internal sealed partial class Home
                 if (homeNoteWarn) { searchCopied = ""; RefreshPage(); }
             });
             string note = homeNoteWarn && homeNote != "" ? homeNote : copied ? Words.SearchCopied : Words.SearchWants(search.Wants);
-            y = body.CenterText(note, W / 2, y + 44, W - 40, 13, homeNoteWarn && homeNote != "" ? Warn : copied ? Good : Muted) + 22;
+            y = body.CenterText(note, W / 2, y + 44, W - 40, 14, homeNoteWarn && homeNote != "" ? Warn : copied ? Good : Muted) + 22;
             homeNote = ""; homeNoteWarn = false;
         }
 
@@ -89,7 +86,7 @@ internal sealed partial class Home
         if (problems.Length > 0 || health.Findings.Length == 0)
         {
             body.Label(Words.Nav[5], 0, y, 180);
-            body.Txt((health.Estimated ? Words.EstimatedCap : Words.ActiveSetCap) + P.Cap + "%", 186, y - 1, W - 186, 11, Muted, false, 18, true, true);
+            body.Txt((health.Estimated ? Words.EstimatedCap : Words.ActiveSetCap) + P.Cap + "%", 186, y - 1, W - 186, 13, Muted, false, 18, true, true);
             y += 26;
         }
         if (problems.Length > 0) y = InCard(y, y =>
@@ -100,20 +97,20 @@ internal sealed partial class Home
                 if (i > 0) body.Rule(y);
                 Color ink = f.Score >= 90 ? Bad : f.Score >= 65 ? Warn : Obsidian.Info;
                 body.Dot(0, y + 17, 7, ink);
-                body.Txt(f.Severity, 16, y + 9, 76, 12, ink, true, 22);
+                body.Txt(f.Severity, 16, y + 9, 78, 13, ink, true, 22);
                 body.Txt(f.Summary, 96, y + 9, W - 96, 14, White, false, 22);
                 y += 40;
             }
             return y;
         }, top: 2, bottom: 2) + 14;
         if (health.Findings.Length == 0) y = body.CenterText(Words.NoUrgentIssuesInThe, W / 2, y, W - 40, 14, Good) + 16;
-        if (records.Length > 0) y = body.CenterText(Words.MissingRecords + string.Join("   ·   ", records), W / 2, y, Math.Min(W - 20, 760), 13, Muted) + 18;
+        if (records.Length > 0) y = body.CenterText(Words.MissingRecords + string.Join("   ·   ", records), W / 2, y, Math.Min(W - 20, 760), 14, Muted) + 18;
 
         // Slot Priority Matrix
         if (report.Priorities.Count > 0)
         {
             body.Label(Words.SlotPriority, 0, y, 220);
-            body.Txt(report.Priorities.Count + Words.Recorded + report.Inferred + Words.Estimated, 224, y - 1, W - 224, 11, Muted, false, 18, true, true);
+            body.Txt(report.Priorities.Count + Words.Recorded + report.Inferred + Words.Estimated, 224, y - 1, W - 224, 13, Muted, false, 18, true, true);
             y += 26;
         }
         if (report.Priorities.Count > 0) y = InCard(y, y => {
@@ -134,12 +131,16 @@ internal sealed partial class Home
             var (why, goal) = health.Guidance(P, row);
             if (health.Targets.TryGetValue(row.Slot, out var stats) && !goal.Contains(stats, StringComparison.Ordinal) && !goal.Contains(" için " + stats.Split(',')[0], StringComparison.Ordinal))
                 goal = stats + "   ·   " + goal;
+            // The name and the slot stand above and beside it already.
+            if (why == Words.ContributesLittleToYourPlan(row.Slot, row.Name)) why = Words.ContributesLittle;
+            else if (why.StartsWith(row.Slot + "   ·   ", StringComparison.Ordinal)) why = why[(row.Slot.Length + 7)..];
             body.Txt(row.Slot + "   ·   " + why, 58, y + 33, W - 150, 13, Muted, false, 20);
             int high = body.TextHeight(goal, W - 62, 13);
             body.WrappedSemantic(goal, 13, new Rectangle(D(58), D(y + 55), D(W - 62), D(high + 4)), Soft, null);
             y += 68 + high;
         }
         return y; }, top: 2, bottom: 2);
+        y = StatTable(y + 14);
         var absent = health.Targets.Where(x => !P.Gear.ContainsKey(x.Key)).ToArray();
         if (absent.Length > 0)
         {
@@ -156,16 +157,7 @@ internal sealed partial class Home
                 return y;
             });
         }
-        return body.CenterText(Words.PrioritiesUseRecordedStatsAnd, W / 2, y + 14, W - 20, 12, Muted) + 14;
-    }
-
-    int LootPage()
-    {
-        Header(Words.Nav[6], (P.PlanPending ? Words.NoPlan : BuildFit.Model(P)) + "   ·   " + (S.PreferGold ? Words.GoldFirst : Words.ShardsFirst) + Words.ThisSession);
-        if (app.Recent.Count == 0) return Nothing(90, Words.CopyGearWithCtrlC, Words.ComparisonsUpdateWhenYourGear);
-        body.Center(Words.NoPriceChecksOrAutomatic, 0, 70, W, 20, 13, Muted);
-        int y = 104;
-        return RecentItems(y);
+        return body.CenterText(Words.PrioritiesUseRecordedStatsAnd, W / 2, y + 14, W - 20, 13, Muted) + 14;
     }
 
     int RecentItems(int y)

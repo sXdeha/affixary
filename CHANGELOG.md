@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.21.0
+
+**Finding your way**
+
+- **Every page is one press away.** Build has its own bar with Overview, Skills, Guide, Build check and Character. History has All, Gear changes and This session. Before, half of these were hidden behind menus and small links.
+- **Text you can read.** Faint lines are brighter, the small buttons have a frame, and no sentence is cut off anymore, in either language.
+- **A calmer card.** In the game it now says one thing first: the verdict, why, and the stats that matter most. The other buttons show up when you point at it, and F8 opens the details.
+
+**New keys**
+
+- **Ctrl+Shift+F7 turns vendor mode on and off** while you play, with a short message that says which one it is.
+- **Ctrl+Shift+F9 now also adds the skill gem you just copied** to your build. You no longer have to leave the game for it.
+
+**Better verdicts**
+
+- When a swap would leave you short of Strength, Dexterity or Intelligence, the card says how much you need and when you can wear the item, instead of just refusing it.
+- The model is told what a change in Movement Speed means for you, so it is surer about boots.
+- An item that is better in every stat is recognized more reliably, and an item that belongs in your other ring or weapon slot is sent there.
+- Two swaps worn together are checked against your requirements more strictly.
+
+**One look, in one piece**
+
+- Obsidian is now the look of Affixary. The Black look is gone. If you liked its letters, choose **Modern** under Settings → General → Font.
+- Whatever stays the same on a page stays still, lines that move glide to their new place, and only new things appear. Many of these changes used to jump.
+- Resistances fill up in front of you, and the logo in the corner is the gold one from the orb.
+- A new page for your session, with the number of items you checked in the orb.
+- A page you have scrolled down stays where it is when something on it opens or changes.
+
+**Fixed**
+
+- A dark patch that came and went at the edge of the equipment bar when you moved the pointer over it.
+- A second row of equipment pictures that could flash at the top of the page, mostly after moving the window to another monitor.
+- The small black boxes behind the settings, sending and window buttons.
+- The equipment bar stuttering and vanishing during a page change.
+- The last English words on Turkish pages.
+
 ## 1.19.3
 
 - **Fixed the nearly black picture while going full screen on HDR screens.** If HDR is on in Windows, the window went dark on the way and came back at the end. It now looks the same as on any other screen.

@@ -613,7 +613,7 @@ internal sealed class PanelShow : IDisposable
     static (float X, float Y) Edge(int w, int h, float u, float s)
     {
         // s runs from 0 in the middle of the upper edge over the right side to 1 in the middle of the lower edge.
-        float r = (Orb.On ? 2 : 8) * u, inset = 1.1f * u, l = inset, t = inset, rgt = w - inset, b = h - inset, arc = r * MathF.PI / 2;
+        float r = (2) * u, inset = 1.1f * u, l = inset, t = inset, rgt = w - inset, b = h - inset, arc = r * MathF.PI / 2;
         float a = (rgt - l) / 2 - r, side = b - t - 2 * r, all = 2 * a + side + 2 * arc, d = Math.Clamp(s, 0, 1) * all;
         if (d < a) return (w / 2f + d, t); d -= a;
         if (d < arc) { float k = d / r; return (rgt - r + MathF.Sin(k) * r, t + r - MathF.Cos(k) * r); } d -= arc;

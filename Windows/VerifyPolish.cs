@@ -26,7 +26,7 @@ internal static class VerifyPolish {
         using var shot=new Bitmap(page.Width,page.Height);
         page.DrawToBitmap(shot,new(0,0,page.Width,page.Height));
         int lit=0,dark=0;
-        if(Orb.On){
+        {
             // The mark lies in the glass, in the middle of the orb. A page that was never shown does not draw its parts, so the orb is asked itself.
             if(page is not Sheet{Globe:{} globe})return false;
             globe.DrawToBitmap(shot,new(0,0,globe.Width,globe.Height));
@@ -58,26 +58,15 @@ internal static class VerifyPolish {
     const string Gear="Item Class: Boots\nRarity: Rare\nOld Trail\nLeather Boots\n--------\nEvasion Rating: 33\n--------\nItem Level: 31\n--------\n+10 to maximum Life\n+30% to Fire Resistance";
     static Item Boots(string name,int life)=>Reader.Parse(Gear.Replace("Old Trail",name).Replace("+10","+"+life));
     internal static void Run(string folder,Action<bool,string> check){
-        if(Environment.GetEnvironmentVariable("LENS_ONLY")=="news"){News(folder,check);return;}
-        if(Environment.GetEnvironmentVariable("LENS_ONLY")=="window"){VerifyWindow.Run(folder,check);return;}
-        if(Environment.GetEnvironmentVariable("LENS_ONLY")=="filled"){Filled(folder,check);return;}
-        if(Environment.GetEnvironmentVariable("LENS_ONLY")=="looks"){VerifyLooks.Run(folder,check);return;}
-        if(Environment.GetEnvironmentVariable("LENS_ONLY")=="card"){Panel(folder,check);return;}
-        foreach(string lang in new[]{"tr","en"})Window(folder,check,lang);
-        Speed(folder,check);
-        Menus(check);
-        Sending(folder,check);
-        VerifyUpdates.Run(folder,check);
-        Panel(folder,check);
-        News(folder,check);
-        foreach(float unit in new[]{1f,1.25f,1.5f,2f,.8f})Dock(folder,check,unit);
-        Marks(check);
-        Knob(folder,check);
-        Frames(folder,check);
-        Resize(folder,check);
-        Filled(folder,check);
-        VerifyWindow.Run(folder,check);
-        VerifyLooks.Run(folder,check);
+        // Parts that do not depend on each other. LENS_ONLY names the ones to run, separated by commas, so they can run beside each other.
+        var parts=new (string Name,Action Run)[]{
+            ("page",()=>{foreach(string lang in new[]{"tr","en"})Window(folder,check,lang);Speed(folder,check);Menus(check);Sending(folder,check);VerifyUpdates.Run(folder,check);}),
+            ("card",()=>Panel(folder,check)),("news",()=>News(folder,check)),
+            ("gear",()=>{foreach(float unit in new[]{1f,1.25f,1.5f,2f,.8f})Dock(folder,check,unit);Marks(check);Knob(folder,check);Frames(folder,check);Resize(folder,check);}),
+            ("filled",()=>Filled(folder,check)),("window",()=>VerifyWindow.Run(folder,check)),("looks",()=>VerifyLooks.Run(folder,check)),
+            ("seams",()=>VerifySeams.Run(folder,check)),("dock",()=>VerifySeams.Dock(folder,check)),("flow",()=>VerifySeams.Flow(folder,check)),("words",()=>Whole(folder,check))};
+        var only=(Environment.GetEnvironmentVariable("LENS_ONLY")??"").Split(',',StringSplitOptions.RemoveEmptyEntries);
+        foreach(var part in parts)if(only.Length==0 || only.Contains(part.Name))part.Run();
     }
     internal static double Glow(Bitmap b){
         long sum=0,n=0;
@@ -139,6 +128,13 @@ internal static class VerifyPolish {
     // The button of the window that fills the monitor: the window glides there with its page, turns around on the way and
     // comes back to the place it had.
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr hwnd,int msg,IntPtr w,IntPtr l);
+    // Every page, window of its own and card in both languages, small and large. No sentence of the application may end in three dots.
+    static void Whole(string folder,Action<bool,string> check){
+        string at=Path.Combine(folder,"words");Showcase.Pages(at);
+        string error=Path.Combine(at,"error.txt");check(!File.Exists(error),"every page can be drawn: "+(File.Exists(error)?File.ReadAllText(error):""));
+        var cuts=File.ReadAllLines(Path.Combine(at,"cuts.txt"));
+        check(cuts.Length==0,"every text fits where it stands: "+string.Join(" / ",cuts));
+    }
     static void Filled(string folder,Action<bool,string> check){
         var old=ActionButton.MotionOverride;ActionButton.MotionOverride=true;
         string at=Path.Combine(folder,"filled-"+Guid.NewGuid().ToString("N"));
@@ -541,6 +537,21 @@ internal static class VerifyPolish {
             var state=new State{UiLanguage="tr",ReplyLanguage="tr"};Words.Apply(state);
             using var app=new Session(new Store(at),state,()=>throw new Exception("Unexpected clipboard access")){TestBridge=true};
             var cards=Session.DemoCards();
+            // What only a pointer needs comes in beside the cross and the key. Those two never move away under the hand.
+            using(var pop=new Popup(app,null,"GPT  /  ",cards){TestOffscreen=true,TestAnimation=true,Demo=true}){
+                pop.Display();pop.TestRest();var bar=pop.Dismiss!;
+                Bitmap Bar(){var b=new Bitmap(bar.Width,bar.Height);bar.DrawToBitmap(b,bar.ClientRectangle);return b;}
+                int Differs(Bitmap a,Bitmap b,Rectangle r){int n=0;for(int y=r.Top;y<Math.Min(r.Bottom,a.Height);y++)for(int x=r.Left;x<r.Right;x++)if(a.GetPixel(x,y)!=b.GetPixel(x,y))n++;return n;}
+                pop.TestPointed=false;Until(()=>bar.TestOpen==0,1500);
+                using var rest=Bar();
+                pop.TestPointed=true;Until(()=>bar.TestOpen>.2f,1500);
+                float between=bar.TestOpen;using var way=Bar();
+                Until(()=>bar.TestOpen==1,1500);using var full=Bar();
+                rest.Save(Path.Combine(folder,"bar-rest.png"));way.Save(Path.Combine(folder,"bar-way.png"));full.Save(Path.Combine(folder,"bar-full.png"));
+                var all=new Rectangle(Point.Empty,rest.Size);
+                check(Differs(rest,full,all)>200 && (between>=1 || Differs(rest,way,all)>100 && Differs(way,full,all)>100),"the buttons of the card come in softly "+between);
+                check(Differs(rest,full,bar.TestCross)==0,"the cross stands still "+Differs(rest,full,bar.TestCross));
+            }
             using(var pop=new Popup(app,null,"GPT  /  ",cards){TestOffscreen=true,TestAnimation=true,Demo=true}){
                 pop.Display();pop.TestHold();
                 var show=pop.TestShow!;var word=show.Word;
@@ -548,8 +559,8 @@ internal static class VerifyPolish {
                 pop.TestBounds(9999);
                 using var early=pop.TestAt(40);using var hit=pop.TestAt(PanelShow.Contact+40);using var end=pop.TestAt(show.Length);
                 check(Inks(early,word).Mint<Inks(end,word).Mint/4 && Far(hit,end,new(0,word.Top,end.Width,60))>40,"the verdict builds itself up in front of the player");
-                using var read=pop.TestAt(Orb.On?420:330);
-                check(Orb.On?Lit(read,word)>Lit(end,word)*.8:Inks(read,word).Mint>Inks(end,word).Mint*.8,"the verdict can be read after "+(Orb.On?"less than half":"a third of")+" a second");
+                using var read=pop.TestAt(420);
+                check(Lit(read,word)>Lit(end,word)*.8,"the verdict can be read after less than half a second");
                 pop.TestRest();
                 using var rest=pop.CaptureLiveComposite();
                 Blank(pop,end,rest);
@@ -559,10 +570,9 @@ internal static class VerifyPolish {
                 pop.Turn(1);pop.TestHold();
                 show=pop.TestShow!;word=Rectangle.Union(word,show.Word);
                 bool mixed=false;string told="";
-                if(Orb.On)for(int i=0;i<12;i++)mixed|=Orb.Forged(Orb.Cools,i,12,48,i%2==0,1)!=(1,0,0,1);
+                for(int i=0;i<12;i++)mixed|=Orb.Forged(Orb.Cools,i,12,48,i%2==0,1)!=(1,0,0,1);
                 // Metal glows while it is told, so in the orb look there has to be a dark moment between the two words.
-                if(Orb.On)for(float ms=100;ms<240;ms+=8){using var shot=pop.TestAt(ms);int lit=Lit(shot,word with{X=8,Width=shot.Width-16});mixed|=lit>25;if(lit>25)told+=$" {ms}:{lit}";}
-                else for(float ms=0;ms<400;ms+=8){using var shot=pop.TestAt(ms);var (mint,coral)=Inks(shot,word);mixed|=mint>25 && coral>25;}
+                for(float ms=100;ms<240;ms+=8){using var shot=pop.TestAt(ms);int lit=Lit(shot,word with{X=8,Width=shot.Width-16});mixed|=lit>25;if(lit>25)told+=$" {ms}:{lit}";}
                 check(!mixed,"two verdicts never share the screen"+told);
                 using var turned=pop.TestAt(show.Length);pop.TestRest();using var second=pop.CaptureLiveComposite();Blank(pop,turned,second);
                 if(Far(turned,second,new(0,0,second.Width,second.Height-14))>3){turned.Save(Path.Combine(folder,"card-turned.png"));second.Save(Path.Combine(folder,"card-second.png"));}
@@ -641,7 +651,7 @@ internal static class VerifyPolish {
             bool Lands(){
                 using var end=stage.SampleAt((float)stage.Length)!;using var goal=stage.TestGoal()!;off="";
                 // The moving orb is laid down by our own code and the resting one by GDI+, they round a little differently.
-                if(Worst(end,goal)<=(Orb.On?5:3))return true;
+                if(Worst(end,goal)<=(5))return true;
                 int l=9999,t=9999,r=0,b=0;
                 for(int y=0;y<end.Height;y++)for(int x=0;x<end.Width;x++){var p=end.GetPixel(x,y);var q=goal.GetPixel(x,y);if(Math.Abs(p.G-q.G)>3||Math.Abs(p.R-q.R)>3||Math.Abs(p.B-q.B)>3){l=Math.Min(l,x);r=Math.Max(r,x);t=Math.Min(t,y);b=Math.Max(b,y);}}
                 off=$" ({Worst(end,goal)} at {l},{t}-{r},{b} of {end.Width}x{end.Height}, tells {stage.Tells})";return false;
@@ -652,9 +662,9 @@ internal static class VerifyPolish {
             Tell(home,Verdict("Storm Trail",true));
             check(Started() && stage.Tells,"a new verdict is told letter by letter on the page");
             Film("verdict");
-            check(stage.Length<(Orb.On?1100:720),"the page is told in "+(Orb.On?"about a second":"less than three quarters of a second"));
-            using(var read=stage.SampleAt(Orb.On?430:330)!)using(var end=stage.SampleAt((float)stage.Length)!)
-                check(Inks(read,0,end.Height).Mint>Inks(end,0,end.Height).Mint*.75,"the verdict on the page can be read after "+(Orb.On?"less than half":"a third of")+" a second");
+            check(stage.Length<(1100),"the page is told in about a second");
+            using(var read=stage.SampleAt(430)!)using(var end=stage.SampleAt((float)stage.Length)!)
+                check(Inks(read,0,end.Height).Mint>Inks(end,0,end.Height).Mint*.75,"the verdict on the page can be read after less than half a second");
             check(Lands(),"the last moment of the page is the finished page");
             Go();
             home.RefreshPage();check(!stage.IsAnimating,"painting the same verdict again moves nothing");
@@ -666,8 +676,7 @@ internal static class VerifyPolish {
             Film("next");
             bool mixed=false;
             // The light that runs over the word later colors the edges of its letters, so the look ends before it.
-            if(Orb.On)for(float ms=0;ms<400;ms+=5){var (gone,seen)=stage.TestShown(ms);mixed|=gone>.04f && seen>.04f;}
-            else for(float ms=0;ms<280;ms+=10){using var shot=stage.SampleAt(ms)!;var (mint,coral)=Inks(shot,shot.Height*24/100,shot.Height*42/100);mixed|=mint>14 && coral>14;if(mint>14 && coral>14)off+=$" {ms}:{mint}/{coral}";}
+            for(float ms=0;ms<400;ms+=5){var (gone,seen)=stage.TestShown(ms);mixed|=gone>.04f && seen>.04f;}
             check(!mixed,"two verdicts never share the page"+off);
             // A press in the middle continues from the picture on screen.
             using(var before=stage.SampleAt(180)!){
@@ -675,7 +684,7 @@ internal static class VerifyPolish {
                 check(stage.IsAnimating,"news in the middle of news takes over");
                 Started();using var first=stage.SampleAt(0)!;
                 // The smoke in the orb goes on while the new page is made.
-                if(Orb.On)foreach(var one in new[]{before,first})using(var g=Graphics.FromImage(one))g.FillRectangle(Brushes.Black,stage.TestOrb(0));
+                foreach(var one in new[]{before,first})using(var g=Graphics.FromImage(one))g.FillRectangle(Brushes.Black,stage.TestOrb(0));
                 check(Worst(before,first)<=3,"it takes over from the picture on screen");
             }
             Go();
@@ -684,8 +693,7 @@ internal static class VerifyPolish {
             home.TestStep(1);
             check(Started() && !stage.Tells && stage.Length<520,"the arrows between verdicts stay quick");
             Film("turn");
-            mixed=false;if(Orb.On)for(float ms=0;ms<400;ms+=5){var (gone,seen)=stage.TestShown(ms);mixed|=gone>.06f && seen>.06f;}
-            else for(float ms=0;ms<420;ms+=10){using var shot=stage.SampleAt(ms)!;var (mint,coral)=Inks(shot,shot.Height*24/100,shot.Height*42/100);mixed|=mint>14 && coral>14;}
+            mixed=false;for(float ms=0;ms<400;ms+=5){var (gone,seen)=stage.TestShown(ms);mixed|=gone>.06f && seen>.06f;}
             check(!mixed,"the arrows never show two verdicts at once");
             check(Lands(),"a turned page ends on its finished picture");Go();
 

@@ -44,46 +44,42 @@ internal sealed class ApiSetup : Form
         var s = new Sheet(DeviceDpi, Black) { W = 532 };
         int D(int n) => s.Px(n);
         var limit = Screen.FromControl(this).WorkingArea;
-        ClientSize = new(Math.Min(D(588), limit.Width - D(32)), Math.Min(D(436), limit.Height - D(76)));
         sheet?.Dispose(); sheet = s;
-        s.Bounds = new(D(24), D(18), D(532), D(402)); Controls.Add(s);
-        Backdrop.Behind(this, s, 60);
         s.Headline(266, 0, 532, 26, (provider.Label + " API", false));
-
-        s.Add(new Label
-        {
-            Text = Words.ApiCost(provider.Id) + Words.SendsAfterSaving, ForeColor = Soft, BackColor = Color.Transparent, UseMnemonic = false,
-            Font = s.FontAt(13), TextAlign = ContentAlignment.TopCenter
-        }, 0, 44, 532, 56);
+        // What it costs and what happens to the text is always readable to the end, in both languages.
+        int y = s.CenterText(Words.ApiCost(provider.Id) + Words.SendsAfterSaving, 266, 44, 532, 13, Soft) + 12;
+        ClientSize = new(Math.Min(D(588), limit.Width - D(32)), Math.Min(D(y + 328), limit.Height - D(76)));
+        s.Bounds = new(D(24), D(18), D(532), D(y + 294)); Controls.Add(s);
+        Backdrop.Behind(this, s, 60);
 
         var note = s.Add(new Label
         {
             Text = Words.ModelsHelp + (provider.Id == "google" ? "\n" + Words.DecisionAdvice : ""), ForeColor = Muted, BackColor = Color.Transparent, UseMnemonic = false,
             Font = s.FontAt(12)
-        }, 0, 294, 532, 42);
+        }, -3, y + 186, 538, 42);
 
         void GoTo(string link)
         {
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link) { UseShellExecute = true }); }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { note.Text = Words.OpenFailed; }
         }
-        s.Button(Words.GetKey, 0, 108, 192, () => GoTo(provider.KeysUrl), "", 28);
-        s.Button(Words.Prices, 200, 108, 174, () => GoTo(provider.PriceUrl), "quiet", 28);
+        s.Button(Words.GetKey, 0, y, 192, () => GoTo(provider.KeysUrl), "", 28);
+        s.Button(Words.Prices, 200, y, 174, () => GoTo(provider.PriceUrl), "", 28);
 
-        var field = s.Field(priorKey == "" ? Words.ApiKey : Words.KeyPresent, "", 0, 154, 356, 1024, false, true);
+        var field = s.Field(priorKey == "" ? Words.ApiKey : Words.KeyPresent, "", 0, y + 46, 356, 1024, false, true);
         field.UseSystemPasswordChar = true; field.Text = entered;
         string Secret() => entered == "" ? priorKey : entered;
-        var fetch = s.Button(Words.LoadModels, 366, 176, 166, () => { }, "", 30);
+        var fetch = s.Button(Words.LoadModels, 366, y + 68, 166, () => { }, "", 30);
 
-        s.Label(Words.ChooseModel, 0, 224, 520);
-        var pick = s.Add(new ChoiceList(Words.ChooseModel) { Font = s.FontAt(13, false, true) }, 0, 246, 532, 30);
+        s.Label(Words.ChooseModel, 0, y + 116, 520);
+        var pick = s.Add(new ChoiceList(Words.ChooseModel) { Font = s.FontAt(13, false, true) }, 0, y + 138, 532, 30);
 
-        var use = s.Button(Words.ConfirmModel, 339, 358, 193, () =>
+        var use = s.Button(Words.ConfirmModel, 339, y + 250, 193, () =>
         {
             if (pick.SelectedItem is not string name || listedKey != Secret()) return;
             Key = listedKey; Model = name; DialogResult = DialogResult.OK;
         }, "primary", 38);
-        s.Button(Words.Back, 0, 358, 94, Close, "quiet", 38);
+        s.Button(Words.Back, 0, y + 250, 94, Close, "", 38);
 
         pick.SelectedIndexChanged += (_, _) => use.Enabled = pick.SelectedIndex >= 0 && listedKey == Secret();
         void Choices()

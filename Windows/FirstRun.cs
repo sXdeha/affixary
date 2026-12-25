@@ -39,7 +39,7 @@ internal sealed class FirstRun : Form
 
         if (!details)
         {
-            s.Draws(g => FocusArt.Mark(g, new Rectangle(D(264), D(14), D(56), D(56)), White));
+            s.Draws(g => g.DrawImage(Orb.Crest(D(60)), D(262), D(11), D(60), D(60)));
             s.Headline(292, 84, 560, 36, ("Affixary", false));
             var steps = Words.FirstSteps;
             s.Card(72, 146, 440, 16 + steps.Length * 34);
@@ -56,8 +56,8 @@ internal sealed class FirstRun : Form
             s.Center(FocusArt.Caption(Words.ServiceNote(state.ProviderId)), 0, 352, 584, 20, 13, free ? Mint : Muted);
             void Begin(bool connect) { StartBlank(state); ConnectRequested = connect; DialogResult = DialogResult.OK; }
             var start = s.Button(free ? Words.FreeKey : Words.Begin, 192, 386, 200, () => Begin(free), "primary", 40);
-            s.Button(free ? Words.NoKey : Words.ApiSetup, 92, 434, 190, () => Begin(!free), "quiet", 32);
-            s.Button(Words.EditLater, 302, 434, 190, () => { details = true; LayoutForm(); }, "quiet", 32);
+            s.Button(free ? Words.NoKey : Words.ApiSetup, 92, 434, 190, () => Begin(!free), "", 32);
+            s.Button(Words.EditLater, 302, 434, 190, () => { details = true; LayoutForm(); }, "", 32);
             AcceptButton = start; ResumeLayout(true); if (Visible) s.ReleaseMarkers(); ActiveControl = start; return;
         }
         s.Txt(Words.Welcome, 0, 0, 400, 22, White, true, 32);
@@ -88,7 +88,7 @@ internal sealed class FirstRun : Form
         int after = s.CenterText(Words.StartNote, 292, 274, 560, 14, White) + 8;
         after = s.CenterText(Words.HelpBridge(state.ImportKey), 292, after, 560, 13, Soft) + 8;
         s.CenterText(Words.PlanNote, 292, after, 560, 13, Muted);
-        s.Button(Words.Back, 0, 446, 92, () => { details = false; LayoutForm(); }, "quiet", 36);
+        s.Button(Words.Back, 0, 446, 92, () => { details = false; LayoutForm(); }, "", 36);
 
         var error = s.Add(new Label { Font = s.FontAt(12), ForeColor = Warn, BackColor = Color.Transparent, UseMnemonic = false }, 110, 446, 300, 44);
         AcceptButton = s.Button(Words.Start, 431, 446, 153, () =>

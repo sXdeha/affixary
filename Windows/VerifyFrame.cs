@@ -10,13 +10,13 @@ internal static class VerifyFrame
     [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr window, int index);
     static bool Has(Control c, int bar) => (GetWindowLongW(c.Handle, -16) & bar) != 0;
 
-    internal static void Run(string root, string look, Action<bool, string> check)
+    internal static void Run(string root, Action<bool, string> check)
     {
         bool? motion = ActionButton.MotionOverride; ActionButton.MotionOverride = true;
         foreach (var (language, dpi) in new[] { ("tr", 96), ("en", 120) }) foreach (bool small in new[] { false, true })
         {
-            string where = $"{look} {language} {dpi}{(small ? " compact" : "")}";
-            var state = new State { UiLanguage = language, ReplyLanguage = language, ChatMode = true, UseApi = false, AutoTrack = true, ShowOverlay = false, ReplySound = false, Theme = look, CompactView = small };
+            string where = $"{language} {dpi}{(small ? " compact" : "")}";
+            var state = new State { UiLanguage = language, ReplyLanguage = language, ChatMode = true, UseApi = false, AutoTrack = true, ShowOverlay = false, ReplySound = false, CompactView = small };
             Words.Apply(state); Obsidian.Dress(state);
             using var app = new Session(new Store(Path.Combine(root, "frame-" + where.Replace(' ', '-'))), state, () => "not an item") { TestBridge = true };
             typeof(GameCopy).GetProperty("Listening", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.SetValue(app.Capture, true);
@@ -101,19 +101,19 @@ internal static class VerifyFrame
             light.Set(Color.FromArgb(40, 30, 10), 96, new(150, 100), 300, 200); int asked = 0; bool whole = true;
             Backdrop.TestMaking = b => { asked++; try { using var g = Graphics.FromImage(face); b.Paint(g, Point.Empty, true); } catch (ArgumentException) { whole = false; } };
             try { light.Set(Color.FromArgb(10, 30, 40), 96, new(160, 120), 320, 240); light.Set(Color.FromArgb(10, 60, 40), 96, new(160, 120), 320, 240); } finally { Backdrop.TestMaking = null; }
-            check(whole && asked == 2, $"the light stays whole while the next one is made {look} {asked}");
+            check(whole && asked == 2, $"the light stays whole while the next one is made {asked}");
         }
         // A dialog has one light from edge to edge.
         {
-            var state = new State { UiLanguage = "en", ReplyLanguage = "en", Theme = look }; Words.Apply(state); Obsidian.Dress(state);
-            using var app = new Session(new Store(Path.Combine(root, "frame-guide-" + look)), state, () => "") { TestBridge = true };
+            var state = new State { UiLanguage = "en", ReplyLanguage = "en" }; Words.Apply(state); Obsidian.Dress(state);
+            using var app = new Session(new Store(Path.Combine(root, "frame-guide")), state, () => "") { TestBridge = true };
             using var guide = new BuildGuideDialog(app, null, false) { StartPosition = FormStartPosition.Manual, Location = new(-6000, 100), ShowInTaskbar = false };
             guide.Show(); guide.Location = new(-6000, 100); Application.DoEvents();
             using var shot = new Bitmap(guide.ClientSize.Width, guide.ClientSize.Height);
             var panel = guide.Controls.OfType<PageHost>().Single(); panel.DrawToBitmap(shot, panel.Bounds);
             var page = panel.Controls[0]; int jump = 0;
             for (int y = page.Bottom - 14; y < page.Bottom - 2; y += 2) { var p = shot.GetPixel(page.Left - 2, y); var q = shot.GetPixel(page.Left + 1, y); jump = Math.Max(jump, Math.Max(Math.Abs(p.R - q.R), Math.Max(Math.Abs(p.G - q.G), Math.Abs(p.B - q.B)))); }
-            check(jump <= 6, $"the light of a dialog has no edge {look} {jump}");
+            check(jump <= 6, $"the light of a dialog has no edge {jump}");
             guide.Close();
         }
         // Low letters keep their tails in a line that is a little too short for them.
@@ -122,7 +122,7 @@ internal static class VerifyFrame
             using (var g = Graphics.FromImage(tight)) { g.Clear(Color.Black); Theme.Draw(g, "\u015Fgyp", face, new(10, 22, 180, 16), Color.White); }
             using (var g = Graphics.FromImage(roomy)) { g.Clear(Color.Black); Theme.Draw(g, "\u015Fgyp", face, new(10, 10, 180, 40), Color.White); }
             int Ink(Bitmap b) { int n = 0; for (int y = 0; y < b.Height; y++) for (int x = 0; x < b.Width; x++) if (b.GetPixel(x, y).G > 60) n++; return n; }
-            if (look == Orb.Id) check(Ink(tight) == Ink(roomy) && Ink(roomy) > 40, $"low letters are not cut {look} {Ink(tight)} of {Ink(roomy)}");
+            check(Ink(tight) == Ink(roomy) && Ink(roomy) > 40, $"low letters are not cut {Ink(tight)} of {Ink(roomy)}");
         }
         // A part of a page shows what lies there and not what stands at the top of the page.
         using (var sheet = new Sheet(96, Color.Black) { W = 300, Size = new(300, 400) })
@@ -133,7 +133,7 @@ internal static class VerifyFrame
             using (var g = Graphics.FromImage(part)) { g.Clear(Color.Black); sheet.PaintPart(g, new(0, -300), new(0, 300, 300, 60)); }
             int below = Lit();
             using (var g = Graphics.FromImage(part)) { g.Clear(Color.Black); sheet.PaintPart(g, new(0, 0), new(0, 0, 300, 60)); }
-            check(below == 0 && Lit() > 100, $"the title of a page does not appear behind the dock {look} {below}");
+            check(below == 0 && Lit() > 100, $"the title of a page does not appear behind the dock {below}");
         }
         ActionButton.MotionOverride = motion;
     }

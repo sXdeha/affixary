@@ -27,21 +27,15 @@ public static partial class Prompts {
 public static partial class Words {
     public static string PendingUpdate=>English?"Update interrupted. Close Affixary and run the same updater again.":"Güncelleme yarım kaldı. Affixary'yi kapatıp aynı güncellemeyi tekrar çalıştır.";
     public static string Percent(int n)=>n+"%";
-    public static string CountSkills(int n)=>n+(English && n!=1?" skills":" skill");
-    public static string CountItems(int n)=>n+(English && n==1?" item":Items);
     public static string RetryStep(int attempt,int seconds,bool reading)=>
         (English?$"Attempt {attempt}   ·   {seconds} s   ·   ":$"{attempt}. deneme   ·   {seconds} sn   ·   ")+(reading?ReadingReply:Connection);
     public static string RecordPrompt(string slot,string name)=>(English?$"{slot}   /   Record {name}":slot+" için "+name)+AsEquippedNCheckTotalsIn;
     public static string AppLanguage=>English?"Interface language":"Arayüz dili";
-    public static string ChatLanguage=>English?"ChatGPT replies":"ChatGPT yanıtları";
-    public static string LanguageName(string code)=>code=="tr"?"Türkçe":"English";
     public static string[] Languages=>["English","Türkçe"];
     public static string[] Anchors=>[NearPointer,TopRight,TopLeft,BottomRight,BottomLeft];
     public static string Welcome=>English?"Set up Affixary":"Affixary’yi ayarla";
     public static string Start=>English?"Get started":"Başla";
     public static string StartNote=>English?"Copy equipped gear first. Copy a bag item to compare. F8 shows details.":"Önce takılı eşyayı, karşılaştırmak için çantadaki eşyayı kopyala. F8 ayrıntıları açar.";
-    public static string ChatNote=>English?"Paste with Ctrl+V in ChatGPT Desktop. Auto-send is off.":"Taslağı ChatGPT Desktop’a Ctrl+V ile yapıştır. Otomatik gönderim kapalı.";
-    public static string ProjectNote=>English?"For auto-send, open the Build önerisi chat in the Affixary project.":"Otomatik gönderim için Affixary projesindeki Build önerisi sohbetini aç.";
     public static string BadHero=>English?"Enter a name and Class. Level is optional, from 1 to 100.":"Ad ve Class gir. Level isteğe bağlı, 1 ile 100 arasında olmalı.";
     public static string SleepWarning=>English?"Windows resumed. Check the chat before resuming the queue.":"Windows uyandı. Sıraya devam etmeden önce sohbeti kontrol et.";
     public static string NoResend=>English?"Not resent":"Yeniden gönderilmedi";

@@ -36,7 +36,21 @@ internal sealed class GearDock : Control
     double[] lands = [];
     string owner = "";
     double[] sized = [], lefts = [];
-    Spring gain, rise, press, label, labelX, labelW;
+    // The dock comes and goes with the page: it glides and fades, the middle first, and starts when the page starts.
+    internal const double ComeMs = 520, GoMs = 320;
+    const float Trail = .35f, Travel = 46;
+    double risen;
+    internal Func<bool>? Waits;
+    bool Gliding => risen > 0 && risen < 1;
+    float Risen(int i)
+    {
+        int n = slots.Length; float away = n < 2 ? 0 : Math.Abs(i - (n - 1) / 2f) / ((n - 1) / 2f);
+        float t = Math.Clamp((float)risen * (1 + (Trail)) - away * Trail, 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+    Canvas? under, over;
+    void Drop() { under?.Dispose(); over?.Dispose(); under = over = null; }
+    Spring gain, press, label, labelX, labelW;
     double pointer, mouse;
     int hovered = -1, focus = -1, held = -1, named = -1, busy = -1;
     bool keys, inside, moving;
@@ -62,6 +76,26 @@ internal sealed class GearDock : Control
     }
 
     #if VERIFY_UI
+    internal double TestRisen => risen;
+    // How long one step of the coming and going takes to draw.
+    internal double TestGlide()
+    {
+        double was = risen; risen = .5; Arrange(); using var on = new Bitmap(Width, Height); using var g = Graphics.FromImage(on); Render(g);
+        var watch = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 20; i++) Render(g);
+        risen = was; Drop(); return watch.Elapsed.TotalMilliseconds / 20;
+    }
+    // Windows can ask the dock to paint itself while the frame of a page is being made. Counts what lands in that frame
+    // and how much of the dock itself is missing then.
+    internal (int Stray, int Missing) TestAmid(double at)
+    {
+        double was = risen; risen = at; Arrange(); int stray = 0, missing = 0;
+        using var frame = new Canvas(Width, Height); using var alone = new Canvas(Width, Height); using var amid = new Canvas(Width, Height);
+        using (var g = Graphics.FromImage(alone.Image)) Render(g);
+        using (var page = Graphics.FromImage(frame.Image)) using (var g = Graphics.FromImage(amid.Image))
+        { Orb.Onto(frame, page); try { Render(g); } finally { Orb.Onto(null, null); } }
+        for (int y = 0; y < Height; y++) { var f = frame.Row(y); var a = alone.Row(y); var b = amid.Row(y); for (int x = 0; x < Width; x++) { if ((f[x] & 0xFFFFFF) != 0) stray++; if (((a[x] ^ b[x]) & 0xFFFFFF) != 0) missing++; } }
+        risen = was; Drop(); return (stray, missing);
+    }
     internal bool Moving => moving;
     internal bool Rings => lands.Any(x => x >= 0);
     internal (float Left, float Size)[] Tiles { get { Arrange(); return [.. lefts.Select((x, i) => ((float)x, (float)sized[i]))]; } }
@@ -90,6 +124,8 @@ internal sealed class GearDock : Control
     internal void TestKey(Keys key) => OnKeyDown(new(key));
     internal void TestAdvance(double ms) { if (last < 0) last = 0; double now = last; for (double t = 0; t < ms; t += 8) { now += 8; Frame(now); } }
     internal float TestUnit => unit;
+    // Where the plate with the name stands, from edge to edge.
+    internal (float Left, float Right) TestPlate { get { float w = (float)labelW.X, x = Math.Clamp((float)labelX.X - w / 2, 8, Math.Max(8, Wide - 8 - w)); return (x, x + w); } }
     #endif
 
     bool Animate =>
@@ -122,7 +158,7 @@ internal sealed class GearDock : Control
         Selected = selected;
         for (int i = 0; i < slots.Length; i++) { pick[i].Goal = slots[i].Name == selected ? 1 : 0; if (rebuilt) pick[i].Land(); }
         if (focus >= slots.Length) focus = -1;
-        if (wanted != Wanted) { Wanted = wanted; rise.Goal = wanted ? 1 : 0; }
+        if (wanted != Wanted) Wanted = wanted;
         // Without a movement it leaves at once, otherwise it would stay over the lower end of the page.
         if (instant || !Animate) { Settle(); if (!Wanted) Visible = false; }
         else Wake();
@@ -145,8 +181,11 @@ internal sealed class GearDock : Control
     }
     (int, int) lastCut;
     protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); if (slots.Length > 0) Fit(); }
+    // Turns the page although the pointer rests on the dock.
+    internal Action<Message>? Turn;
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == 0x020A && Turn is { } turn) { turn(m); m.Result = 0; return; }
         // The empty space beside the names stays part of the page.
         if (m.Msg == 0x0084 && !Capture && IsHandleCreated)
         {
@@ -174,7 +213,7 @@ internal sealed class GearDock : Control
     internal void Settle()
     {
         for (int i = 0; i < pick.Length; i++) { pick[i].Land(); hop[i] = lands[i] = -1; hops[i] = 0; }
-        gain.Land(); rise.Land(); press.Land(); label.Land(); labelX.Land(); labelW.Land(); pointer = mouse;
+        gain.Land(); risen = Wanted ? 1 : 0; Drop(); press.Land(); label.Land(); labelX.Land(); labelW.Land(); pointer = mouse;
         Sleep();
     }
     void Wake()
@@ -190,16 +229,19 @@ internal sealed class GearDock : Control
         if (IsDisposed) { Sleep(); return; }
         double span = last < 0 ? 0 : Math.Clamp((now - last) / 1000, 0, .024); last = now; time += span * 1000;
         pointer += (mouse - pointer) * (1 - Math.Exp(-span / .022));
+        // While the next page is being made nothing can move evenly, so the change starts together with the page.
+        bool waits = Waits?.Invoke() == true;
+        if (!waits || Gliding) risen = Math.Clamp(risen + (Wanted ? span * 1000 / ComeMs : -span * 1000 / GoMs), 0, 1);
         int parts = Math.Max(1, (int)Math.Ceiling(span / .004));
         double dt = span / parts;
         for (int n = 0; n < parts; n++)
         {
-            gain.Step(dt, 21, 1); rise.Step(dt, 16, .82); press.Step(dt, 40, 1);
+            gain.Step(dt, 21, 1); press.Step(dt, 40, 1);
             label.Step(dt, 30, 1); labelX.Step(dt, 32, 1); labelW.Step(dt, 32, 1);
-            for (int i = 0; i < pick.Length; i++) pick[i].Step(dt, 19, .58);
+            if (!waits) for (int i = 0; i < pick.Length; i++) pick[i].Step(dt, 19, .58);
         }
         // The last step has to stay below what an eye can see on a sharp edge, a few hundredths of a pixel.
-        bool rests = gain.Rests(.0005) && rise.Rests(.0004) && press.Rests(.002) && label.Rests(.004) &&
+        bool rests = gain.Rests(.0005) && risen == (Wanted ? 1 : 0) && press.Rests(.002) && label.Rests(.004) &&
             labelX.Rests(.04) && labelW.Rests(.04) && Math.Abs(mouse - pointer) < .04;
         for (int i = 0; i < pick.Length; i++)
         {
@@ -211,7 +253,7 @@ internal sealed class GearDock : Control
             if (--hops[i] > 0) hop[i] = time; else { hop[i] = -1; hops[i] = 0; }
         }
         if (rests) Settle();
-        if (!Wanted && rise.X < .01) { rise.Land(); Visible = false; }
+        if (!Wanted && risen <= 0) { Settle(); Visible = false; }
         Fit();
         Touch();
     }
@@ -277,7 +319,7 @@ internal sealed class GearDock : Control
     }
     bool Near(Point p)
     {
-        if (slots.Length == 0) return false;
+        if (slots.Length == 0 || !Wanted) return false;
         float x = p.X / unit, y = p.Y / unit;
         return y >= Baseline + Pad - Bar && y <= Baseline + Pad && x >= lefts[0] - Pad && x <= lefts[^1] + sized[^1] + Pad || Hit(p) >= 0;
     }
@@ -408,28 +450,29 @@ internal sealed class GearDock : Control
         focus = -1; Invalidate();
     }
 
-    static readonly Dictionary<(string Slot, int Ink, int Px, bool Dim), Bitmap> icons = new();
-    static Bitmap Icon(string slot, int px, bool dim)
-    {
-        var key = (slot, Obsidian.Art.ToArgb(), px, dim);
-        if (icons.TryGetValue(key, out var ready)) return ready;
-        if (icons.Count > 80) { foreach (var old in icons.Values) old.Dispose(); icons.Clear(); }
-        var bmp = new Bitmap(px, px, PixelFormat.Format32bppPArgb);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            // On glass a pictogram needs its own small shadow.
-            FocusArt.Slot(g, new(0, 0, px, px), slot, dim ? .42f : 1f);
-        }
-        return icons[key] = bmp;
-    }
-
     protected override void OnPaintBackground(PaintEventArgs e) { }
     protected override void OnPaint(PaintEventArgs e) { MotionClock.Mark("dock"); Render(e.Graphics); MotionClock.Mark("dock end"); }
     internal void Render(Graphics g)
     {
+        if (Gliding && slots.Length > 0) { Glide(g); return; }
         if (Behind?.Invoke(g) != true) Backdrop.Under(g, this, Black);
-        if (slots.Length == 0) return;
+        if (slots.Length == 0 || risen <= 0) return;
         DrawTiles(g);
+    }
+    void Glide(Graphics g)
+    {
+        if (under == null || under.W != Width || under.H != Height) { Drop(); under = new(Width, Height); over = new(Width, Height); }
+        using (var back = Graphics.FromImage(under.Image)) if (Behind?.Invoke(back) != true) Backdrop.Under(back, this, Black);
+        over!.CopyFrom(under);
+        using (var front = Graphics.FromImage(over.Image)) DrawTiles(front);
+        // Every tile has its own strength.
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int left = i == 0 ? 0 : (int)((lefts[i] - Gap / 2) * unit), right = i == slots.Length - 1 ? Width : (int)((lefts[i + 1] - Gap / 2) * unit), show = (int)(256 * Risen(i));
+            left = Math.Clamp(left, 0, Width); right = Math.Clamp(right, left, Width);
+            for (int y = 0; y < Height; y++) Canvas.Lerp(under.Row(y)[left..right], over.Row(y)[left..right], show);
+        }
+        under.Show(g);
     }
     internal void DrawTiles(Graphics g)
     {
@@ -439,28 +482,17 @@ internal sealed class GearDock : Control
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.InterpolationMode = InterpolationMode.HighQualityBilinear;
         g.ScaleTransform(unit, unit);
-        float sunk = (float)(1 - rise.X) * (Bar + Foot + 14);
-        g.TranslateTransform(0, sunk);
-        // The bar has the same margin on every side of the resting tiles. The open slot and the tile under the pointer rise out of it.
-        float ground = Baseline, high = Tile + 2 * Pad;
-        var bar = new RectangleF((float)lefts[0] - Pad, ground + Pad - high, (float)(lefts[^1] + sized[^1] - lefts[0]) + 2 * Pad, high);
-        // Arches stand by themselves and need no shelf.
-        if (Orb.On) { }
-        else using (var shape = Round(bar, 26))
-        {
-            using var fill = new SolidBrush(Color.FromArgb(236, Obsidian.DockFill));
-            using var light = new LinearGradientBrush(RectangleF.Inflate(bar, 1, 1), Color.FromArgb(46, 255, 255, 255), Color.FromArgb(10, 255, 255, 255), 90f);
-            using var rim = new Pen(light, 1);
-            g.FillPath(fill, shape); g.DrawPath(rim, shape);
-        }
-        // The rings lie on the bar, under every tile.
+        float Sunk(int i) => (1 - Risen(i)) * Travel;
+        float sunk = Sunk(slots.Length / 2);
+        float ground = Baseline;
+        // The rings lie under every tile.
         for (int i = 0; i < slots.Length; i++)
         {
             float t = lands[i] < 0 ? 0 : (float)((time - lands[i]) / RingMs);
             if (t is <= 0 or >= 1) continue;
             float size = (float)sized[i], grown = 11 * FluidSpring.Ease(t * .8f), light = (1 - t) * (1 - t);
-            var box = RectangleF.Inflate(Orb.On ? Stand((float)lefts[i], ground, size) : new((float)lefts[i], ground - size, size, size), grown, grown);
-            using var ring = Orb.On ? Orb.Arch(box) : Round(box, size * .27f + grown);
+            var box = RectangleF.Inflate(Stand((float)lefts[i], ground, size), grown, grown);
+            using var ring = Orb.Arch(box);
             using var glow = new SolidBrush(Color.FromArgb((int)(70 * light), Good));
             using var line = new Pen(Color.FromArgb((int)(210 * light), Good), 1 + 1.4f * light);
             g.FillPath(glow, ring); g.DrawPath(line, ring);
@@ -470,37 +502,7 @@ internal sealed class GearDock : Control
             float chosen = Math.Clamp((float)pick[i].X, 0, 1), size = (float)sized[i], jump = 0;
             if (hop[i] >= 0) { float u = Math.Clamp((float)((time - hop[i]) / HopMs), 0, 1); jump = 17 * 4 * u * (1 - u); }
             float near = Math.Clamp((size - Tile - 20 * chosen) / 28f, 0, 1);
-            var box = new RectangleF((float)lefts[i], ground - size - jump, size, size);
-            if (i == held || press.X > .01 && i == hovered) box.Inflate(-size * .04f * (float)press.X, -size * .04f * (float)press.X);
-            if (Orb.On) { Niche(g, i, ground, jump, size, near, chosen); continue; }
-            // The mark of a worn item stays on the ground while its tile jumps.
-            if (slots[i].Worn || slots[i].Held)
-                using (var dot = new SolidBrush(slots[i].Held ? Warn : Obsidian.Mix(Obsidian.InkGhost, White, near)))
-                    g.FillEllipse(dot, box.X + box.Width / 2 - 1.75f, ground + Pad / 2 - 1.25f, 3.5f, 3.5f);
-            using var tile = Round(box, box.Width * .27f);
-            using (var face = new LinearGradientBrush(RectangleF.Inflate(box, 1, 1),
-                Obsidian.Mix(Obsidian.Mix(Obsidian.Pill, Color.FromArgb(48, 46, 56), near), tone, .24f * chosen), Obsidian.Mix(Obsidian.Mix(Hex(0x17151C), Obsidian.Pill, near), tone, .13f * chosen), 90f))
-                g.FillPath(face, tile);
-            if (chosen > .02f)
-            {
-                using var edge = new Pen(Color.FromArgb((int)(255 * chosen), tone), 2);
-                g.DrawPath(edge, tile);
-            }
-            else
-            {
-                using var glint = new LinearGradientBrush(RectangleF.Inflate(box, 1, 1), Color.FromArgb(28 + (int)(40 * near), 255, 255, 255), Color.FromArgb(3, 255, 255, 255), 90f);
-                using var edge = new Pen(glint, 1);
-                g.DrawPath(edge, tile);
-            }
-            if (keys && i == focus)
-            {
-                using var ring = Round(RectangleF.Inflate(box, 3, 3), box.Width * .27f + 3);
-                using var pen = new Pen(White, 1.5f);
-                g.DrawPath(pen, ring);
-            }
-            float art = box.Width * .7f;
-            bool dim = !slots[i].Worn && !slots[i].Held && slots[i].Name != Selected;
-            g.DrawImage(Icon(slots[i].Name, (int)Math.Round(62 * unit), dim), box.X + (box.Width - art) / 2, box.Y + (box.Height - art) / 2, art, art);
+            float low = Sunk(i); g.TranslateTransform(0, low); Niche(g, i, ground, jump, size, near, chosen, low); g.TranslateTransform(0, -low);
         }
         g.Restore(saved);
         if (label.X > .02 && named >= 0 && named < slots.Length) DrawName(g, slots[named], sunk);
@@ -508,7 +510,7 @@ internal sealed class GearDock : Control
 
     // An arch is narrower than the tile it stands for and a little higher.
     static RectangleF Stand(float left, float ground, float size) => new(left + size * .07f, ground - size * 1.12f, size * .86f, size * 1.12f);
-    void Niche(Graphics g, int i, float ground, float jump, float size, float near, float chosen)
+    void Niche(Graphics g, int i, float ground, float jump, float size, float near, float chosen, float sunk)
     {
         bool worn = slots[i].Worn || slots[i].Held;
         var box = Stand((float)lefts[i], ground - jump, size);
@@ -523,7 +525,7 @@ internal sealed class GearDock : Control
         var image = Orb.Gear(picture, (int)MathF.Round((rests ? art : Grown * .68f) * unit));
         var at = new RectangleF(box.X + (box.Width - art) / 2, box.Bottom - box.Height * .445f - art / 2, art, art);
         var saved = g.Save();
-        if (rests) { g.ResetTransform(); float sunk = (float)(1 - rise.X) * (Bar + Foot + 14); Orb.Lay(g, image, MathF.Round(at.X * unit), MathF.Round((at.Y + sunk) * unit), show); }
+        if (rests) { g.ResetTransform(); float y = (at.Y + sunk) * unit; Orb.Lay(g, image, MathF.Round(at.X * unit), Gliding ? y : MathF.Round(y), show); }
         else Orb.Lay(g, image, at.X + (art - image.Width) / 2, at.Y + (art - image.Height) / 2, show, art / image.Width);
         g.Restore(saved);
     }
@@ -532,32 +534,53 @@ internal sealed class GearDock : Control
     {
         float show = Math.Clamp((float)label.X, 0, 1), w = (float)labelW.X, h = 27;
         float x = Math.Clamp((float)labelX.X - w / 2, 8, Math.Max(8, Wide - 8 - w));
-        float peak = Baseline - (named < sized.Length ? (float)sized[named] : Tile) * (Orb.On ? 1.12f : 1);
+        float peak = Baseline - (named < sized.Length ? (float)sized[named] : Tile) * (1.12f);
         float y = Math.Max(1, peak - h - 9 + 6 * (1 - show)) + sunk;
-        var box = new RectangleF(x * unit, y * unit, w * unit, h * unit);
-        var saved = g.Save();
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        var back = Orb.On ? Obsidian.Pill : Hex(0x2B2933);
-        if (Orb.On) Orb.Plate(g, box, box.Height / 2, unit, .25f, 0, show);
-        else using (var shape = Round(box, box.Height / 2))
-        using (var fill = new SolidBrush(Color.FromArgb((int)(250 * show), back)))
-        using (var rim = new Pen(Color.FromArgb((int)(60 * show), 255, 255, 255)))
-        { g.FillPath(fill, shape); g.DrawPath(rim, shape); }
-        g.Restore(saved);
-        using var strong = Obsidian.CreateFont((int)Math.Round(13 * unit), true);
-        using var item = Obsidian.ItemFace((int)Math.Round(13 * unit));
-        int pad = (int)(13 * unit), left = (int)box.X + pad;
-        int name = TextRenderer.MeasureText(s.Name, strong, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
-        int right = (int)box.Right - pad;
-        if (right <= left) return;
-        Draw(g, s.Name, strong, new(left, (int)box.Y, Math.Min(name + 4, right - left), (int)box.Height), Obsidian.Mix(back, White, show));
-        left += name + (int)(10 * unit);
-        if (right > left) Draw(g, Title(s), s.Worn ? item : strong, new(left, (int)box.Y, right - left + 2, (int)box.Height), Obsidian.Mix(back, s.Worn ? Obsidian.InkSoft : s.Held ? Warn : Obsidian.InkGhost, show));
+        Orb.Lay(g, Plate(s, Math.Max(8, (int)Math.Round(w * unit)), (int)Math.Round(h * unit)), MathF.Round(x * unit) - 1, MathF.Round(y * unit) - 1, show);
+    }
+    // The plate with its words is one picture. So it comes and goes as a whole and never darkens the page before it can be read.
+    Bitmap? plate;
+    (string, string, bool, bool, int, int, string, bool) plateFor;
+    Bitmap Plate(DockSlot s, int w, int h)
+    {
+        var key = (s.Name, Title(s), s.Worn, s.Held, w, h, Obsidian.AccentId, Obsidian.Booked);
+        if (plate != null && plateFor == key) return plate;
+        using var dark = new Canvas(w + 2, h + 2); using var bright = new Canvas(w + 2, h + 2);
+        foreach (var (canvas, ground) in new[] { (dark, Color.Black), (bright, Color.White) })
+        {
+            using var g = Graphics.FromImage(canvas.Image); g.Clear(ground);
+            g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            Orb.Plate(g, new(1, 1, w, h), h / 2f, unit, .25f, 0, 1);
+            g.PixelOffsetMode = PixelOffsetMode.Default;
+            using var strong = Obsidian.CreateFont((int)Math.Round(13 * unit), true);
+            using var item = Obsidian.ItemFace((int)Math.Round(13 * unit));
+            int pad = (int)(13 * unit), left = 1 + pad, right = 1 + w - pad;
+            int name = TextRenderer.MeasureText(s.Name, strong, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+            if (right <= left) continue;
+            Draw(g, s.Name, strong, new(left, 1, Math.Min(name + 4, right - left), h), White);
+            left += name + (int)(10 * unit);
+            if (right > left) Draw(g, Title(s), s.Worn ? item : strong, new(left, 1, right - left + 2, h), s.Worn ? Obsidian.InkSoft : s.Held ? Warn : Obsidian.InkMuted);
+        }
+        var made = new Bitmap(w + 2, h + 2, PixelFormat.Format32bppPArgb);
+        var bits = made.LockBits(new(0, 0, w + 2, h + 2), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
+        var row = new int[w + 2];
+        for (int y = 0; y < h + 2; y++)
+        {
+            var d = dark.Row(y); var b = bright.Row(y);
+            for (int x = 0; x < w + 2; x++)
+            {
+                int through = Math.Max(0, (int)(b[x] >> 8 & 255) - (int)(d[x] >> 8 & 255)), a = 255 - through;
+                row[x] = a << 24 | Math.Min(a, (int)(d[x] >> 16 & 255)) << 16 | Math.Min(a, (int)(d[x] >> 8 & 255)) << 8 | Math.Min(a, (int)(d[x] & 255));
+            }
+            System.Runtime.InteropServices.Marshal.Copy(row, 0, bits.Scan0 + y * bits.Stride, w + 2);
+        }
+        made.UnlockBits(bits);
+        plate?.Dispose(); plate = made; plateFor = key;
+        return made;
     }
 
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (!Visible) { gain.Goal = 0; label.Goal = 0; inside = false; hovered = -1; Settle(); } }
-    protected override void Dispose(bool disposing) { if (disposing) Sleep(); base.Dispose(disposing); }
+    protected override void Dispose(bool disposing) { if (disposing) { Sleep(); plate?.Dispose(); } base.Dispose(disposing); }
 
     protected override AccessibleObject CreateAccessibilityInstance() => new Reader(this);
     RectangleF TileBounds(int i) { Arrange(); return new((float)lefts[i] * unit, (Baseline - (float)sized[i]) * unit, (float)sized[i] * unit, (float)sized[i] * unit); }

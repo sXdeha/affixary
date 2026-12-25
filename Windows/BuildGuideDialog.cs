@@ -162,10 +162,10 @@ internal sealed class BuildGuideDialog : Form
         else
         {
             s.Label(Words.GuideTextLabel, 0, y, w - 336);
-            var fileBtn = s.Button(Words.GuideLoadSavedFile, w - 334, y - 6, 174, LoadSavedFile, "quiet", 28);
+            var fileBtn = s.Button(Words.GuideLoadSavedFile, w - 334, y - 6, 174, LoadSavedFile, "", 28);
             fileBtn.Enabled = !busy;
             var clipBtn = s.Button(hasText ? Words.GuideAppendTab : Words.GuideImportClipboard, w - 154, y - 6, 154,
-                () => ImportFromClipboard(append: hasText), !hasText ? "primary" : "quiet", 28);
+                () => ImportFromClipboard(append: hasText), !hasText ? "primary" : "", 28);
             clipBtn.Enabled = !busy;
 
             s.RoundedSurface(0, y + 26, w, 168, Obsidian.Surface, Obsidian.Line, Obsidian.RadiusSharp);
@@ -219,14 +219,14 @@ internal sealed class BuildGuideDialog : Form
             if (!browserOpened)
             {
                 s.Button(Words.GuideOpenAndImport, 0, y, 224, OpenInBrowserAndAssist, "primary", 32);
-                s.Button(Words.GuideLoadSavedFile, 234, y, 184, LoadSavedFile, "quiet", 32);
+                s.Button(Words.GuideLoadSavedFile, 234, y, 184, LoadSavedFile, "", 32);
                 y += 44;
             }
             else if (!hasText)
             {
                 s.Button(Words.GuideImportClipboard, 0, y, 184, () => ImportFromClipboard(append: false), "primary", 32);
-                s.Button(Words.GuideLoadSavedFile, 194, y, 184, LoadSavedFile, "quiet", 32);
-                s.Button(Words.GuideOpenAndImport, 388, y, 200, OpenInBrowserAndAssist, "quiet", 32);
+                s.Button(Words.GuideLoadSavedFile, 194, y, 184, LoadSavedFile, "", 32);
+                s.Button(Words.GuideOpenAndImport, 388, y, 200, OpenInBrowserAndAssist, "", 32);
                 y += 44;
             }
         }
@@ -241,7 +241,7 @@ internal sealed class BuildGuideDialog : Form
             s.Dot(12, y + 23, 8, covInk);
             int appendW = 166;
             s.Wrapped(covText, s.FontAt(12), new Rectangle(s.Px(26), s.Px(y + 8), s.Px(w - appendW - 38), s.Px(40)), covInk);
-            var addTab = s.Button(Words.GuideAppendTab, w - appendW - 8, y + 12, appendW, () => ImportFromClipboard(append: true), "quiet", 28);
+            var addTab = s.Button(Words.GuideAppendTab, w - appendW - 8, y + 12, appendW, () => ImportFromClipboard(append: true), "", 28);
             addTab.Enabled = !busy;
             y += 64;
 
@@ -267,7 +267,7 @@ internal sealed class BuildGuideDialog : Form
 
         // Clean Footer — single primary CTA for current state
         y += 14;
-        var cancel = s.Button(Words.Cancel2, 0, y, 96, () => Close(), "quiet", 32);
+        var cancel = s.Button(Words.Cancel2, 0, y, 96, () => Close(), "", 32);
         cancel.Enabled = !busy;
 
         if (hasText)
@@ -280,7 +280,7 @@ internal sealed class BuildGuideDialog : Form
                 analyzeBtn.AccessibleDescription = app.Service.Label;
                 analyzeBtn.Enabled = !busy;
 
-                var copyBtn = s.Button(Words.GuideCopyPrompt, w - analyzeW - 172, y, 162, CopyExtractionPrompt, "quiet", 32);
+                var copyBtn = s.Button(Words.GuideCopyPrompt, w - analyzeW - 172, y, 162, CopyExtractionPrompt, "", 32);
                 copyBtn.Enabled = !busy;
                 if (manualRequest != null)
                 {
@@ -306,8 +306,10 @@ internal sealed class BuildGuideDialog : Form
     int RenderBlueprintEditor(Sheet s, int w, int y)
     {
         s.Txt(Words.GuideVerifyHeading, 0, y, w, 15, White, true, 24);
-        s.Txt(Words.GuideVerifySub + "  " + Words.BpCommaHint, 0, y + 24, w, 12, Muted, false, 20);
-        y += 50;
+        string hint = Words.GuideVerifySub + " " + Words.BpCommaHint;
+        int high = s.TextHeight(hint, w, 12);
+        s.WrappedSemantic(hint, 12, new Rectangle(0, s.Px(y + 26), s.Px(w), s.Px(high + 4)), Muted, null);
+        y += high + 36;
 
         if (draft.Warnings.Count > 0)
         {
@@ -364,7 +366,7 @@ internal sealed class BuildGuideDialog : Form
         y += 70;
 
         y += 4;
-        s.Button(Words.Cancel2, 0, y, 100, () => Close(), "quiet", 32);
+        s.Button(Words.Cancel2, 0, y, 100, () => Close(), "", 32);
         s.Button(Words.ConfirmAndSaveBlueprint, w - 178, y, 178, () =>
         {
             if (owner != app.P) { Close(); return; }

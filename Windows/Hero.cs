@@ -31,9 +31,7 @@ internal sealed partial class Sheet
         }
         int x = Pad + Px(cx) - total / 2, h = plain.Height, top = Px(y);
         Told = (new(x, top, total, h), White);
-        #if VERIFY_UI
-        Painted.Add(string.Concat(runs.Select(r => r.Text)));
-        #endif
+        Say(string.Concat(runs.Select(r => r.Text)));
         foreach (var (text, accent) in runs)
         {
             var font = accent ? slant : plain;
@@ -46,49 +44,28 @@ internal sealed partial class Sheet
     }
 
     // The verdict. As large as the space allows, never on two lines.
-    static double LineRoom => 1.16;
     internal (int Size, int Height) FitWord(string text, int maxW, int size, int floor)
     {
-        if (Orb.On)
-        {
-            // Letters of metal, in small capitals.
-            int px = Math.Clamp((int)(maxW / (double)Math.Max(1, Orb.CapsWide(text, Orb.Book(100, true)) * 1.03) * 100), Math.Min(floor, size), size);
-            return (px, (int)(px * 1.10));
-        }
-        using var probe = new Font(Obsidian.Serif, 100, GraphicsUnit.Pixel);
-        double wide = Math.Max(1, Wide(text, probe));
-        size = Math.Clamp((int)(maxW / wide * 100 * .985), Math.Min(floor, size), size);
-        return (size, (int)(size * LineRoom));
+        // Letters of metal, in small capitals.
+        int px = Math.Clamp((int)(maxW / (double)Math.Max(1, Orb.CapsWide(text, Orb.Book(100, true)) * 1.03) * 100), Math.Min(floor, size), size);
+        return (px, (int)(px * 1.10));
     }
     internal void Word(string text, int cx, int y, int size, Color ink, int maxW)
     {
-        #if VERIFY_UI
-        Painted.Add(text);
-        #endif
-        if (Orb.On)
-        {
-            int px = Px(size), high = Px((int)(size * 1.10)), long_ = (int)(Orb.CapsWide(text, Orb.Book(px, true)) * 1.04f) + Px(8);
-            var room = new Rectangle(Pad + Px(cx) - long_ / 2, Px(y), long_, high);
-            Told = (room, ink);
-            Later(g => { var word = Orb.Cast(text, px, ink); Orb.Smooth(g); Orb.Print(g, word, room.X + (room.Width - word.Width) / 2, room.Y + high / 2f + px * .33f); });
-            return;
-        }
-        var font = Own(Px(size), FontStyle.Regular);
-        int w = Math.Min(Wide(text, font) + Px(4), Px(maxW)), h = Px((int)(size * LineRoom));
-        var box = new Rectangle(Pad + Px(cx) - w / 2, Px(y), w + Px(4), h);
-        Told = (box, ink);
-        Later(g => TextRenderer.DrawText(g, text, font, box, ink, Tight | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.PreserveGraphicsTranslateTransform));
+        Say(text);
+        int px = Px(size), high = Px((int)(size * 1.10)), long_ = (int)(Orb.CapsWide(text, Orb.Book(px, true)) * 1.04f) + Px(8);
+        var room = new Rectangle(Pad + Px(cx) - long_ / 2, Px(y), long_, high);
+        Told = (room, ink);
+        Later(g => { var word = Orb.Cast(text, px, ink); Orb.Smooth(g); Orb.Print(g, word, room.X + (room.Width - word.Width) / 2, room.Y + high / 2f + px * .33f); });
     }
     internal void CenterItem(string name, int cx, int y, int maxW, int size, int h, Item? item)
     {
-        while (size > 16 && (Orb.On ? Orb.CapsWide(name, ItemFont(size), true) : Wide(name, ItemFont(size))) > Px(maxW)) size--;
+        while (size > 16 && Orb.CapsWide(name, ItemFont(size), true) > Px(maxW)) size--;
         var face = ItemFont(size);
         var ink = Obsidian.ItemInk(item);
         var box = new Rectangle(Pad + Px(cx - maxW / 2), Px(y), Px(maxW), Px(h));
-        #if VERIFY_UI
-        Painted.Add(name);
-        #endif
-        Later(g => { if (Orb.On) Orb.Caps(g, name, face, box, ink, center: true, name: true); else Draw(g, name, face, box, ink, false, true); });
+        Say(name);
+        Later(g => Orb.Caps(g, name, face, box, ink, center: true, name: true));
     }
 
     // ---- The orb of a page -----------------------------------------------------------------------------------------
@@ -137,9 +114,7 @@ internal sealed partial class Sheet
             Mark(y, .9f); Word(plan.Word, cx, y + 2, plan.Size, plan.Scene.Ink, W); y += (int)(plan.Size * 1.10) + 2;
             return y;
         }
-        #if VERIFY_UI
-        Painted.Add(plan.Word);
-        #endif
+        Say(plan.Word);
         if (!plan.Flanks) return y;
         // Two rows on each side at the height of the glass. What is gained is read before what is lost.
         int left = (cells.Count + 1) / 2, reach = (int)(plan.R * Orb.Reach) + 26, wide = Math.Min(190, W / 2 - reach);
@@ -151,9 +126,7 @@ internal sealed partial class Sheet
             var c = cells[i];
             Txt(c.Value, x, at, wide, 26, c.Ink, true, 34, first);
             Txt(c.Label, x, at + 34, wide, 14, Obsidian.InkMuted, false, 23, first);
-            #if VERIFY_UI
-            Painted.Add(c.Value); Painted.Add(c.Label);
-            #endif
+            Say(c.Value); Say(c.Label);
             Numbers.Add((new(Pad + Px(x), Px(at), Px(wide), Px(34)), c.Value, c.Label, FontAt(26, true), c.Ink));
             Flanks.Add((new(x, at, wide, cell), first ? -1 : 1));
         }
@@ -164,13 +137,11 @@ internal sealed partial class Sheet
     internal int CenterText(string value, int cx, int y, int maxW, int size, Color ink, IReadOnlyList<string>? names = null)
     {
         if (string.IsNullOrWhiteSpace(value)) return y;
-        #if VERIFY_UI
-        Painted.Add(value);
-        #endif
+        Say(value);
         int room = Px(maxW);
         var (runs, height) = LayoutSemantic(value, size, room, 0, names ?? [], false);
         // No word stands alone on the last line: the lines get about the same length, as in an inscription.
-        if (Orb.On && runs.Any(r => r.Y > 0))
+        if (runs.Any(r => r.Y > 0))
             for (int less = room * 92 / 100; less > room / 2; less = less * 92 / 100)
             {
                 var (tried, tall) = LayoutSemantic(value, size, less, 0, names ?? [], false);
@@ -239,9 +210,7 @@ internal sealed partial class Sheet
             {
                 var p = parts[i];
                 Txt(p.Name, x, y, p.NameW + 4, size, Theme.Muted, false, high);
-                #if VERIFY_UI
-                Painted.Add(p.Value == "" ? p.Name : p.Value);
-                #endif
+                Say(p.Value == "" ? p.Name : p.Value);
                 if (p.Value != "") Txt(p.Value, x + p.NameW, y, p.W - p.NameW + 4, size, p.Ink, true, high);
                 x += p.W + gap;
             }
@@ -251,21 +220,25 @@ internal sealed partial class Sheet
     }
 
     // Up to four measured differences side by side. Returns the edges, so each column can arrive by itself.
+    // Where the cells of the last row of numbers stand, for a line below one of them.
+    internal readonly List<(int X, int W)> LastCells = [];
     internal int[] Columns(IReadOnlyList<(string Value, string Label, Color Ink)> cells, int cx, int y, int maxW, int size = 25)
     {
         if (cells.Count == 0) return [];
         int need = cells.Max(c => Math.Max(Measure(c.Value, size, true), Measure(c.Label, 13))) + 30;
         int cell = Math.Clamp(need, 104, Math.Max(80, maxW / cells.Count)), x = cx - cell * cells.Count / 2;
         var edges = new int[cells.Count - 1];
+        LastCells.Clear();
         // A long name of a stat gets a little smaller before it is cut.
         int label = 13;
-        if (Orb.On) while (label > 11 && cells.Max(c => Measure(c.Label, label)) > cell - 6) label--;
+        while (label > 11 && cells.Max(c => Measure(c.Label, label)) > cell - 6) label--;
         for (int i = 0; i < cells.Count; i++)
         {
             var c = cells[i];
             Center(c.Value, x, y, cell, size + 9, size, c.Ink, true, true);
             Numbers.Add((new(Pad + Px(x), Px(y), Px(cell), Px(size + 9)), c.Value, c.Label, FontAt(size, true, true), c.Ink));
             Center(c.Label, x + 3, y + size + 9, cell - 6, 20, label, Obsidian.InkMuted);
+            LastCells.Add((x, cell));
             x += cell;
             if (i < edges.Length) edges[i] = x;
         }
@@ -295,7 +268,7 @@ internal sealed partial class Sheet
     }
 }
 
-internal readonly record struct Quiet(string Text, Action? Run = null, Color? Ink = null, string Hint = "", string Kind = "quiet", string Name = "", bool Enabled = true);
+internal readonly record struct Quiet(string Text, Action? Run = null, Color? Ink = null, string Hint = "", string Kind = "", string Name = "", bool Enabled = true);
 
 internal sealed partial class Home
 {
@@ -307,9 +280,9 @@ internal sealed partial class Home
     {
         if (cx < 0) cx = W / 2;
         if (maxW < 0) maxW = W;
-        const int high = 32, gap = 4;
+        const int high = 32, gap = 8;
         var made = new List<ActionButton>();
-        int Size(Quiet q) => body.Measure(q.Text, 14) + (q.Run == null ? 20 : 26);
+        int Size(Quiet q) => body.Measure(q.Text, 14) + (q.Run == null ? 16 : 34);
         for (int i = 0; i < items.Count;)
         {
             int total = 0, end = i;
@@ -330,7 +303,7 @@ internal sealed partial class Home
                 }
                 x += w + gap;
             }
-            y += high + 4;
+            y += high + 6;
         }
         bottom = y;
         return made;

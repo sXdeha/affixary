@@ -8,12 +8,12 @@ internal readonly record struct LensCue(int Id,string Text,Color Ink)
     internal const int Known=14;
     // A skill gem was copied. Only the Obsidian look has this sign and its sound.
     internal const int Skill=27;
-    static Color Mint=>Orb.On?Obsidian.Equip:Color.FromArgb(146,212,175);
-    static Color Coral=>Orb.On?Obsidian.Sell:Color.FromArgb(238,148,137);
-    static Color Ice=>Orb.On?Obsidian.Info:Color.FromArgb(172,210,242);
+    static Color Mint=>Obsidian.Equip;
+    static Color Coral=>Obsidian.Sell;
+    static Color Ice=>Obsidian.Info;
     // Not worn today, but worth a currency. Warmer than the information blue and calmer than a warning.
-    static Color Amber=>Orb.On?Obsidian.Brass:Color.FromArgb(240,204,138);
-    internal static LensCue Gear(GearNotice n)=>new(n.Stone!=null&&Orb.On?Skill:n.Cue>0?n.Cue:n.IsError?21:n.IsWarning?23:n.IsNoChange?14:n.PreviousName!=null?24:5,
+    static Color Amber=>Obsidian.Brass;
+    internal static LensCue Gear(GearNotice n)=>new(n.Stone!=null?Skill:n.Cue>0?n.Cue:n.IsError?21:n.IsWarning?23:n.IsNoChange?14:n.PreviousName!=null?24:5,
         n.StatusLabel,n.IsError?Coral:n.Plain && n.IsWarning?Amber:Ice);
     internal static LensCue For(LootReply r,Item? item,string gap,string? local=null)
     {
@@ -122,7 +122,7 @@ internal readonly record struct LensCue(int Id,string Text,Color Ink)
         g.TranslateTransform(-16,-16);
         using var pen=new Pen(Color.FromArgb((int)(255*Math.Min(1,seen)),Ink),2.15f){LineJoin=LineJoin.Round,StartCap=LineCap.Round,EndCap=LineCap.Round};
         // Cut metal has corners.
-        if(Orb.On){pen.LineJoin=LineJoin.Miter;pen.StartCap=pen.EndCap=LineCap.Triangle;}
+        pen.LineJoin=LineJoin.Miter;pen.StartCap=pen.EndCap=LineCap.Triangle;
         for(int i=0;i<paths.Length;i++){
             var path=drawn>=1?paths[i]:Beginning(paths[i],1-(1-drawn)*(1-drawn));
             if(path.Length<2)continue;

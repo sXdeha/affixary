@@ -4,24 +4,22 @@ using System.Runtime.InteropServices;
 namespace Lens;
 
 /// <summary>
-/// Windows draws its scroll bar on a dark strip. In the orb look a thin bar lies over it and shows the ground behind. It follows the real bar and never keeps a position of its own.
-/// In the black look it does not exist.
+/// Windows draws its scroll bar on a dark strip. A thin bar lies over it and shows the ground behind. It follows the real bar and never keeps a position of its own.
 /// </summary>
 internal sealed class GlassBar : Control
 {
     static readonly ConditionalWeakTable<Control, Watch> known = [];
-    static bool Shown => Orb.On;
     readonly Control page;
     Info now;
     // While the page glides the bar goes along with it.
     int? shown;
     internal void Lean(int? place) { if (shown == place) return; shown = place; Invalidate(); }
-    bool hot;
+    readonly Eased hot;
     int grab = -1;
 
     GlassBar(Control owner)
     {
-        page = owner;
+        page = owner; hot = new(this);
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Opaque, true);
         SetStyle(ControlStyles.Selectable, false);
         TabStop = false; Visible = false; AccessibleRole = AccessibleRole.ScrollBar;
@@ -57,7 +55,7 @@ internal sealed class GlassBar : Control
             }
             base.WndProc(ref m);
             if (m.Msg == 0x0115 && page is ScrollableControl) page.Invalidate(true);
-            if (Shown && m.Msg is 0x0003 or 0x0005 or 0x000C or 0x000F or 0x0085 or 0x0100 or 0x0115 or 0x020A) Sync();
+            if (m.Msg is 0x0003 or 0x0005 or 0x000C or 0x000F or 0x0085 or 0x0100 or 0x0115 or 0x020A) Sync();
         }
         internal void Sync()
         {
@@ -67,7 +65,7 @@ internal sealed class GlassBar : Control
             {
                 var info = new Info { Size = Marshal.SizeOf<Info>(), Mask = 0x17 };
                 var place = new BarInfo { Size = Marshal.SizeOf<BarInfo>(), States = new int[6] };
-                bool shown = Shown && page.Visible && GetScrollBarInfo(page.Handle, -5, ref place) && (place.States[0] & 0x8000) == 0 && place.Right > place.Left;
+                bool shown = page.Visible && GetScrollBarInfo(page.Handle, -5, ref place) && (place.States[0] & 0x8000) == 0 && place.Right > place.Left;
                 if (!shown) { if (Bar is { Visible: true }) Bar.Visible = false; return; }
                 bool moves = GetScrollInfo(page.Handle, 1, ref info) && (place.States[0] & 1) == 0 && info.Max - info.Min >= info.Page;
                 if (!moves) info = default;
@@ -93,7 +91,7 @@ internal sealed class GlassBar : Control
     {
         float range = now.Max - now.Min + 1;
         if (range <= 1 || now.Page >= range) return RectangleF.Empty;
-        float u = Unit, high = room.Height - 8 * u, size = Math.Max(30 * u, high * now.Page / range), wide = (hot || grab >= 0 ? 8 : 6) * u;
+        float u = Unit, high = room.Height - 8 * u, size = Math.Max(30 * u, high * now.Page / range), wide = (6 + 2 * (grab >= 0 ? 1 : hot.Now)) * u;
         return new(room.X + (room.Width - wide) / 2, room.Y + 4 * u + (high - size) * ((shown ?? now.At) - now.Min) / Math.Max(1, range - now.Page), wide, size);
     }
     // Also used by the pictures a page change is made of.
@@ -103,7 +101,7 @@ internal sealed class GlassBar : Control
         if (thumb.IsEmpty) return;
         var saved = g.Save();
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        Orb.Rod(g, thumb, hot || grab >= 0 ? 1 : 0);
+        Orb.Rod(g, thumb, grab >= 0 ? 1 : hot.Now);
         g.Restore(saved);
     }
     protected override void OnPaint(PaintEventArgs e)
@@ -142,8 +140,8 @@ internal sealed class GlassBar : Control
     protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (grab >= 0) Go(Place(e.Y - grab)); }
     protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); grab = -1; Capture = false; Invalidate(); }
     protected override void OnMouseCaptureChanged(EventArgs e) { base.OnMouseCaptureChanged(e); if (!Capture && grab >= 0) { grab = -1; Invalidate(); } }
-    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hot = true; Invalidate(); }
-    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hot = false; Invalidate(); }
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hot.Go(1, Obsidian.DurHoverMs); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hot.Go(0, Obsidian.DurExitMs); }
     protected override void WndProc(ref Message m)
     {
         // The wheel turns the page, also while the pointer rests on the bar.

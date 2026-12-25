@@ -10,24 +10,20 @@ internal sealed partial class Sheet
     // The widest pane of this page.
     internal int CardWide { get; private set; }
     internal void PaintUnder(Graphics g) { foreach (var draw in under) draw(g); }
+    // Something that lies behind the controls, not only behind the page. What stands on it shows it around its own shape.
+    internal void Behind(Action<Graphics> draw) => under.Add(draw);
 
     // A thin pane of glass. The light of the window stays visible through it.
     internal void Card(int x, int y, int w, int h, int radius = 18, Color? edge = null)
     {
         int pad = Pad;
-        CardWide = Math.Max(CardWide, w);
+        CardWide = Math.Max(CardWide, w); Sum = HashCode.Combine(Sum, x, y, w, h);
         under.Add(g =>
         {
             var saved = g.Save();
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var box = new RectangleF(pad + Px(x) + .5f, Px(y) + .5f, Px(w) - 1, Px(h) - 1);
-            if (Orb.On) { Orb.Pane(g, box, Px(radius), ScaleDpi / 96f, edge); g.Restore(saved); return; }
-            using var shape = Theme.Round(box, Px(radius));
-            using var glass = new SolidBrush(Color.FromArgb(13, 255, 255, 255));
-            g.FillPath(glass, shape);
-            using var rim = new LinearGradientBrush(RectangleF.Inflate(box, 1, 1), Color.FromArgb(30, 255, 255, 255), Color.FromArgb(9, 255, 255, 255), 90f);
-            using var pen = new Pen(edge is Color ink ? new SolidBrush(Color.FromArgb(150, ink)) : rim);
-            g.DrawPath(pen, shape);
+            Orb.Pane(g, box, Px(radius), ScaleDpi / 96f, edge);
             g.Restore(saved);
         });
     }
@@ -37,6 +33,9 @@ internal sealed partial class Sheet
     internal static void ForgetPlaces() => places.Clear();
     internal sealed class Marker(Sheet page, string id, int full, Rectangle area)
     {
+        internal string Id => id; internal Rectangle Area => area;
+        // How much of a choice lies under the pill. Its letters light up as the pill comes, not before it.
+        internal float Over(float left, float wide) => wide <= 0 ? 0 : Math.Clamp((Math.Min(X + W, left + wide) - Math.Max(X, left)) / wide, 0, 1);
         FluidSpring at, size;
         FrameTime time;
         bool moving;
@@ -64,9 +63,7 @@ internal sealed partial class Sheet
         internal void Stop() { if (moving && tick != null) MotionClock.Unsubscribe(tick); moving = false; }
     }
     readonly List<Marker> markers = [];
-    #if VERIFY_UI
     internal IReadOnlyList<Marker> Markers => markers;
-    #endif
 
     // One rounded bar with choices. The marked choice is a pill that glides to the next one.
     internal ActionButton[] Choices(string id, int x, int y, int w, IReadOnlyList<string> labels, int active, Action<int> pick, int h = 34, IReadOnlyList<int>? widths = null, bool live = false, bool enabled = true)
@@ -92,19 +89,11 @@ internal sealed partial class Sheet
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             float u = ScaleDpi / 96f;
             var box = new RectangleF(pad + Px(x) + .5f, Px(y) + .5f, Px(w) - 1, Px(h) - 1);
-            if (Orb.On) Orb.Groove(g, box, box.Height / 2, u);
-            else using (var track = Theme.Round(box, box.Height / 2))
-            using (var fill = new SolidBrush(Color.FromArgb(200, Obsidian.DockFill)))
-            using (var pen = new Pen(Color.FromArgb(24, 255, 255, 255))) { g.FillPath(fill, track); g.DrawPath(pen, track); }
+            Orb.Groove(g, box, box.Height / 2, u);
             if (marker.W > 0)
             {
                 var pill = new RectangleF(pad + marker.X * u, (y + 3) * u, marker.W * u, (h - 6) * u);
-                if (Orb.On) { Orb.Plate(g, pill, pill.Height / 2, u, enabled ? .3f : 0, 0, enabled ? 1 : .6f, Gold); g.Restore(saved); return; }
-                using var shape = Theme.Round(pill, pill.Height / 2);
-                using var face = new LinearGradientBrush(RectangleF.Inflate(pill, 1, 1), Obsidian.Mix(Obsidian.PillHover, Gold, enabled ? .24f : .06f), Obsidian.Mix(Obsidian.PillHover, Gold, enabled ? .12f : .02f), 90f);
-                g.FillPath(face, shape);
-                using var rim = new Pen(Color.FromArgb(34, 255, 255, 255));
-                g.DrawPath(rim, shape);
+                Orb.Plate(g, pill, pill.Height / 2, u, enabled ? .3f : 0, 0, enabled ? 1 : .6f, Gold);
             }
             g.Restore(saved);
         });
@@ -124,15 +113,17 @@ internal sealed partial class Sheet
                 }
                 pick(k);
             }, k == active ? "segOn" : "seg", h - 6);
-            made[k].Bare = true; made[k].Enabled = enabled;
+            made[k].Bare = true; made[k].Enabled = enabled; made[k].Cover = () => marker.Over(edges[k], edges[k + 1] - edges[k]);
         }
         return made;
     }
-    internal void ReleaseMarkers()
+    // Where the pictures of a change lie over a bar the pill is already at its new place.
+    internal void ReleaseMarkers(Func<Marker, bool>? seen = null)
     {
         foreach (var m in markers)
         {
             if (m.From is not { } old) continue;
+            if (seen?.Invoke(m) == false) { m.From = null; continue; }
             float x = m.X, w = m.W;
             m.From = null; (m.X, m.W) = old; m.To(x, w);
         }
@@ -161,7 +152,7 @@ internal sealed partial class Home
         var sizes = labels.Select(t => body.Measure(t, 13, true) + (Compact ? 26 : 38)).ToArray();
         int w = Math.Min(W, sizes.Sum() + 6);
         var made = body.Choices(id, (W - w) / 2, y, w, labels, active, pick, h, sizes);
-        for (int i = 0; i < made.Length; i++) made[i].Font = body.FontAt(13, i == active);
+        for (int i = 0; i < made.Length; i++) { made[i].Font = body.FontAt(13, i == active); made[i].Faces = (body.FontAt(13), body.FontAt(13, true)); }
         return made;
     }
 
@@ -172,12 +163,7 @@ internal sealed partial class Home
         y = Math.Max(y, (Room - art - 110) / 2);
         body.Mark(y);
         int size = body.Px(art), px = body.Px(cx - art / 2), py = body.Px(y);
-        if (Orb.On) y = body.OrbAt(new("", 0, Obsidian.InkGhost), cx, y - 14, Room >= 420 ? 52 : 34) + 6;
-        else
-        {
-            body.Draws(g => FocusArt.Mark(g, new Rectangle(px, py, size, size), Obsidian.Mix(Obsidian.InkGhost, Gold, .35f)));
-            y += art + 18;
-        }
+        y = body.OrbAt(new("", 0, Obsidian.InkGhost), cx, y - 14, Room >= 420 ? 52 : 34) + 6;
         body.Headline(cx, y, W - 40, 30, (title, false));
         return body.CenterText(note, cx, y + 44, Math.Min(W - 40, 560), 15, Soft) + 20;
     }

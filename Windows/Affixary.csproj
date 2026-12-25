@@ -13,7 +13,6 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
     <ProjectReference Include="../Core/Core.csproj" />
-    <EmbeddedResource Include="Crystal/*.wav" LogicalName="Crystal.%(Filename).wav" />
     <EmbeddedResource Include="lens.ico" LogicalName="Affixary.lens.ico" />
     <EmbeddedResource Include="Icons\standard\*.png" LogicalName="Affixary.Icons.standard.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Icons\compact\*.png" LogicalName="Affixary.Icons.compact.%(Filename)%(Extension)" />

@@ -9,17 +9,19 @@ internal enum StageTransitionKind
     SettingsTab,     // Another category inside the settings page
     ItemSwap,        // Another subject on the same page: the parts rise into place, the headline settles from a smaller size
     ItemTurn,        // The next or previous verdict: everything moves to the side the arrow points away from, like a card that is turned
+    Unfold,          // The same page says something else: what is the same stays, what moved glides, what is new opens below it
     SoftCrossfade    // Reduced motion: opacity only
 }
 
 // One part of a page. Parts arrive in order, each a moment after the one before. A still part only blends in place.
-internal readonly record struct Beat(Rectangle Area, float Delay, int Dx, int Dy, float Scale = 1, bool Still = false);
+// A gliding part was already on the old page, only somewhere else. It is never see-through.
+internal readonly record struct Beat(Rectangle Area, float Delay, int Dx, int Dy, float Scale = 1, bool Still = false, bool Glide = false);
 
 /// <summary>
 /// Plays the change between two finished pages above the real controls. It is click-through and can be interrupted
 /// at any frame: the next change starts from the picture on screen. It holds no memory while nothing moves.
 /// </summary>
-internal sealed class TransitionStage : Control
+internal sealed partial class TransitionStage : Control
 {
     internal const float Out = 150, Part = 340, Soft = 170;
     Canvas? from, to, ground, frame;
@@ -27,12 +29,14 @@ internal sealed class TransitionStage : Control
     Telling? told;
     double total;
     FrameTime time;
-    int drift;
+    int drift, sinks;
     // How long the old page can be seen. A page with a verdict clears sooner, so the two are never read together.
     float clears = Out;
     bool reduced, active;
     readonly Action<double> tickHandler;
     internal bool IsAnimating => active;
+    // The old picture stands and the next page is still being made.
+    internal bool Waiting => active && held;
     // The orb of the page is drawn above everything else, on its way from the old page to the new one.
     OrbShow? orb;
     float orbFrom, reached;
@@ -43,8 +47,8 @@ internal sealed class TransitionStage : Control
         reached = ms;
         if (orb == null || frame == null) return;
         using var g = Graphics.FromImage(frame.Image);
-        Orb.Direct = frame;
-        try { orb.Paint(g, orbFrom + ms, -Left, -Top); } finally { Orb.Direct = null; }
+        Orb.Onto(frame, g);
+        try { orb.Paint(g, orbFrom + ms, -Left, -Top); } finally { Orb.Onto(null, null); }
     }
     // The picture on screen without the orb, so the next change can go on moving it.
     Canvas Plain()
@@ -104,7 +108,14 @@ internal sealed class TransitionStage : Control
                 return shot;
             }
             var target = page.Bounds; target.Offset(-region.X, -region.Y);
-            page.DrawToBitmap(shot.Image, target);
+            // Windows refuses a picture that begins above its edge, as it does when the bar at the top of a long page stays in place.
+            if (target.X >= 0 && target.Y >= 0) page.DrawToBitmap(shot.Image, target);
+            else
+            {
+                using var whole = Ground(new(page.Left, page.Top, page.Width, page.Height), light);
+                page.DrawToBitmap(whole.Image, new(0, 0, page.Width, page.Height));
+                using var g = Graphics.FromImage(shot.Image); g.DrawImageUnscaled(whole.Image, target.X, target.Y);
+            }
             // The dark strip of the scroll bar is not part of the picture.
             if (GlassBar.Of(page) is { Visible: true } glass)
             {
@@ -151,7 +162,22 @@ internal sealed class TransitionStage : Control
         else BringToFront();
     }
     bool held;
-    internal void Start(Rectangle region, Canvas? before, Canvas after, Canvas empty, IEnumerable<Beat> parts, bool soft, Telling? news = null, (OrbShow Show, float Ms)? act = null)
+    // A part of the new page that goes on moving while the page arrives. It is drawn into the new picture before every step.
+    internal sealed class Alive(Rectangle area, Canvas picture, Action<Graphics> paint)
+    {
+        readonly Canvas clean = Piece(picture, area);
+        internal Rectangle Area => area;
+        static Canvas Piece(Canvas picture, Rectangle area)
+        {
+            var c = new Canvas(area.Width, area.Height);
+            for (int y = 0; y < area.Height; y++) picture.Row(area.Y + y)[area.Left..area.Right].CopyTo(c.Row(y));
+            return c;
+        }
+        internal void Put(Canvas picture) => picture.Patch(area, paint, clean);
+        internal void Dispose() => clean.Dispose();
+    }
+    Alive? alive;
+    internal void Start(Rectangle region, Canvas? before, Canvas after, Canvas empty, IEnumerable<Beat> parts, bool soft, Telling? news = null, (OrbShow Show, float Ms)? act = null, Alive? moving = null)
     {
         if (held && before == null)
         {
@@ -159,14 +185,15 @@ internal sealed class TransitionStage : Control
             before = bare ?? frame; frame = bare = null; orb = null; held = active = false;
         }
         else Stop(keep: true);
-        from = before; to = after; ground = empty;
+        from = before; to = after; ground = empty; alive = moving;
         reduced = soft || !ActionButton.Motion;
+        sinks = reduced ? 0 : sink; sink = 0;
         beats = reduced ? [new(new(0, 0, region.Width, region.Height), 0, 0, 0, 1, true)] : [.. parts];
         told = reduced ? null : news;
         (orb, orbFrom) = act is { } turn ? (turn.Show, turn.Ms) : (null, 0);
         clears = !reduced && beats.Any(b => b.Scale != 1) || told != null || !reduced && orb is { Tells: true } ? Telling.Clear : Out;
         drift = reduced ? 0 : -beats.Where(b => !b.Still).Select(b => b.Dx).DefaultIfEmpty(0).Max(Math.Abs) * Math.Sign(beats.Sum(b => b.Dx)) / 2;
-        total = reduced ? Soft : Math.Max(beats.Select(b => b.Delay).DefaultIfEmpty(0).Max() + Part, told?.Length ?? 0);
+        total = reduced ? Soft : beats.All(b => b.Still) && told == null ? Soft : Math.Max(beats.Where(b => !b.Still).Select(b => b.Delay).DefaultIfEmpty(0).Max() + Part, told?.Length ?? 0);
         if (orb != null) total = Math.Max(total, orb.Length - orbFrom);
         frame = new Canvas(region.Width, region.Height);
         Bounds = region;
@@ -203,7 +230,7 @@ internal sealed class TransitionStage : Control
         MotionClock.Unsubscribe(tickHandler);
         if (!keep) Visible = false;
         from?.Dispose(); to?.Dispose(); ground?.Dispose(); frame?.Dispose();
-        bare?.Dispose();
+        bare?.Dispose(); alive?.Dispose(); alive = null;
         from = to = ground = frame = bare = null;
         told = null;
         if (ran) Step?.Invoke(1);
@@ -218,13 +245,16 @@ internal sealed class TransitionStage : Control
         float clear = Obsidian.Ease(Math.Min(1, ms / clears));
         int stay = 256 - (int)(256 * clear), lean = (int)Math.Round(drift * clear);
         frame.CopyFrom(ground);
+        alive?.Put(to);
         if (stay > 0 && !reduced)
         {
             int a = Math.Max(0, lean), b = Math.Min(frame.W, frame.W + lean);
-            for (int y = 0; y < frame.H; y++) Canvas.Lerp(frame.Row(y)[a..b], from.Row(y)[(a - lean)..(b - lean)], stay);
+            int fall = (int)Math.Round(sinks * FluidSpring.Ease(Math.Min(1, ms / Part)));
+            for (int y = Math.Max(0, fall); y < Math.Min(frame.H, frame.H + fall); y++) Canvas.Lerp(frame.Row(y)[a..b], from.Row(y - fall)[(a - lean)..(b - lean)], stay);
         }
         foreach (var b in beats)
         {
+            if (b.Glide) { Slide(b, (int)Math.Round(b.Dy * (1 - FluidSpring.Ease(Math.Clamp(ms / Part, 0, 1))))); continue; }
             if (b.Still) { Blend(b.Area, (int)(256 * Obsidian.Ease(Math.Min(1, ms / Soft)))); continue; }
             float u = Math.Clamp((ms - b.Delay) / Part, 0, 1);
             if (u <= 0) continue;
@@ -261,7 +291,19 @@ internal sealed class TransitionStage : Control
         {
             int ty = y + dy;
             if (ty < 0 || ty >= frame.H) continue;
-            Canvas.Lerp(frame.Row(ty)[x0..x1], to.Row(y)[(x0 - dx)..(x1 - dx)], weight);
+            // From further away the light of the line would be seen as a strip. Only what stands in it goes along.
+            if (Math.Abs(dy) > 16) Canvas.Stand(frame.Row(ty)[x0..x1], ground!.Row(ty)[x0..x1], to.Row(y)[(x0 - dx)..(x1 - dx)], ground.Row(y)[(x0 - dx)..(x1 - dx)], weight);
+            else Canvas.Lerp(frame.Row(ty)[x0..x1], to.Row(y)[(x0 - dx)..(x1 - dx)], weight);
+        }
+    }
+    void Slide(Beat b, int dy)
+    {
+        var src = Rectangle.Intersect(b.Area, new(0, 0, to!.W, to.H));
+        for (int y = src.Y; y < src.Bottom; y++)
+        {
+            int at = y + dy;
+            if (at < 0 || at >= frame!.H) continue;
+            Canvas.Stand(frame.Row(at)[src.X..src.Right], ground!.Row(at)[src.X..src.Right], to.Row(y)[src.X..src.Right], ground.Row(y)[src.X..src.Right], 256);
         }
     }
     void Scaled(Beat b, float move, float alpha)
@@ -289,6 +331,8 @@ internal sealed class TransitionStage : Control
 
     #if VERIFY_UI
     internal double Length => total;
+    internal bool TestGoalReady => active && !held && to != null;
+    internal void TestStep(float ms) => Compose(ms);
     internal bool Tells => told != null;
     internal void TestHold() => MotionClock.Unsubscribe(tickHandler);
     internal void TestResume() { time.Reset(); MotionClock.Subscribe(tickHandler); }

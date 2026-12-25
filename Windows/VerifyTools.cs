@@ -56,8 +56,8 @@ internal static class VerifyTools {
                 using var shot=pop.TestPicture(open?120:96);
                 shot.Save(Path.Combine(folder,$"tools-panel-{name}-{(open?"open":"small")}-{lang}.png"),ImageFormat.Png);
                 var seen=pop.TestPainted;
-                if(card==take)check(seen.Contains("62% → 106%") && seen.Contains(Words.AfterSwap),"the panel shows the Resistance after the swap "+lang+open);
-                if(card==leave)check(seen.Contains(Words.TopRolls(ModTiers.Strong(app.ItemForDisplay(leave)!))),"the panel names the top rolls "+lang+open);
+                if(card==take)check(seen.Contains("62% → 106%"),"the panel shows the Resistance after the swap "+lang+open);
+                if(card==leave)check(seen.Contains(Words.TopRolls(ModTiers.Strong(app.ItemForDisplay(leave)!)))==open,"the open card names the top rolls "+lang+open);
                 check(seen.Contains(Words.TierHeading)==open,"tiers appear only when the card is opened "+lang+name+open);
             }
         }
@@ -120,14 +120,6 @@ internal static class VerifyTools {
             }
             return app.Replies.Single();
         }
-        // The Build page calls the Resistances fine only when all three elements are entered.
-        IEnumerable<Control> All(Control c)=>c.Controls.Cast<Control>().SelectMany(x=>All(x).Prepend(x));
-        void Chip(string want,string what){using var home=new Home(app,7);bool seen=false;home.PageCheck=(body,_)=>seen|=body.Painted.Any(t=>t.Contains(want)) || All(body).Any(c=>c.Text.Contains(want));home.Preview(Path.Combine(folder,$"tools-chip-{lang}.png"),1010,680,7,0);check(seen,what+" "+lang);}
-        var sheet=new Dictionary<string,int>(app.P.Totals);
-        app.P.Totals["Lightning res"]=80;Chip(Words.ResistsFine,"all three elements at the cap are fine");
-        app.P.Totals.Remove("Cold res");Chip(Words.EnterResists,"a missing element is asked for");
-        app.P.Totals["Fire res"]=40;Chip(Words.ResistsShort(1),"a low element comes first");
-        app.P.Totals=sheet;
         var alone=Copy(boots);
         check(alone is {Verdict:"KORU",With:null} && oracle.Calls==2,"boots alone stay off with the usual two questions "+lang+" "+alone.Verdict+oracle.Calls);
         string before=ReviewLog.BuildKey(app.P);
@@ -140,7 +132,7 @@ internal static class VerifyTools {
             using var pop=new Popup(app,null,"GPT  /  ",app.Replies){TestOffscreen=true};
             pop.TestPicture(96).Dispose();
             if(pop.Expanded!=open)pop.ToggleDetails();
-            using var shot=pop.TestPicture(120);shot.Save(Path.Combine(folder,$"tools-pair-{(open?"open":"small")}-{lang}.png"),ImageFormat.Png);
+            pop.TestPicture(120).Dispose();using var shot=pop.Whole(120);shot.Save(Path.Combine(folder,$"tools-pair-{(open?"open":"small")}-{lang}.png"),ImageFormat.Png);
             check(pop.TestPainted.Any(t=>t.Contains("Storm Stride")) && !pop.TestPainted.Any(t=>t.Contains("75% → 45%")),"the panel names the boots and counts both "+lang+open);
         }
         foreach(bool small in new[]{false,true}){
@@ -164,7 +156,7 @@ internal static class VerifyTools {
         int calls=second.Calls;var first=Copy(boots);
         check(first is {Verdict:"TAK",With:{Later:true,Name:"Bright Loop"}} && second.Calls==calls+2,"the boots win and free the ring, without another question "+lang+" "+first.Verdict);
         using(var pop=new Popup(app,null,"GPT  /  ",app.Replies){TestOffscreen=true}){
-            using var shot=pop.TestPicture(120);shot.Save(Path.Combine(folder,$"tools-pair-later-{lang}.png"),ImageFormat.Png);
+            pop.TestPicture(120).Dispose();using var shot=pop.Whole(120);shot.Save(Path.Combine(folder,$"tools-pair-later-{lang}.png"),ImageFormat.Png);
             check(pop.TestPainted.Any(t=>t.Contains("Bright Loop")),"the panel says that the ring fits afterwards "+lang);
         }
     }
@@ -188,10 +180,10 @@ internal static class VerifyTools {
             using var pop=new Popup(app,null,"GPT  /  ",[card]){TestOffscreen=true};
             pop.TestPicture(96).Dispose();
             if(pop.Expanded!=open)pop.ToggleDetails();
-            using var shot=pop.TestPicture(120);
+            pop.TestPicture(120).Dispose();using var shot=pop.Whole(120);
             shot.Save(Path.Combine(folder,$"tools-hits-{(open?"open":"small")}-{lang}.png"),ImageFormat.Png);
             check(pop.TestPainted.Any(t=>t==rows[0].Text) && pop.TestPainted.Any(t=>t==rows[3].Text)==open && pop.TestPainted.Any(t=>t.Contains(Words.BiggestHitsNote))==open,"the panel shows one hit, the details show all "+lang+open);
-            check(pop.TestPainted.Contains(Words.AfterSwap)==open,"the closed card keeps to one line "+lang+open);
+            check(!pop.TestPainted.Contains(Words.AfterSwap),"what is written under a number is not told twice "+lang+open);
         }
         foreach(bool small in new[]{false,true}){
             app.S.CompactView=small;
@@ -251,7 +243,7 @@ internal static class VerifyTools {
             using var pop=new Popup(app,null,"GPT  /  ",[card]){TestOffscreen=true};
             pop.TestPicture(96).Dispose();
             if(pop.Expanded!=open)pop.ToggleDetails();
-            using var shot=pop.TestPicture(120);
+            pop.TestPicture(120).Dispose();using var shot=pop.Whole(120);
             shot.Save(Path.Combine(folder,$"tools-guard-{name}-{(open?"open":"small")}-{lang}.png"),ImageFormat.Png);
             check(pop.TestPainted.All(t=>card==two || !t.Contains(Words.Certainty(.9))),"no share is shown for a calculated answer "+lang+open);
         }
@@ -286,14 +278,20 @@ internal static class VerifyTools {
         }
         app.ObserveGem(Raw("Despair",11,"74 Int"));
         check(p.Skills.Single() is {Level:11,Requirements:"74 Int"} && p.CopiedGems.Count==0,"copying a leveled skill updates its record "+lang);
-        check(app.Overlay!.SoundId==0 || app.Overlay.SoundId==(Orb.On?LensCue.Skill:24),"a copied gem has a sign of its own in Obsidian only "+lang);
+        check(app.Overlay!.SoundId==0 || app.Overlay.SoundId==LensCue.Skill,"a copied gem has a sign of its own "+lang);
         check(Orb.GemSlot("41 Dex, 41 Int")=="Gem:D" && Orb.GemSlot("20 Str, 65 Int")=="Gem:I" && Orb.GemSlot("")=="Gem:N","the stone takes the color of the attribute it asks for most "+lang);
         Shown("gem-updated",Words.GemUpdatedTitle,"74 Int");
         app.ObserveGem(Raw("Despair",11,"74 Int"));Shown("gem-known",Words.GemKnownTitle,"74 Int");
         app.ObserveGem(Raw("Despair",7,"47 Int"));check(p.Skills.Single().Level==11,"a lower gem leaves the record alone "+lang);Shown("gem-lower",Words.GemCopiedTitle,"11");
         app.ObserveGem(Raw("Despair",13,"92 Int","\n--------\nNote: ~price 1 exalted"));check(p.Skills.Single().Level==11,"a gem that is offered for trade leaves the record alone "+lang);app.Overlay?.Close();
-        app.ObserveGem(Raw("Grim Bargain",12,"46 Dex, 46 Int"));Shown("gem-new",Words.GemCopiedTitle,"Build");
-        app.ObserveGem(Raw("Sunder",9,"61 Str"));Shown("gem-red",Words.GemCopiedTitle,"Build");
+        app.ObserveGem(Raw("Grim Bargain",12,"46 Dex, 46 Int"));Shown("gem-new",Words.GemCopiedTitle,"F9");
+        // The key that confirms a swap adds the gem that was just copied, once, and only after the player pressed it.
+        check(!p.Skills.Any(s=>s.Name=="Grim Bargain"),"a copied gem is not added by itself "+lang);
+        app.DispatchRegistered(2);
+        check(p.Skills.Count(s=>s.Name=="Grim Bargain" && s.Level==12)==1,"one press adds the copied gem to the build "+lang);Shown("gem-added",Words.GemAddedTitle,"46 Int");
+        p.Skills.RemoveAll(s=>s.Name=="Grim Bargain");app.DispatchRegistered(2);
+        check(!p.Skills.Any(s=>s.Name=="Grim Bargain") && app.Overlay==null,"a second press adds nothing "+lang);
+        app.ObserveGem(Raw("Sunder",9,"61 Str"));Shown("gem-red",Words.GemCopiedTitle,"F9");
         app.ObserveGem(Raw("Persistence",0,""));app.Overlay?.Close();
         app.ShowResult(null,Words.CopiedPrompt);Shown("draft",Words.CopiedPrompt.Split('.')[0],Words.CopiedPrompt.Split(". ")[1]);
         app.ShowResult(null,Words.SaveFailed);using(var shot=app.Overlay!.TestPicture(144))shot.Save(Path.Combine(folder,$"tools-note-warning-{lang}.png"),ImageFormat.Png);
@@ -318,8 +316,10 @@ internal static class VerifyTools {
         foreach(var (card,name) in new[]{(grow,"upgrade"),(spirit,"spirit")}){
             using var pop=new Popup(app,null,"GPT  /  ",[card]){TestOffscreen=true};
             pop.TestPicture(96).Dispose();
-            using var shot=pop.TestPicture(120);
+            pop.TestPicture(120).Dispose();using var shot=pop.Whole(120);
             shot.Save(Path.Combine(folder,$"tools-panel-{name}-{lang}.png"),ImageFormat.Png);
+            check(!pop.TestPainted.Any(t=>t.StartsWith(card==grow?Words.FitsBuild([]):"+100 Spirit",StringComparison.Ordinal)),"the closed card stays with one sentence "+lang+name);
+            pop.ToggleDetails();pop.TestPicture(120).Dispose();
             var seen=pop.TestPainted;
             if(card==grow)check(pop.SoundId==26 && seen.Any(t=>t.Contains("Exalted Orb")) && seen.Any(t=>t.StartsWith(Words.FitsBuild([]),StringComparison.Ordinal)),"the panel names the step and the modifiers that fit "+lang);
             else check(seen.Any(t=>t.StartsWith("+100 Spirit",StringComparison.Ordinal)),"the panel says what the Spirit is good for "+lang);

@@ -3,7 +3,6 @@ public static partial class Words {
     public static string BridgeBusy=>English?"Clipboard busy. Press F8 to copy the draft.":"Pano meşgul. Taslağı kopyalamak için F8’e bas.";
     public static string BridgeFallback=>English?"Shortcut unavailable. Use the panel or tray.":"Kısayol kullanılamıyor. Paneli veya tepsiyi kullan.";
     public static string ApiSetup=>English?"Connect API":"API’ye bağlan";
-    public static string ApiIntro=>English?"Optional automation":"İsteğe bağlı otomasyon";
     public static string GetKey=>English?"Create API key":"API anahtarı oluştur";
     public static string Prices=>English?"Prices and limits":"Ücret ve kotalar";
     public static string LoadModels=>English?"List models":"Modelleri getir";
@@ -54,12 +53,7 @@ public static partial class Words {
     public static string WearingNow(string slot,string? worn)=>worn==null?slot:slot+(English?"   ·   wearing ":"   ·   takılı olan: ")+worn;
     public static string AllDifferences(int n)=>(English?"All changes":"Tüm farklar")+" ("+n+")";
     public static string FewerDifferences=>English?"Show fewer":"Daha az göster";
-    public static string EnterResists=>English?"Enter resistances":"Resistance gir";
-    public static string ResistsFine=>English?"Resistances capped":"Resistance tamam";
-    public static string ResistsShort(int n)=>English?(n==1?"1 resistance low":n+" resistances low"):n+" Resistance düşük";
-    public static string AddSkillShort=>English?"Add skills":"Skill ekle";
     public static string AddGuideShort=>English?"Add build guide":"Build rehberi ekle";
-    public static string GapsRow=>English?"Build check":"Eksikler";
     public static string AutoSend=>English?"Auto-send":"Oto. gönder";
     public static string AutoSendState(bool on)=>AutoSend+" "+(on?On:Off);
     public static string LastVerdict(string name,string verdict)=>(English?"Last check: ":"Son karar: ")+name+", "+verdict;
@@ -72,18 +66,11 @@ public static partial class Words {
     public static string RemoveRecord=>English?"Delete record":"Kaydı sil";
     public static string FirstGearTitle=>English?"First copy the gear you wear":"Önce üzerindeki eşyaları kopyala";
     public static string FirstGearNote=>English?"Press Ctrl+C over each equipped item, then over the one you found.":"Takılı her eşyanın üzerinde Ctrl+C’ye bas, sonra bulduğun eşyayı kopyala.";
-    public static string NotAdded=>English?"Not added":"Eklenmedi";
-    public static string NotEntered=>English?"Not entered":"Girilmedi";
-    public static string ItemsRecorded(int n)=>n==0?(English?"Nothing recorded":"Kayıt yok"):n+(English?" recorded":" kayıt");
-    public static string SkillCount(int n)=>n+" skill"+(English && n!=1?"s":"");
-    public static string TotalsEntered(int n)=>n+(English?(n==1?" value entered":" values entered"):" değer girildi");
-    public static string GuideRow=>English?"Build guide":"Build rehberi";
     public static string StatsRow=>English?"Character stats":"Karakter değerleri";
     public static string[] FirstSteps=>English?["Copy the gear you wear with Ctrl+C.","Copy an item you found.","See the verdict on top of the game."]:
         ["Üzerindeki eşyaları Ctrl+C ile kopyala.","Bulduğun eşyayı kopyala.","Kararı oyunun üstünde gör."];
     public static string HelpBridge(string key)=>English?
         $"Paste the draft into chat and send it. Copy the full reply and press {key}.":$"Taslağı sohbete yapıştırıp gönder. Yanıtın tamamını kopyala ve {key} tuşlarına bas.";
-    public static string DraftHeader=>English?"F8  Review":"F8  İncele";
     public static string ImportHot=>English?"Import reply and return to game":"Yanıtı al ve oyuna dön";
     public static string WebHot=>English?"Open provider chat (Desktop or web)":"Sağlayıcı sohbetini aç (Desktop veya web)";
     public static string DraftPreview=>English?"Review draft":"Taslağı incele";
@@ -94,7 +81,6 @@ public static partial class Words {
     public static string ShortcutHint(string web,string import)=>English?
         $"{web} Open chat  ·  {import} Import reply":$"{web} Sohbeti aç  ·  {import} Yanıtı al";
     public static string BridgeIntro=>English?"Paste and send in any chat. Copy the entire JSON reply.":"İstediğin sohbete yapıştırıp gönder. JSON yanıtının tamamını kopyala.";
-    public static string ModelMissing=>English?"Select a model first.":"Önce bir model seç.";
     public static string ReplyProblem(ReplyIssue code)=>code switch{
         ReplyIssue.Empty=>English?"No text. Copy the full reply.":"Panoda metin yok. Yanıtın tamamını kopyala.",
         ReplyIssue.Clipboard=>ClipboardBusyTryAgain,

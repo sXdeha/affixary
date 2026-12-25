@@ -41,8 +41,8 @@ internal static class Showcase
 
     static Bitmap Panel(Session app, LootReply card, float scale)
     {
-        using var pop = new Popup(app, null, "GPT  /  ", [card]) { TestOffscreen = true, Demo = true };
-        return pop.TestPicture((int)(96 * scale));
+        using var pop = new Popup(app, null, "GPT  /  ", [card]) { TestOffscreen = true };
+        return pop.Whole((int)(96 * scale));
     }
 
     // A ring and boots that only work together, judged by the real session with a played model.
@@ -77,6 +77,8 @@ internal static class Showcase
             work.GetAwaiter().GetResult();
         }
         if (app.Replies is not [{ Verdict: "TAK", With: not null }]) throw new InvalidOperationException("The pair was not found.");
+        // The played model answers at once. A real one takes about this long.
+        app.Replies[0] = app.Replies[0] with { Milliseconds = 640 };
         return app;
     }
 
@@ -85,32 +87,51 @@ internal static class Showcase
         using var pop = new Popup(app, null, "GPT  /  ", app.Replies) { TestOffscreen = true };
         pop.TestPicture(96).Dispose();
         if (pop.Expanded != open) pop.ToggleDetails();
-        var image = pop.TestPicture(144);
-        // "See why" belongs to the clickable window above the card.
-        pop.ClientSize = image.Size;
-        using var tools = new OverlayClose(pop);
-        tools.Bounds = tools.TargetBoundsFor(new Rectangle(Point.Empty, image.Size)); tools.Shape();
-        using var bar = new Bitmap(tools.Width, tools.Height);
-        using (var g = Graphics.FromImage(bar)) tools.RenderTools(g);
-        using (var g = Graphics.FromImage(image))
-        using (var button = tools.Region!.Clone())
-        {
-            button.Intersect(new Rectangle(0, tools.Height / 2, tools.Width, tools.Height));
-            button.Translate(tools.Left, tools.Top); g.Clip = button;
-            g.DrawImageUnscaled(bar, tools.Location);
-        }
-        return image;
+        return pop.Whole(144);
     }
 
-    // Two pictures side by side, centred on the same line.
-    static void Beside(Bitmap a, Bitmap b, string path, Color light)
+    // One card turning into the next and back to the first, so it can run without an end.
+    static void Moving(Session app, LootReply[] cards, string path)
     {
-        int tall = Math.Max(a.Height, b.Height);
-        using var stage = Stage(a.Width + b.Width + 220, tall + 150, light);
+        bool? old = ActionButton.MotionOverride; ActionButton.MotionOverride = true;
+        try
+        {
+            app.S.PanelScale = 125;
+            using var pop = new Popup(app, null, "GPT  /  ", cards) { TestOffscreen = true, TestAnimation = true, TestPointed = false };
+            pop.Display(); pop.TestRest();
+            var shots = new List<(Bitmap Image, int Ms)>();
+            for (int i = 0; i < cards.Length; i++)
+            {
+                pop.Turn(1); pop.TestHold();
+                for (int ms = 0; ms <= 1240; ms += 40) { pop.TestBounds(ms); shots.Add((pop.TestAt(ms), 40)); }
+                pop.TestRest(); shots.Add((pop.CaptureLiveComposite(), 2400));
+            }
+            const int w = 1000; int tall = shots.Max(s => s.Image.Height), h = tall + 72;
+            using var stage = Stage(w, h, Color.FromArgb(58, 44, 26));
+            using var film = new MovingPicture(w, h);
+            // It starts with a card at rest. Where moving pictures are not shown, that card is what remains.
+            foreach (var (image, ms) in shots.TakeLast(1).Concat(shots.SkipLast(1)))
+            {
+                using var frame = new Bitmap(stage);
+                using (var g = Graphics.FromImage(frame)) g.DrawImage(image, new Rectangle((w - image.Width) / 2, 36, image.Width, image.Height), new Rectangle(Point.Empty, image.Size), GraphicsUnit.Pixel);
+                film.Add(frame, ms);
+            }
+            foreach (var (image, _) in shots) image.Dispose();
+            film.Save(path);
+        }
+        finally { ActionButton.MotionOverride = old; app.S.PanelScale = 100; }
+    }
+
+    // Pictures side by side on one stage, centred on the same line. Every stage has the same width, so the page has two straight edges.
+    const int Wide = 1680;
+    static void Beside(string path, Color light, params Bitmap[] parts)
+    {
+        int tall = parts.Max(p => p.Height), free = (Wide - parts.Sum(p => p.Width)) / (parts.Length + 1), x = free;
+        using var stage = Stage(Wide, tall + 150, light);
         using (var g = Graphics.FromImage(stage))
         {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            Lay(g, a, new Rectangle(80, 66 + (tall - a.Height) / 2, a.Width, a.Height), 18); Lay(g, b, new Rectangle(140 + a.Width, 66 + (tall - b.Height) / 2, b.Width, b.Height), 18);
+            Orb.Smooth(g);
+            foreach (var part in parts) { Lay(g, part, new Rectangle(x, 68 + (tall - part.Height) / 2, part.Width, part.Height), 18); x += part.Width + free; }
         }
         Save(stage, path);
     }
@@ -130,22 +151,28 @@ internal static class Showcase
         using var rim = new Pen(Color.FromArgb(46, 255, 255, 255), 1.4f); g.DrawPath(rim, shape);
     }
 
+    // Black glass with the light of the card behind it and the thin metal of the application around it. The corners are open, so it stands on a white page as well.
     static Bitmap Stage(int w, int h, Color warm)
     {
         var image = new Bitmap(w, h, PixelFormat.Format32bppArgb);
-        using var g = Graphics.FromImage(image);
-        g.Clear(Color.FromArgb(22, 24, 29));
-        using var ring = new GraphicsPath(); ring.AddEllipse(-w / 4, -h / 2, w * 3 / 2, h * 3 / 2);
-        using var glow = new PathGradientBrush(ring) { CenterPoint = new PointF(w / 2f, h * .3f), CenterColor = Color.FromArgb(150, warm), SurroundColors = [Color.FromArgb(0, warm)] };
-        g.FillRectangle(glow, 0, 0, w, h);
+        using var g = Graphics.FromImage(image); Orb.Smooth(g);
+        var whole = new RectangleF(2, 2, w - 4, h - 4);
+        using var shape = Orb.Notch(whole, 26);
+        using (var body = new LinearGradientBrush(whole, Color.FromArgb(17, 15, 13), Color.FromArgb(7, 6, 5), 90f)) g.FillPath(body, shape);
+        g.SetClip(shape);
+        Orb.Light(g, w / 2f, h * .36f, w * .62f, h * .8f, warm, 150);
+        Orb.Light(g, w / 2f, h, w * .5f, h * .3f, Color.FromArgb(150, 92, 34), 46);
+        g.ResetClip();
+        using var edge = new LinearGradientBrush(whole, Color.FromArgb(190, 170, 128, 66), Color.FromArgb(120, 84, 62, 34), 90f);
+        using var pen = new Pen(edge, 2.2f); g.DrawPath(pen, shape);
         return image;
     }
 
     static void Save(Bitmap image, string path) => image.Save(path, ImageFormat.Png);
 
-    // Every page and card in one look, as plain pictures without a frame around them.
+    // Every page and card, as plain pictures without a frame around them.
     // The windows as Windows itself puts them together, with everything that lies on top of each other. They stand beside the screen.
-    internal static void Real(string folder, string look)
+    internal static void Real(string folder)
     {
         Directory.CreateDirectory(folder);
         string root = Path.Combine(Path.GetTempPath(), "affixary-real-" + Guid.NewGuid().ToString("N"));
@@ -153,7 +180,7 @@ internal static class Showcase
         try
         {
             using var app = Make(Path.Combine(root, "data"));
-            app.S.Theme = look; Obsidian.Dress(app.S);
+            Obsidian.Dress(app.S);
             app.Replies.AddRange(Replies()); app.AnswerText = "GPT  /  Storm Trail  /  Demo";
             void Rest(int ms) { for (double end = MotionClock.NowMs + ms; MotionClock.NowMs < end;) { Application.DoEvents(); Thread.Sleep(2); } }
             void Take(IntPtr window, int w, int h, string name)
@@ -185,27 +212,91 @@ internal static class Showcase
     }
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr hdc, uint flags);
 
-    internal static void Pages(string folder, string look)
+    // Skills, a guide, a history and an evening, so that no page of the pictures is empty. All invented.
+    static void Fill(Session app, string dir)
+    {
+        var p = app.P;
+        foreach (var gem in new[] { new Gem("Lightning Arrow", 17, false, "Level 58, 112 Dex"), new Gem("Lightning Rod", 15, false, "Level 52, 98 Dex"), new Gem("Barrage", 12, false, "Level 45, 86 Dex"), new Gem("Scattershot", 0, true, ""), new Gem("Martial Tempo", 0, true, "") }) p.Track(gem);
+        p.PrimarySkill = "Lightning Arrow";
+        p.CopiedGems.Add(new Gem("Tornado Shot", 14, false, "Level 49, 104 Dex"));
+        p.TargetBuild = new BuildBlueprint
+        {
+            Title = "Lightning Arrow Deadeye", Class = "Ranger", Ascendancy = "Deadeye", PrimarySkills = ["Lightning Arrow", "Lightning Rod"], SupportGems = ["Scattershot", "Martial Tempo"],
+            DamageScaling = ["Lightning Damage", "Attack Speed"], StatPriorities = ["Life", "Dexterity", "Elemental Resistances"], DefensiveRequirements = ["75% Elemental Resistances", "Evasion"],
+            LevelingGoal = "Keep Resistances up while you level.", EndgameGoal = "Reach the bow and quiver combination.", AvoidStats = ["Mana Regeneration"], Verified = true, AnalyzedAt = DateTimeOffset.UtcNow, SourceKind = "manual", GameVersion = "0.4"
+        };
+        var rows = new List<ReviewEntry>();
+        void Seen(string name, string kind, string verdict, string gains, string losses, string slot, double hours, string build = "") =>
+            rows.Add(new(Guid.NewGuid(), build == "" ? ReviewLog.BuildKey(p) : build, "", 1, DateTimeOffset.UtcNow.AddHours(-hours), new(name, verdict, "", gains, losses) { Slot = slot, Certainty = .86 }) { Kind = kind });
+        Seen("Storm Trail", "Boots", "TAK", "+15% Movement Speed, +34 Life", "24 Evasion Rating", "Boots", .2);
+        Seen("Wrath Coat", "Body Armours", "KORU", "+61 Evasion Rating", "42 Life, 31% Lightning Resistance", "Body", .4);
+        Seen("Iron Loop", "Rings", "KORU", "+14 Mana", "28% Cold Resistance", "Ring R", .7);
+        Seen("Viper Coil", "Rings", "TAK", "+18% Fire Resistance, +21 Life", "9 Dexterity", "Ring L", 1.1, build: "earlier");
+        Seen("Ember Touch", "Gloves", "KORU", "+12% Fire Resistance", "10% Attack Speed, 20 Life", "Gloves", 3, build: "earlier");
+        Seen("Grim Crest", "Helmets", "TAK", "+22 Life, +14% Fire Resistance", "", "Helmet", 5, build: "earlier");
+        Seen("Hollow Cord", "Belts", "KORU", "+8 Strength", "50 Life", "Belt", 26, build: "earlier");
+        Seen("Pale Charm of the Wandering Star", "Amulets", "KORU", "+14 Spirit", "35 Life, 22 Dexterity", "Amulet", 28, build: "earlier");
+        Seen("Gale Hold", "Bows", "TAK", "+42 Weapon DPS", "6% Attack Speed", "Main I", 31, build: "earlier");
+        Seen("Rust Band", "Rings", "KORU", "+9 Life", "28% Cold Resistance", "Ring R", 50, build: "earlier");
+        File.WriteAllText(Path.Combine(dir, $"reviews-{p.MemoryId:N}.json"), System.Text.Json.JsonSerializer.Serialize(rows));
+    }
+    internal static void Pages(string folder)
     {
         Directory.CreateDirectory(folder);
-        string root = Path.Combine(Path.GetTempPath(), "affixary-pages-" + Guid.NewGuid().ToString("N"));
+        string root = Path.Combine(Path.GetTempPath(), "affixary-pages-" + Guid.NewGuid().ToString("N")), dir = Path.Combine(root, "data");
         try
         {
-            using var app = Make(Path.Combine(root, "data"));
-            app.S.Theme = look; Obsidian.Dress(app.S);
+            using var app = Make(dir);
+            Fill(app, dir); app.TestReviews();
+            Obsidian.Dress(app.S);
             app.Replies.AddRange(Replies()); app.AnswerText = "GPT  /  Storm Trail  /  Demo";
-            void Page(string name, int page, int tab, int w = 1010, int h = 680)
+            var cuts = new List<string>();
+            void Look(string name) { foreach (string cut in Theme.Cuts!) cuts.Add(name + "  |  " + cut); Theme.Cuts.Clear(); }
+            Theme.Cuts = [];
+            void Page(string name, int page, int tab, int w = 928, int h = 624, int dpi = 96)
             {
-                using var home = new Home(app, page) { TestDpi = 120 };
+                using var home = new Home(app, page) { TestDpi = dpi };
                 if (page == 1) home.TestSlot("Gloves");
                 home.Preview(Path.Combine(folder, name + ".png"), w, h, page, tab);
+                Theme.CutLabels(home); Look(name);
             }
-            Page("home", 0, 0); Page("build", 7, 0); Page("slot", 1, 0); Page("profile", 3, 0, 1010, 760); Page("settings", 4, 0, 1010, 760); Page("ai", 4, 1); Page("game", 4, 2); Page("overlay", 4, 3);
-            Page("history", 8, 0); Page("memory", 7, 1); Page("wide", 0, 0, 1500, 860);
-            app.S.CompactView = true; Page("compact", 0, 0, 720, 520); app.S.CompactView = false;
+            // The windows of their own. They are drawn from their sheet, nothing is shown.
+            void Dialog(string name, Form view, Action layout)
+            {
+                using (view)
+                {
+                    _ = view.Handle; layout();
+                    var found = view.Controls.OfType<Sheet>().FirstOrDefault() ?? view.Controls[0].Controls.OfType<Sheet>().First();
+                    var parent = found.Parent!; parent.Controls.Remove(found); found.CreateControl();
+                    using (var shot = new Bitmap(found.Width, found.Height)) { found.DrawToBitmap(shot, found.ClientRectangle); shot.Save(Path.Combine(folder, name + ".png"), ImageFormat.Png); }
+                    Theme.CutLabels(found); Look(name); parent.Controls.Add(found);
+                }
+            }
+            void Dialogs(string tag)
+            {
+                foreach (var provider in Provider.All)
+                {
+                    var state = State.Fresh(); state.UiLanguage = state.ReplyLanguage = app.S.UiLanguage; state.ProviderId = provider.Id;
+                    var first = new FirstRun(state); Dialog(tag + "first-" + provider.Id, first, first.LayoutForm);
+                    var key = new ApiSetup(provider, "", "", (_, _, _) => Task.FromResult(new ModelList(ApiError.None, []))); Dialog(tag + "key-" + provider.Id, key, key.LayoutView);
+                }
+                var guide = new BuildGuideDialog(app, app.P.TargetBuild, false); Dialog(tag + "guide-import", guide, guide.LayoutView);
+                guide = new(app, app.P.TargetBuild, true); Dialog(tag + "guide-edit", guide, guide.LayoutView);
+                guide = new(app, app.P.TargetBuild, false); Dialog(tag + "guide-browser", guide, () => guide.PreviewState(0, true, false));
+                guide = new(app, app.P.TargetBuild, false); Dialog(tag + "guide-text", guide, () => guide.PreviewState(1, false, false));
+            }
+            void Set(string tag, int w, int h, int dpi = 96)
+            {
+                foreach (var (name, page, tab, high) in new[] { ("home", 0, 0, 0), ("build", 7, 0, 0), ("skills", 12, 0, 0), ("guide", 13, 0, 0), ("gaps", 5, 0, 1000), ("person", 3, 0, 0), ("slot", 1, 0, 0), ("history", 8, 0, 0), ("changes", 8, 1, 0), ("session", 9, 0, 0),
+                    ("set0", 4, 0, 760), ("set1", 4, 1, 0), ("set2", 4, 2, 0), ("set3", 4, 3, 0), ("set4", 4, 4, 0), ("set5", 4, 5, 0), ("health", 10, 0, 0) }) Page(tag + name, page, tab, w, high > 0 ? high : h, dpi);
+            }
+            Set("en-", 928, 624); Dialogs("en-");
+            app.S.UiLanguage = app.S.ReplyLanguage = "tr"; Words.Apply(app.S); Set("tr-", 928, 624); Dialogs("tr-");
+            app.S.CompactView = true; Set("compact-", 700, 540); app.S.CompactView = false; Set("tr120-", 928, 624, 120);
             var cards = Replies();
-            for (int i = 0; i < cards.Length; i++) { using var card = Panel(app, cards[i], 1.5f); card.Save(Path.Combine(folder, "card" + i + ".png"), ImageFormat.Png); }
-            app.Replies.Clear(); app.AnswerText = ""; Page("empty", 0, 0);
+            for (int i = 0; i < cards.Length; i++) { using var card = Panel(app, cards[i], 1.5f); card.Save(Path.Combine(folder, "card" + i + ".png"), ImageFormat.Png); Look("card" + i); }
+            app.Replies.Clear(); app.AnswerText = ""; Page("empty", 0, 0); app.P.Skills.Clear(); app.P.CopiedGems.Clear(); app.P.TargetBuild = null; Page("noskills", 12, 0); Page("noguide", 13, 0);
+            File.WriteAllLines(Path.Combine(folder, "cuts.txt"), cuts.Distinct());
         }
         catch (Exception e) { File.WriteAllText(Path.Combine(folder, "error.txt"), e.ToString()); }
         if (Directory.Exists(root)) Directory.Delete(root, true);
@@ -218,8 +309,9 @@ internal static class Showcase
         try
         {
             using var app = Make(Path.Combine(root, "data"));
+            Fill(app, Path.Combine(root, "data")); app.TestReviews();
             // What a new player sees: the look of a new installation.
-            app.S.Theme = Orb.Id; Obsidian.Dress(app.S);
+            Obsidian.Dress(app.S);
             app.Replies.AddRange(Replies()); app.AnswerText = "GPT  /  Storm Trail  /  Demo";
             Bitmap Page(int page, int tab, int w = 1010, int h = 680)
             {
@@ -227,36 +319,41 @@ internal static class Showcase
                 using (var home = new Home(app, page) { TestDpi = 120 }) home.Preview(file, w, h, page, tab);
                 using var read = new Bitmap(file); return new Bitmap(read);
             }
-            Color warm = Color.FromArgb(74, 66, 92);
-            void Shot(string name, Bitmap page, Color light)
+            Color ember = Color.FromArgb(74, 52, 24), jade = Color.FromArgb(22, 70, 48);
+            void Shot(string name, Color light, params Bitmap[] pages)
             {
-                using (page)
-                using (var stage = Stage(page.Width + 160, page.Height + 150, light))
-                {
-                    using (var g = Graphics.FromImage(stage)) { g.SmoothingMode = SmoothingMode.AntiAlias; Lay(g, page, new Rectangle(80, 66, page.Width, page.Height), 18); }
-                    Save(stage, Path.Combine(folder, name + ".png"));
-                }
+                Beside(Path.Combine(folder, name + ".png"), light, pages);
+                foreach (var page in pages) page.Dispose();
             }
-            Shot("home", Page(0, 0), Color.FromArgb(52, 92, 72));
-            Shot("build", Page(7, 0), warm);
-            Shot("settings", Page(4, 0, 1010, 760), warm);
-            app.S.CompactView = true; Shot("compact", Page(0, 0, 720, 520), warm); app.S.CompactView = false;
+            // The name of the application, cast from the same metal as a verdict.
+            using (var stage = Stage(Wide, 470, ember))
+            {
+                using (var g = Graphics.FromImage(stage))
+                {
+                    Orb.Smooth(g);
+                    var crest = Orb.Crest(176); g.DrawImage(crest, (Wide - 176) / 2, 44, 176, 176);
+                    var word = Orb.Cast("Affixary", 118, Theme.Gold);
+                    Orb.Print(g, word, (Wide - word.Width) / 2, 352);
+                    Orb.Rule(g, Wide / 2 - 420, Wide / 2 + 420, 400, 2, 1, true);
+                }
+                Save(stage, Path.Combine(folder, "banner.png"));
+            }
+            Shot("home", jade, Page(0, 0));
+            Shot("build", ember, Page(5, 0, 1010, 836));
             var cards = Replies();
-            using (var a = Panel(app, cards[0], 1.5f))
-            using (var b = Panel(app, cards[1], 1.5f))
-                Beside(a, b, Path.Combine(folder, "panel.png"), Color.FromArgb(58, 70, 84));
+            // A guide item that is not good enough yet, for the third colour a verdict can have.
+            var raise = new LootReply("Viper Coil", "KORU", "It has the Fire Resistance you lack and room for one more modifier.", "+18% Fire Resistance, +21 Life", "9 Dexterity") { Slot = "Ring L", Candidate = 1, Milliseconds = 610, Out = new("UPGRADE", "Exalted Orb", false) };
+            Moving(app, [cards[0], cards[1], raise], Path.Combine(folder, "verdict.png"));
+            // Vendor mode with three offers.
+            LootReply Offer(string name, string verdict, string why, string gains, string losses, string slot, string price, int n) => new(name, verdict, why, gains, losses) { Slot = slot, Candidate = n, Price = price, Milliseconds = 700, TopPick = n == 1 };
+            app.Replies.Clear();
+            app.Replies.AddRange([Offer("Storm Trail", "BUY", "Closes most of your Fire gap, and the speed is worth the price.", "+15% Movement Speed, +34 Life, +16% Fire Resistance", "24 Evasion Rating", "Boots", "1,250 Gold", 1),
+                Offer("Iron Loop", "PASS", "Frost Coil is better in every stat you use.", "+14 Mana", "28% Cold Resistance", "Ring R", "830 Gold", 2),
+                Offer("Raw Brow", "PASS", "It costs more Life than the Resistance is worth.", "+9% Fire Resistance", "41 Life", "Helmet", "960 Gold", 3)]);
+            app.VendorMode = true; Shot("vendor", jade, Page(0, 0)); app.VendorMode = false;
             using var pair = Pair(Path.Combine(root, "pair"));
-            pair.S.Theme = Orb.Id; Obsidian.Dress(pair.S);
-            using (var a = PairPanel(pair, false))
-            using (var b = PairPanel(pair, true))
-                Beside(a, b, Path.Combine(folder, "pair.png"), Color.FromArgb(52, 92, 72));
-            // The other looks come last, so that they cannot touch the other pictures.
-            Words.Apply(app.S); app.S.Theme = Orb.BlackId; Obsidian.Dress(app.S);
-            using var black = Page(0, 0);
-            app.S.Theme = Orb.Id; Obsidian.Dress(app.S);
-            using var orb = Page(0, 0);
-            Beside(orb, black, Path.Combine(folder, "looks.png"), Color.FromArgb(38, 74, 100));
-            app.S.Theme = Orb.BlackId; Obsidian.Dress(app.S);
+            Obsidian.Dress(pair.S);
+            Shot("pair", jade, PairPanel(pair, false), PairPanel(pair, true));
         }
         catch (Exception e) { File.WriteAllText(Path.Combine(folder, "error.txt"), e.ToString()); }
         if (Directory.Exists(root)) Directory.Delete(root, true);

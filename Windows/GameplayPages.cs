@@ -4,55 +4,62 @@ namespace Lens;
 
 internal sealed partial class Home
 {
+    // The evening in one glass: how many items were looked at, what became of them on both sides, the last ones below.
     int SessionPage()
     {
-        Header(Words.Nav[9], Words.ForThisCharacterAndPlay, false);
-        body.Button(Words.History2, W - 102, 2, 102, () => Go(8), "", 30);
+        int cx = W / 2;
+        HistoryTabs(Vendors ? 3 : 2, Vendors);
         if (app.Run is not LootSession run)
         {
-            int at = Nothing(90, Words.SessionTrackingIsOff, Words.DescLootSession);
-            HeroButton(Words.Settings, W / 2, at, () => OpenSettings(3));
+            int at = Nothing(TabRoom, Words.SessionTrackingIsOff, Words.DescLootSession);
+            body.Mark(at); HeroButton(Words.Settings, cx, at, () => OpenSettings(3));
             return at + 60;
         }
-        if (run.Total + run.Swaps > 0) body.Button(Words.NewSession, 0, 2, 118, app.NewRun, "", 30);
-
-        string[] captions = [Words.Inspected, "Upgrade", Words.Rejected, Words.Conditional, Words.Pending];
-        int[] values = [run.Total, run.Count(Outcome.Upgrade), run.Count(Outcome.Rejected), run.Count(Outcome.Conditional), run.Count(Outcome.Pending)];
-        int y = InCard(80, y =>
+        if (run.Total + run.Swaps == 0)
         {
-            body.Columns(captions.Select((name, j) => (values[j].ToString(), name, j == 1 ? Good : j == 3 ? Warn : White)).ToList(), W / 2, y + 6, W, 28);
-            return y + 72;
-        }) + 12;
-
+            int at = Nothing(TabRoom, Words.NothingInspected, Words.CopyAnItemWithCtrl);
+            body.Mark(at); HeroButton(Words.InspectClipboard, cx, at, () => app.Inspect(false)); at += 52;
+            return at;
+        }
+        (string Value, string Label, Color Ink) Cell(Outcome of, string label, Color ink) { int n = run.Count(of); return (n.ToString(), label, n == 0 ? Muted : ink); }
+        // What was good stands on the left, what was turned down or still waits on the right.
+        (string Value, string Label, Color Ink)[] cells = [Cell(Outcome.Upgrade, Words.UpgradesFound, Good), Cell(Outcome.Conditional, Words.Conditional, Warn), Cell(Outcome.Rejected, Words.Rejected, Bad), Cell(Outcome.Pending, Words.Pending, White)];
+        string total = run.Total.ToString(), last = run.Swaps > 0 ? Words.ConfirmedChanges + run.Swaps + (run.LastChange == "" ? "" : "   ·   " + run.LastChange) : Words.ForThisCharacterAndPlay;
+        // The first items of the list can be seen without scrolling.
+        int seen = Math.Max(Room, 380), others = Math.Max(136 + TabRoom, seen + 72 - 236 + 28), y = TabRoom;
+        body.Mark(y);
+        bool beside = false;
+        if (body.PlanOrb(total, 0, Gold, "", cells.Length, W, seen, others, 72) is { } plan) { beside = plan.Flanks; y = body.OrbVerdict(plan, cx, y, cells); }
+        else { var (size, high) = body.FitWord(total, W - 60, 84, 44); body.Word(total, cx, y, size, White, W - 40); y += high; }
+        body.Mark(y);
+        body.Center(Words.ItemsInspected(run.Total), 0, y, W, 38, 26, White, true); y += 40;
+        y = body.CenterText(last, cx, y, Math.Min(W - 40, 640), 14, run.Swaps > 0 ? Soft : Muted) + 6;
+        if (!beside) { y += 6; body.Mark(y, 1, body.Columns(cells, cx, y, Math.Min(W, 660))); y += 66; }
+        body.Mark(y);
+        var row = new List<Quiet> { new(Words.RecentResults, app.BrowseRecent) };
+        if (app.CanUndo) row.Add(new(Words.UndoLastRecord, app.UndoAutomatic));
+        row.Add(new(Words.NewSession, app.NewRun, null, Words.ForThisCharacterAndPlay));
+        QuietRow(y, row, out y); y += 14;
+        if (!run.Latest.Any()) return y;
         y = InCard(y, y =>
         {
-            body.Txt(Words.ConfirmedChanges + run.Swaps, 0, y + 6, W - 170, 15, White, true, 22);
-            body.Txt(run.LastChange == "" ? Words.InitialRecordsAndInferredMoves : run.LastChange, 0, y + 29, W - 170, 13, Muted, false, 20);
-            if (app.CanUndo) body.Button(Words.UndoLastRecord, W - 156, y + 12, 156, app.UndoAutomatic, "", 30);
-            return y + 52;
-        }) + 18;
-
-        body.Label(Words.RecentItems, 0, y, W - 144);
-        body.Button(Words.RecentResults, W - 134, y - 6, 134, app.BrowseRecent, "", 28);
-        y += 30;
-        if (run.Total == 0) y = body.CenterText(Words.CopyAnItemWithCtrl, W / 2, y + 14, W - 40, 15, Soft) + 14;
-        else y = InCard(y, y =>
-        {
             bool first = true;
+            // The results share one width, so the column before them stands straight.
+            int end = run.Latest.Max(i => Math.Max(100, body.Measure(i.Label, 14, true) + 8)), wide = W - 46 - end - 12, name = wide * 58 / 100;
             foreach (var item in run.Latest)
             {
                 if (!first) body.Rule(y);
                 first = false;
-                Color outInk = item.Outcome switch { Outcome.Upgrade => Good, Outcome.Conditional => Warn, Outcome.Rejected => Bad, _ => Soft };
-                body.ItemTitle(item.Name, 0, y + 9, W - 300, 16, 24);
-                body.Txt((item.Vendor ? Words.VendorShort + " · " : "") + item.Kind + "   ·   " + item.When.ToString("HH:mm"), W - 292, y + 10, 160, 12, Muted, false, 22);
-                body.Txt(item.Label, W - 124, y + 10, 124, 13, outInk, true, 22, true);
-                y += 42;
+                Color ink = item.Outcome switch { Outcome.Upgrade => Good, Outcome.Conditional => Warn, Outcome.Rejected => Bad, _ => Soft };
+                body.SlotArt(Slots.For(item.Kind)[0], 0, y + 7, 32);
+                body.ItemTitle(item.Name, 46, y + 10, name, 16, 26);
+                body.Txt((item.Vendor ? Words.VendorShort + "  ·  " : "") + item.Kind + "  ·  " + item.When.ToString("HH:mm"), 46 + name + 6, y + 12, wide - name - 6, 13, Muted, false, 22);
+                body.Txt(item.Label, W - end, y + 11, end, 14, ink, true, 24, true);
+                y += 46;
             }
             return y;
         }, top: 2, bottom: 2);
-
-        return body.CenterText(Words.SameTextAndModeCount, W / 2, y + 12, W - 20, 12, Muted) + 14;
+        return y + 8;
     }
 
     System.Windows.Forms.Timer? sampler;
@@ -68,7 +75,7 @@ internal sealed partial class Home
         app.LastFailure == "" ? Words.None : app.LastDiagnosticCode == "" ? app.LastFailure : app.LastFailure + " [" + app.LastDiagnosticCode + "]",
         app.Retry, integrity, app.Reviews.Available ? Words.Readable : Words.Unreadable, cpu, ram
     ];
-    static string[] measures => [Words.Clipboard, Words.ProviderName, Words.Status, "Smart Queue", Words.LastResult, Words.LastError, Words.Retry, Words.Profile, Words.DecisionHistory, "CPU", "RAM"];
+    static string[] measures => [Words.Clipboard, Words.ProviderName, Words.Status, Words.Queue.Trim(), Words.LastResult, Words.LastError, Words.Retry, Words.Profile, Words.DecisionHistory, "CPU", "RAM"];
     internal string DiagnosticText(string cpu, string ram, string integrity)
     {
         // Allowlisted internal status codes only. Never include arbitrary exceptions or user-provided text.
@@ -79,7 +86,8 @@ internal sealed partial class Home
     int DiagnosticsPage()
     {
         Header(Words.Diagnostics, Words.LastConnectionAttemptCPUAnd, false);
-        body.Button(Words.Refresh, W - 88, 2, 88, RefreshPage, "", 30);
+        Back(Words.SettingsCatSystem, () => OpenSettings(5));
+        body.Button(Words.Refresh, W - 100, 2, 100, RefreshPage, "", 34);
         string integrity = app.Disk.Integrity();
         string ram = Words.Measuring, cpu = Words.Measuring;
         long last = 0; TimeSpan previous = default;
@@ -105,7 +113,7 @@ internal sealed partial class Home
             var time = process.TotalProcessorTime;
             if (last != 0) cpu = Words.OneCore((time - previous).TotalMilliseconds / Stopwatch.GetElapsedTime(last, now).TotalMilliseconds * 100);
             previous = time; last = now;
-            ram = $"{process.WorkingSet64 / 1048576d:0.0} MiB  ·  working set";
+            ram = $"{process.WorkingSet64 / 1048576d:0.0} MiB";
             var rows = ReadHealth(cpu, ram, integrity);
             for (int i = 0; i < labels.Count; i++)
             {

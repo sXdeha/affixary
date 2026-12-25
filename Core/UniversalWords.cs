@@ -20,7 +20,6 @@ public static partial class Words {
     public static string CopyResponse=>English?"Copy the matching JSON reply, then import again.":"Bu isteğe ait JSON yanıtını kopyalayıp yeniden al.";
     public static string NoBaseline=>English?"No verified gear in this slot.":"Bu slotta doğrulanmış eşya yok.";
     public static string OfflineStats=>English?"Only measured differences are shown. No decision is generated.":"Yalnızca ölçülen farklar gösterilir. Karar üretilmez.";
-    public static string ApiOptional=>English?"Optional API":"İsteğe bağlı API";
     public static string ApiKey=>English?"API key":"API anahtarı";
     public static string ReplyLocale=>English?"Response language":"Yanıt dili";
     public static string DraftTooLong=>English?"Item too long for the queue. Use manual transfer.":"Eşya metni sıraya eklenemeyecek kadar uzun. Manuel aktarımı kullan.";
@@ -67,6 +66,5 @@ public static partial class Words {
         ApiError.Configuration or ApiError.Key=>KeyInvalid,
         ApiError.Format=>English?"Invalid or mismatched response. Queue paused.":"Yanıt hatalı veya eşleşmedi. Sıra duraklatıldı.",
         _=>English?"Connection interrupted. Check your API account before retrying.":"Bağlantı kesildi. Tekrar denemeden önce API hesabını kontrol et."};
-    public static string QuickFacts=>English?"Check requirements before sending":"Göndermeden önce gereksinimleri kontrol et";
     public static string ConfirmAi=>English?"Confirm an AI suggestion after equipping":"Taktıktan sonra yapay zekâ önerisini onayla";
 }

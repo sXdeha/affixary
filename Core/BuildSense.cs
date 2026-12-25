@@ -183,6 +183,16 @@ public static class Dominance {
         -1=>Same(next,worn!)?$"Line by line {slot}: both have the same values.":$"Line by line {slot}: no line of the candidate is higher, at least one is lower.",_=>""};
 }
 
+// 1.21.0. Movement Speed comes from the boots alone on most characters. The difference is on both items, that nothing else gives any is not.
+public static class MoveSense {
+    const string Key="Move %";
+    public static string Context(Profile p,Item item,string slot){
+        if(slot!="Boots" || item.Unidentified || p.ReadSlot(slot) is not {Unidentified:false} worn || item[Key]==worn[Key])return "";
+        double rest=LiveBuild.SlotsFor(p).Where(s=>s!=slot).Sum(s=>p.ReadSlot(s)?[Key]??0);
+        return string.Create(CultureInfo.InvariantCulture,$"Movement Speed Boots: {worn[Key]:0.#}% -> {item[Key]:0.#}%.")+(rest==0?" No other equipped item gives any.":"");
+    }
+}
+
 // 1.15.0. Two rings or two weapons. The model names the weaker one, but it cannot see that an item is needed to carry the rest.
 // The application's own guards are asked for every slot first, so a blocked slot never wins while another one is free.
 public static class SlotChoice {

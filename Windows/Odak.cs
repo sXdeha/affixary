@@ -84,6 +84,9 @@ internal static class Odak
         r.Verdict is "SAT" or "PARÇALA" or "PASS" or "ATLA" or "GEÇ" ? "" :
         DecisionHeadline.HasConcreteTrigger(r.Conditions) && !DecisionHeadline.CoversCondition(r) ? r.Conditions : "";
 
+    // A plain list of requirements reads as a sentence. Words of a written model stay as they are.
+    internal static string Later(LootReply card) => System.Text.RegularExpressions.Regex.IsMatch(card.Conditions, @"^[A-Z][a-z]+ \d+(?:, [A-Z][a-z]+ \d+)*$") ? Words.WhenMet(card.Conditions) : card.Conditions;
+
     internal static string CleanReason(string text, string slot, bool compact)
     {
         if (string.IsNullOrWhiteSpace(text)) return "";

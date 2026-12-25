@@ -152,19 +152,20 @@ public static class DecisionModel {
             bool take=yes>.5 || yes==.5 && request.Pairs.Find(key)?.Winner==row.Item.Raw;
             rows[i]=row with{Certainty=Math.Max(yes,1-yes),Code=take?"EQUIP":"KEEP"};
         }
-        // Neither answer can make an item better that has no better line. This needs no opinion, only the two texts.
-        for(int i=0;i<rows.Length;i++)
-            if(Takes(rows[i].Code) && Dominance.Of(rows[i].Item,p.ReadSlot(rows[i].Slot))<0)
-                rows[i]=rows[i] with{Code=rows[i].Item.Vendor?"PASS":"KEEP",Counted=true};
-        // The other way round as well: what loses in nothing and brings something the build uses is worn. An offer costs gold, so it stays with the model.
+        // Two answers need no opinion, only the two texts. What loses in nothing and brings something the build uses is worn. An offer costs gold, so it stays with the model.
         for(int i=0;i<rows.Length;i++){
             var row=rows[i];
-            if(Takes(row.Code) || row.Item.Vendor || row.Counted || p.Gear.ContainsValue(row.Item.Raw))continue;
+            bool lost=Dominance.Of(row.Item,p.ReadSlot(row.Slot))<0;
+            if(Takes(row.Code) && !lost || row.Item.Vendor || p.Gear.ContainsValue(row.Item.Raw))continue;
             var wins=UniversalRequest.SlotsFor(p,row.Item).Where(s=>!Lacking(p,s) && Dominance.Wins(p,row.Item,s)).OrderByDescending(s=>s==row.Slot).ToArray();
             // A slot where nothing speaks against it comes first. Without one the card of the asked slot names the obstacle.
             string? free=wins.FirstOrDefault(s=>SlotChoice.Obstacle(p,row.Item,s)=="")??wins.FirstOrDefault(s=>s==row.Slot);
             if(free!=null)rows[i]=row with{Code="EQUIP",Slot=free,Counted=true,Left=""};
         }
+        // The other way round as well: neither answer can make an item better that has no better line in the slot it was compared with.
+        for(int i=0;i<rows.Length;i++)
+            if(!p.Gear.ContainsValue(rows[i].Item.Raw) && Dominance.Of(rows[i].Item,p.ReadSlot(rows[i].Slot))<0 && (Takes(rows[i].Code) || !rows[i].Item.Vendor))
+                rows[i]=rows[i] with{Code=rows[i].Item.Vendor?"PASS":"KEEP",Counted=true};
         // Questions cannot see each other. Two items for one slot are settled by the local score.
         foreach(var group in rows.Where(r=>Takes(r.Code)).GroupBy(r=>r.Slot).Where(g=>g.Count()>1).ToArray()){
             var best=group.MaxBy(r=>Compare.All(p,r.Item).FirstOrDefault(x=>x.Slot==r.Slot)?.Fit??0)!;
@@ -370,6 +371,7 @@ public static class ItemFacts {
         if(SpiritSense.Context(p,item,slot) is {Length:>0} spirit)b.AppendLine(spirit);
         if(Inherent.Context(p,item,slot) is {Length:>0} bonus)b.AppendLine(bonus);
         if(Endurance.Context(p,item,slot) is {Length:>0} hits)b.AppendLine(hits);
+        if(MoveSense.Context(p,item,slot) is {Length:>0} speed)b.AppendLine(speed);
         // Totals are only estimated after a swap. Saying so made the model answer that information is missing.
         if(Unmet(p,item,slot) is {} unmet)b.AppendLine($"Requirements {slot}: "+(unmet.Count==0?"met":"NOT met, needs "+string.Join(", ",unmet)));
     }

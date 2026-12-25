@@ -24,7 +24,9 @@ internal sealed class PageScroll : Control
     Canvas? dark, bright, ground, frame;
     // What the real page paints at the goal. The edges of its letters are a trace stronger, so it fades in at the end.
     Canvas? real;
-    int goal, at, top;
+    int goal, at, top, side;
+    // Bars that are still filling go on while the page glides. They are not part of the pictures, every frame gets them as they are now.
+    Sheet? filling;
     double length;
     bool active;
     FluidSpring way;
@@ -44,6 +46,9 @@ internal sealed class PageScroll : Control
     }
 
     internal bool Active => active;
+    // The dock lies over the lower end of the page while its tiles are grown. It shows the same picture below them.
+    internal Action? Moved, Rested;
+    internal void PaintBehind(Graphics g, Point origin) { if (frame != null) g.DrawImageUnscaled(frame.Image, Left - origin.X, Top - origin.Y); }
     internal int Goal => active ? goal : -page.AutoScrollPosition.Y;
     /// <summary>Brings the given line of the page to the upper edge. Without a time it is there at once.</summary>
     internal void To(int target, double ms)
@@ -56,7 +61,7 @@ internal sealed class PageScroll : Control
         MotionClock.SetRedraw(page, false);
         try { page.AutoScrollPosition = new(0, target); }
         finally { MotionClock.SetRedraw(page, true); }
-        // The bar of Windows in the black look has not been drawn meanwhile.
+        // The edge that belongs to Windows has not been drawn meanwhile.
         RedrawWindow(page.Handle, 0, 0, 0x0481); // INVALIDATE | ALLCHILDREN | FRAME
         goal = -page.AutoScrollPosition.Y; length = ms;
         real?.Dispose(); real = null;
@@ -69,8 +74,9 @@ internal sealed class PageScroll : Control
         if (!page.IsHandleCreated || !page.Visible || page.Controls.Count != 1 || page.Controls[0] is not Sheet { IsHandleCreated: true } body) return false;
         var room = Rectangle.Intersect(new(body.Left, 0, body.Width, page.ClientSize.Height), page.ClientRectangle);
         if (room.Width <= 0 || room.Height <= 0 || body.Height <= 0) return false;
-        int side = room.X - body.Left;
+        side = room.X - body.Left; filling = body.Filling ? body : null;
         at = -page.AutoScrollPosition.Y; top = body.Top + at;
+        body.BarsAside = filling != null;
         try
         {
             dark = new(room.Width, body.Height); bright = new(room.Width, body.Height);
@@ -78,10 +84,10 @@ internal sealed class PageScroll : Control
             Backdrop.Flat = (body, Color.White); bright.Print(body, new(-side, 0));
         }
         catch (Exception e) when (e is OutOfMemoryException or ArgumentException) { Free(); return false; }
-        finally { Backdrop.Flat = null; }
+        finally { Backdrop.Flat = null; body.BarsAside = false; }
         room.Offset(page.Location);
         ground = light(room); frame = new(room.Width, room.Height);
-        active = true; Compose(at);
+        active = true; Compose(at); Bars();
         Bounds = room;
         if (above.Visible && window.Controls.GetChildIndex(above) == 0) window.Controls.SetChildIndex(this, 1); else BringToFront();
         Visible = true; Invalidate(); Update();
@@ -96,15 +102,26 @@ internal sealed class PageScroll : Control
         int place = (int)Math.Round(way.At(ms, ms >= length));
         if (ms > length && place == goal)
         {
-            if (real == null) { Compose(place); real = shoot(Bounds); }
-            if (real == null || real.W != frame!.W || real.H != frame.H) return;
+            if (real == null)
+            {
+                Compose(place);
+                if (filling is { IsDisposed: false }) filling.BarsAside = true;
+                try { real = shoot(Bounds); } finally { if (filling != null) filling.BarsAside = false; }
+            }
+            if (real == null || real.W != frame!.W || real.H != frame.H) { Bars(); return; }
             Compose(place);
             int weight = (int)(256 * Math.Clamp((ms - length) / (Hold - 40), 0, 1));
             for (int y = 0; y < frame.H; y++) Canvas.Lerp(frame.Row(y), real.Row(y), weight);
-            Invalidate(); return;
+            Bars(); Invalidate(); Moved?.Invoke(); return;
         }
-        if (place == at) return;
-        Compose(place); Invalidate();
+        if (place == at && filling == null) return;
+        Compose(place); Bars(); Invalidate(); Moved?.Invoke();
+    }
+    void Bars()
+    {
+        if (filling is not { IsDisposed: false } || frame == null) return;
+        var area = filling.BarArea; area.Offset(-side, top - at);
+        frame.Patch(area, g => { g.TranslateTransform(-side, top - at); filling.PaintBars(g); });
     }
 
     void Compose(int place)
@@ -138,11 +155,12 @@ internal sealed class PageScroll : Control
     internal void Stop()
     {
         if (!active) return;
-        active = false;
+        active = false; filling = null;
         MotionClock.Unsubscribe(tick);
         Visible = false;
         Free();
         GlassBar.Of(page)?.Lean(null);
+        if (!page.IsDisposed) Rested?.Invoke();
     }
     void Free() { dark?.Dispose(); bright?.Dispose(); ground?.Dispose(); frame?.Dispose(); real?.Dispose(); real = dark = bright = ground = frame = null; }
     protected override void OnPaint(PaintEventArgs e) => frame?.Show(e.Graphics);

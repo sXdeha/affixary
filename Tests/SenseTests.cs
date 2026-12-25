@@ -75,9 +75,13 @@ static class SenseTests {
         var find=Make("Rings","Adds 5 to 11 Cold Damage to Attacks\n+42% to Lightning Resistance\n+30% to Fire Resistance\n+60 to maximum Life","Storm Grip");
         Profile With(Item left,Item right,int dex){var p=Hero(47);p.Record("Ring L",left);p.Record("Ring R",right);p.Record("Gloves",vise);return Seal(p,dex);}
         var hero=With(loop,grip,58);
-        check(SlotChoice.Obstacle(hero,find,"Ring R").Contains("Old Vise") && SlotChoice.Obstacle(hero,find,"Ring R").Contains("Red Grip") && SlotChoice.Obstacle(hero,find,"Ring L")=="","the guard names the ring that leaves and the item that would stop working: "+SlotChoice.Obstacle(hero,find,"Ring R"));
+        check(SlotChoice.Obstacle(hero,find,"Ring R").Contains("Old Vise") && SlotChoice.Obstacle(hero,find,"Ring R").Contains("51 would be left") && SlotChoice.Obstacle(hero,find,"Ring R").Contains("once your Dexterity is 62, it is 58 now") && SlotChoice.Obstacle(hero,find,"Ring L")=="","the guard names the item that would stop working and the value that settles it: "+SlotChoice.Obstacle(hero,find,"Ring R"));
         var moved=Ask(hero,find,Answer(.9,"Ring_R",.9,"Ring_L"),back:.2);
-        check(moved is {Verdict:"TAK",Slot:"Ring L",LocalGuard:null} && moved.Reason.Contains("Ring L") && moved.Reason.Contains("Old Vise"),"a blocked ring slot gives way to the free one and the card says why: "+moved.Reason);
+        // The value it names is the one from which the swap really works, and an older record says its age.
+        check(SlotChoice.Obstacle(With(loop,grip,62),find,"Ring R")=="" && SlotChoice.Obstacle(With(loop,grip,61),find,"Ring R")!="","one point below the named value still stops it, the value itself does not");
+        var older=With(loop,grip,58);older.SheetLevel=older.Level-2;
+        check(SlotChoice.Obstacle(older,find,"Ring R").Contains($"it was 58 at Level {older.SheetLevel}"),"an older record says at which level it was entered: "+SlotChoice.Obstacle(older,find,"Ring R"));
+        check(moved is {Verdict:"TAK",Slot:"Ring L",LocalGuard:null} && moved.Reason.Contains("Ring L") && moved.Reason.Contains("Old Vise") && !moved.Reason.Contains("Equip it once"),"a blocked ring slot gives way to the free one and the card says why: "+moved.Reason);
         check(Ask(hero,find,Answer(.9,"Ring_R",.9,"Ring_L"),back:.8) is {Verdict:"KORU",Slot:"Ring L"},"the swapped question decides about the other ring");
         var turned=With(grip,loop,58);
         check(Ask(turned,find,Answer(.9,"Ring_L",.9,"Ring_R"),back:.2) is {Verdict:"TAK",Slot:"Ring R"},"the same rings on the other fingers give the same answer");

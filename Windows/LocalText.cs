@@ -17,7 +17,7 @@ internal static class LocalText {
         if(text.StartsWith("Check gems at ",StringComparison.Ordinal))return "Gem gereksinimlerini kontrol et   /   "+text["Check gems at ".Length..];
         if(text.StartsWith("Loses ",StringComparison.Ordinal))return "Kayıp   /   "+text["Loses ".Length..].Replace(". Enter uncapped total.",". Uncapped toplamı gir.")
             .Replace(". Check requirements.",". Gereksinimleri kontrol et.").Replace(". Check skill damage.",". Skill hasarını kontrol et.");
-        if(text.StartsWith("Upgrade for ",StringComparison.Ordinal))return "Upgrade   /   "+text["Upgrade for ".Length..];
+        if(text.StartsWith("Upgrade for ",StringComparison.Ordinal))return "Yükseltme   /   "+text["Upgrade for ".Length..];
         if(text.StartsWith("Current gear scores higher.",StringComparison.Ordinal))return "Takılı eşyanın puanı daha yüksek."+text["Current gear scores higher.".Length..];
         if(text.StartsWith("Unscored: ",StringComparison.Ordinal))return "Puanlanamadı   /   "+text["Unscored: ".Length..];
         if(text.StartsWith("Current unscored: ",StringComparison.Ordinal))return "Takılı eşyada puanlanamadı   /   "+text["Current unscored: ".Length..];
@@ -38,7 +38,7 @@ internal static class LocalText {
             "Lower weapon DPS. Check skill damage."=>"Weapon DPS düşüyor. Skill hasarını kontrol et.",
             "Elemental split unavailable."=>"Elemental Damage dağılımı bilinmiyor.",
             "Unidentified modifiers."=>"Modifier bilgisi eksik.",
-            "Upgrade depends on conditional effects."=>"Upgrade koşullu etkilere bağlı.",
+            "Upgrade depends on conditional effects."=>"Yükseltme koşullu etkilere bağlı.",
             _=>text
         };
     }

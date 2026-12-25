@@ -39,7 +39,7 @@ internal static class VerifyWindow
             foreach (var (language, small) in new[] { ("tr", false), ("en", true) })
             {
                 string where = language + (small ? " compact" : "");
-                var state = new State { ShowOverlay = false, QuickChecks = false, ReplySound = false, ChatMode = false, UiLanguage = language, ReplyLanguage = language, CompactView = small, Theme = Orb.On ? Orb.Id : Orb.BlackId };
+                var state = new State { ShowOverlay = false, QuickChecks = false, ReplySound = false, ChatMode = false, UiLanguage = language, ReplyLanguage = language, CompactView = small };
                 Words.Apply(state); state.Active.Level = state.Active.SheetLevel = 48; state.Active.Record("Boots", Reader.Parse(Boots));
                 using var app = new Session(new Store(at + where.Replace(' ', '-')), state, () => throw new Exception("Unexpected clipboard access")) { TestBridge = true };
                 foreach (string name in new[] { "Gale Hold", "Işık Çemberi", "Doom Grip" }) app.Recent.Add(Reader.Parse(Boots.Replace("Storm Trail", name)));
@@ -72,7 +72,7 @@ internal static class VerifyWindow
     static void Film(string folder)
     {
         string at = Path.Combine(folder, "window-film-" + Guid.NewGuid().ToString("N"));
-        var state = new State { ShowOverlay = false, QuickChecks = false, ReplySound = false, Theme = Orb.On ? Orb.Id : Orb.BlackId }; Words.Apply(state);
+        var state = new State { ShowOverlay = false, QuickChecks = false, ReplySound = false }; Words.Apply(state);
         using var app = new Session(new Store(at), state, () => throw new Exception("Unexpected clipboard access")) { TestBridge = true };
         using var home = new Home(app, 0) { ShowInTaskbar = false, Opacity = .01 };
         app.Window = home; home.Show();
@@ -128,7 +128,7 @@ internal static class VerifyWindow
         foreach (bool small in new[] { false, true }) foreach (int page in new[] { 0, 4 })
         {
             string where = $"page {page}{(small ? " compact" : "")}", at = Path.Combine(folder, "window-start-" + Guid.NewGuid().ToString("N"));
-            var state = new State { ShowOverlay = false, QuickChecks = false, ReplySound = false, CompactView = small, Theme = Orb.On ? Orb.Id : Orb.BlackId };
+            var state = new State { ShowOverlay = false, QuickChecks = false, ReplySound = false, CompactView = small };
             Words.Apply(state);
             using var app = new Session(new Store(at), state, () => throw new Exception("Unexpected clipboard access")) { TestBridge = true };
             using var home = new Home(app, page) { ShowInTaskbar = false, Opacity = .01 };
@@ -419,7 +419,7 @@ internal static class VerifyWindow
         home.Go(8, fromKeyboard: true); Until(() => false, 60);
         TextBox Box() => home.TestBody.Controls.OfType<TextBox>().Single();
         int Rows() => home.TestBody.Controls.OfType<ActionButton>().Count(b => b.Text == Words.Inspect);
-        check(Rows() == 3 && Box().PlaceholderText == Words.SearchItems, "the history has a field for names " + where);
+        check(Rows() == 3 && (Box() as CueBox)?.Cue == Words.SearchItems, "the history has a field for names " + where);
         home.SearchHistory(); Box().Text = "gale";
         check(Rows() == 1 && Box().Text == "gale" && home.ActiveControl == Box(), $"a part of a name is enough and the caret stays {where} {Rows()}");
         using (var shot = Shot(home)) shot.Save(Path.Combine(folder, $"window-search{(where.Length > 2 ? "-compact" : "")}.png"));
