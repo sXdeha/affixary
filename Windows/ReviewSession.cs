@@ -89,6 +89,8 @@ internal sealed partial class Session {
         }
         if(rows.Length==1 && rows[0].Local && Evaluation.Facts(P,items[0]) is LootReply local)
             rows=[local with{Cached=true}];
+        // The most important changes come first, also in an answer that was kept by an older version.
+        rows=[..rows.Select(r=>r.Candidate>0 && r.Candidate<=items.Length?ItemFacts.Reorder(P,items[r.Candidate-1],r):r)];
         answeredDraft="";
         ReplyTime=DateTime.Now.ToString("HH:mm")+Words.Saved2;
         if(Window?.QueueSelected!=true)Window?.SelectChatTab(0);

@@ -34,7 +34,7 @@ static class SenseTests {
     internal static void Run(Action<bool,string> check){
         bool english=Words.English;
         Words.Apply(new State{UiLanguage="en",ReplyLanguage="en"});
-        TwoSlots(check);Gems(check);Spirit(check);Classes(check);Upgrade(check);Explain(check);Rating(check);Gaps(check);
+        TwoSlots(check);Gems(check);Spirit(check);Classes(check);Upgrade(check);Explain(check);Losses(check);Rating(check);Gaps(check);
         Words.Apply(new State{UiLanguage=english?"en":"tr",ReplyLanguage=english?"en":"tr"});
     }
     // A ring that takes the Intelligence of a skill. The totals are carried over an earlier swap, as they are after every new item.
@@ -183,6 +183,30 @@ static class SenseTests {
         check(again.Out is {Upgrade:true,Title:"Upgradable"} && again.Out.Note==card.Out!.Note,"the upgrade line survives saving");
         Words.Apply(new State{UiLanguage="tr",ReplyLanguage="tr"});
         check(again.Out!.Title=="Geliştirilebilir" && again.Out.Note.StartsWith("Şimdilik takma.",StringComparison.Ordinal),"the upgrade line follows the language: "+again.Out.Note);
+        Words.Apply(new State{UiLanguage="en",ReplyLanguage="en"});
+    }
+    // What a player loses by a swap is named in the order it counts for this character.
+    static void Losses(Action<bool,string> check){
+        Item Hand(string name)=>Reader.Parse($"Item Class: Daggers\nRarity: Rare\n{name}\n--------\nPhysical Damage: 60-100\nCritical Hit Chance: 15.00%\nAttacks per Second: 2.10\n--------\nItem Level: 50");
+        var p=Hero(53);p.Record("Main "+p.Set,Hand("Old Edge"));
+        p.Record("Gloves",Make("Gloves","Adds 7 to 12 Cold damage to Attacks\n+18% to Fire Resistance\n22% increased Critical Hit Chance","Old Grip",shown:"Evasion Rating: 131"));Seal(p);
+        p.Totals["Fire res"]=66;p.Totals["Cold res"]=18;p.Totals["Lightning res"]=44;p.Totals["Life"]=1060;p.Totals["ES"]=0;
+        var next=Make("Gloves","10% increased Attack Speed\nGain 8 Life per enemy killed\nGain 2 Life per Enemy Hit with Attacks","New Talons",shown:"Armour: 164");
+        var worn=p.At("Gloves")!;
+        var (gains,losses)=ItemFacts.Sides(next,worn,null,p,"Gloves");
+        check(losses.StartsWith("22% Critical Hit Chance, 9.5 Added Cold Damage, 18% Fire Resistance",StringComparison.Ordinal) && losses.EndsWith("131 Evasion",StringComparison.Ordinal),"a dagger that crits loses its damage first, the best covered element later: "+losses);
+        check(gains.StartsWith("10% Attack Speed",StringComparison.Ordinal) && !gains.StartsWith("10% Attack Speed, 164",StringComparison.Ordinal),"Armour that only replaces Evasion is no headline: "+gains);
+        var card=new LootReply("New Talons","KORU","","10% Attack Speed, 164 Armour, 8 Life per Enemy killed, 2 Life per Enemy hit","18% Fire Resistance, 22% Critical Hit Chance, 131 Evasion, 9.5 Added Cold Damage"){Slot="Gloves",Certainty=.8,Candidate=1};
+        var again=ItemFacts.Reorder(p,next,card);
+        check(again.Gains==gains && again.Losses==losses && ItemFacts.Reorder(p,next,card with{Losses="5 Life"}).Losses=="5 Life","a kept answer gets the new order and never other content");
+        string ask=DecisionModel.ExplainPrompt(p,next,again,"tr");
+        check(ask.Contains("Critical Hit Chance first, then Added Cold Damage") && ask.Contains("Armour and Evasion replace each other") && ask.Contains("Do not call the loss of Fire Resistance the main danger") && !ask.Contains("Open with the equipped item"),"the explanation is asked for what decides");
+        p.Totals["Fire res"]=20;check(ItemFacts.Sides(next,worn,null,p,"Gloves").Losses.StartsWith("18% Fire Resistance",StringComparison.Ordinal),"a Resistance that is low comes first");
+        p.Totals["Fire res"]=110;check(!ItemFacts.Sides(next,worn,null,p,"Gloves").Losses.Contains("Damage, 18% Fire"),"what lies above the cap is no loss worth a headline");
+        var (much,_)=ItemFacts.Sides(Make("Body Armours","42% reduced Ignite Duration on you\n+46 to maximum Life"),Make("Body Armours","+1 to Strength"),null,p,"Body");
+        check(much.StartsWith("46 Life",StringComparison.Ordinal),"a shorter Ignite never stands before Life: "+much);
+        string Json(string text)=>JsonSerializer.Serialize(new{text});
+        check(DecisionModel.ReadExplanation(Json("Critical Hit Chance kaybı vuruşlarını zayıflatır. Critical Hit Chance azalıyor. Attack Speed bunu karşılamıyor."))=="Critical Hit Chance kaybı vuruşlarını zayıflatır. Attack Speed bunu karşılamıyor.","the same loss is not told twice");
         Words.Apply(new State{UiLanguage="en",ReplyLanguage="en"});
     }
     static void Explain(Action<bool,string> check){

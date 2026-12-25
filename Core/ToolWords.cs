@@ -68,6 +68,7 @@ public static partial class Words
     // 1.16.0
     public static string BiggestHit(string element) => English ? $"Biggest {element} hit you survive" : $"Dayanabildiğin en büyük {element} vuruşu";
     public static string BiggestHits => English ? "Biggest hit you survive" : "Dayanabildiğin en büyük vuruş";
+    public static string WeakestHit(string name) => English ? "still weakest: " + name : "en zayıf yine " + name;
     public static string BiggestHitsNote => English ? "From Life, Energy Shield and Resistances, without Armour or Evasion." : "Life, Energy Shield ve Resistance ile hesaplandı, Armour ve Evasion hariç.";
     static string Listed(string[] parts) => parts.Length < 2 ? string.Concat(parts) : string.Join(", ", parts[..^1]) + (English ? " and " : " ve ") + parts[^1];
     public static string EquipTogether => English ? "Equip together" : "Birlikte tak";

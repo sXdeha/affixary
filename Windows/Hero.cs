@@ -188,7 +188,10 @@ internal sealed partial class Sheet
         Color Ink(Endurance e) => !e.Matters ? Theme.Muted : e.Change < 0 ? Theme.Bad : Theme.Good;
         if (!all) return Endurance.Weakest(rows) is { } weak ? Facts("", [(Words.BiggestHit(weak.Name), weak.Text, Ink(weak))], cx, y, maxW, size) : y;
         if (rows.Count == 0) return y;
-        y = Facts(Words.BiggestHits, [.. rows.Select(e => (e.Name, e.Text, Ink(e)))], cx, y, maxW, size);
+        // Only what changes. The element that stays the weakest is named once behind it.
+        var facts = rows.Where(e => e.Matters).Select(e => (e.Name, e.Text, Ink(e))).ToList();
+        if (Endurance.Still(rows) is { } still) facts.Add((Words.WeakestHit(still.Name), still.Now, Theme.Soft));
+        y = Facts(Words.BiggestHits, facts, cx, y, maxW, size);
         return CenterText(Words.BiggestHitsNote, cx, y + 1, maxW, 12, Theme.Muted) + 4;
     }
     int Facts(string lead, IReadOnlyList<(string Name, string Text, Color Ink)> facts, int cx, int y, int maxW, int size)

@@ -747,6 +747,7 @@ internal sealed partial class Popup
                 // Structured Obsidian Stat Delta Table on F8 expand (zero nested rounded card)
                 var rows = Obsidian.FromReply(card, 8, balanceSides: true);
                 foreach (var shown in summary) rows.Remove(shown);
+                rows = Obsidian.Paired(rows, summary);
                 if (rows.Count > 0)
                 {
                     y = s.DeltaTable(rows, 0, y + 6, w, withBaseline: false) + 10;

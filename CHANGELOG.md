@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.21.2
+
+- **The card starts with what you would lose.** When it says no, the two losses that matter most for your character come first. They depend on your weapon and on where your Resistances stand.
+- **Small lines stay small.** Shorter Ignite, flask bonuses and Light Radius no longer stand in front of Life or Evasion.
+- **Armour and Evasion are read together.** If one simply replaces the other, it is not shown as a big win.
+- **Shorter details.** The biggest hit you can survive is listed only where it changes, along with your weakest element.
+- **"See why" gets to the point.** It explains the loss that decided the verdict and does not repeat itself.
 ## 1.21.1
 
 - **Icons sit where they should.** The pin and the F8 key on the card are centered now, and so are the other icons that were slightly off.

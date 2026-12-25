@@ -191,7 +191,7 @@ internal sealed partial class Home
             bool baseline = rows.Any(d => d.Current != "" || d.Candidate != "");
             int table = Math.Min(wide, 760);
             body.Mark(y);
-            y = body.DeltaTable([.. rows.OrderByDescending(d => d.Positive == true)], cx - table / 2, y + 6, table, baseline) + 8;
+            y = body.DeltaTable(Obsidian.Paired([.. rows.OrderByDescending(d => d.Positive == !Obsidian.LossesFirst(r))]), cx - table / 2, y + 6, table, baseline) + 8;
             if (baseline && rows.Any(d => d.Current == "" || d.Candidate == "")) { body.Center(Words.UnknownCells, x, y, wide, 18, 12, Muted); y += 22; }
             if (hits.Length > 0) { body.Mark(y); y = body.Hits(hits, true, cx, y + 6, table) + 8; }
             if (candidate != null && ModTiers.Of(candidate) is { Length: > 0 } tiers) { body.Mark(y); y = body.Tiers(tiers, cx, y + 6, table); }

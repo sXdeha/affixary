@@ -160,6 +160,31 @@ internal static class VerifyTools {
             check(pop.TestPainted.Any(t=>t.Contains("Bright Loop")),"the panel says that the ring fits afterwards "+lang);
         }
     }
+    // 1.21.2. A card that says no begins with what would be lost, and the details keep what belongs together side by side.
+    static void Lost(string folder,Session app,Action<bool,string> check,string lang){
+        var p=app.P;var gear=new Dictionary<string,string>(p.Gear);var totals=new Dictionary<string,int>(p.Totals);string plan=p.Plan;
+        Item Make(string kind,string name,string shown,string mods)=>Reader.Parse($"Item Class: {kind}\nRarity: Rare\n{name}\nTest Base\n--------\n{shown}\n--------\nItem Level: 53\n--------\n{mods}");
+        p.Plan=Profile.Plans[0];
+        p.Record("Main "+p.Set,Make("Daggers","Test Edge","Physical Damage: 60-100\nCritical Hit Chance: 15.00%\nAttacks per Second: 2.10","+10 to Intelligence"));
+        p.Record("Gloves",Make("Gloves","Old Grip","Evasion Rating: 131","Adds 7 to 12 Cold damage to Attacks\n+18% to Fire Resistance\n22% increased Critical Hit Chance"));
+        p.Totals["Fire res"]=66;p.Totals["Cold res"]=18;p.Totals["Lightning res"]=44;p.Totals["Chaos res"]=11;p.Totals["Life"]=1060;
+        p.SheetAt=DateTimeOffset.UtcNow;p.SheetLevel=p.EffectiveLevel;p.SheetDerived=false;
+        var next=Make("Gloves","New Talons","Armour: 164","10% increased Attack Speed\nGain 8 Life per enemy killed\nGain 2 Life per Enemy Hit with Attacks");
+        var state=new State{UseApi=true,ProviderId="google",ReplyLanguage=lang,UiLanguage=lang};
+        var no=new UniversalRequest(p,state,DecisionModel.Id,[next]).Read(p,state,DecisionModel.Id,"{\"decision\":{\"choice\":\"KEEP\",\"probabilities\":{\"EQUIP\":0.17,\"KEEP\":0.83}}}").Single() with{Route=app.Route};
+        app.TestSuggest([next],[no]);
+        check(Obsidian.FromReply(no,3,true) is [{Label:"Critical Hit Chance",Positive:false},{Label:"Added Cold Damage"},{Label:"Attack Speed",Positive:true}],"the card begins with the two losses that decide "+lang);
+        var table=Obsidian.Paired(Obsidian.FromReply(no,8,true));int at=table.FindIndex(r=>r.Label=="Evasion");
+        check(at>=0 && Math.Abs(at-table.FindIndex(r=>r.Label=="Armour"))==1,"Armour and Evasion stand side by side "+lang);
+        foreach(bool open in new[]{false,true}){
+            using var pop=new Popup(app,null,"GPT  /  ",[no]){TestOffscreen=true};
+            pop.TestPicture(96).Dispose();if(pop.Expanded!=open)pop.ToggleDetails();
+            pop.TestPicture(120).Dispose();using var shot=pop.Whole(120);
+            shot.Save(Path.Combine(folder,$"tools-lost-{(open?"open":"small")}-{lang}.png"),ImageFormat.Png);
+            if(open)check(pop.TestPainted.Contains(Endurance.Still(Endurance.For(p,next,"Gloves"))!.Now) && !pop.TestPainted.Any(t=>t==Endurance.For(p,next,"Gloves").Single(r=>r.Key=="Lightning res").Text),"the details show the hit that changes and name the weakest element "+lang);
+        }
+        p.Plan=plan;p.Gear.Clear();foreach(var g in gear)p.Gear[g.Key]=g.Value;p.Totals=totals;
+    }
     // 1.16.0. The biggest hit on the cards, and a verdict the player calls wrong.
     static void Hits(string folder,Session app,Action<bool,string> check,string lang){
         var p=app.P;string plan=p.Plan;var gear=new Dictionary<string,string>(p.Gear);var totals=new Dictionary<string,int>(p.Totals);
@@ -169,7 +194,7 @@ internal static class VerifyTools {
         p.Record("Ring L",Ring("Old Loop","+60 to maximum Life\n+30% to Fire Resistance"));
         p.Totals=new(totals){["Fire res"]=70,["Cold res"]=60,["Lightning res"]=58,["Chaos res"]=-10,["Life"]=1940};p.Totals.Remove("ES");
         p.SheetAt=DateTimeOffset.UtcNow;p.SheetLevel=p.EffectiveLevel;p.SheetDerived=false;
-        var ring=Ring("Bright Loop","+95 to maximum Life\n+34% to Lightning Resistance\n+12% to Cold Resistance");
+        var ring=Ring("Bright Loop","+70 to maximum Life\n+34% to Lightning Resistance\n+12% to Cold Resistance");
         string decision="{\"decision\":{\"choice\":\"KEEP\",\"probabilities\":{\"EQUIP\":0.3,\"KEEP\":0.7}},\"slot\":{\"choice\":\"Ring_L\",\"probabilities\":{\"Ring_L\":0.95}}}";
         var state=new State{UseApi=true,ProviderId="google",ReplyLanguage=lang,UiLanguage=lang};
         var card=new UniversalRequest(p,state,DecisionModel.Id,[ring]).Read(p,state,DecisionModel.Id,decision).Single() with{Route=app.Route};
@@ -182,9 +207,11 @@ internal static class VerifyTools {
             if(pop.Expanded!=open)pop.ToggleDetails();
             pop.TestPicture(120).Dispose();using var shot=pop.Whole(120);
             shot.Save(Path.Combine(folder,$"tools-hits-{(open?"open":"small")}-{lang}.png"),ImageFormat.Png);
-            check(pop.TestPainted.Any(t=>t==rows[0].Text) && pop.TestPainted.Any(t=>t==rows[3].Text)==open && pop.TestPainted.Any(t=>t.Contains(Words.BiggestHitsNote))==open,"the panel shows one hit, the details show all "+lang+open);
+            check(pop.TestPainted.Any(t=>t==rows[0].Text) && pop.TestPainted.Any(t=>t==rows[2].Text)==open && !pop.TestPainted.Any(t=>t==rows[3].Text) && pop.TestPainted.Any(t=>t.Contains(Words.BiggestHitsNote))==open,"the panel shows one hit, the details show every one that changes "+lang+open);
             check(!pop.TestPainted.Contains(Words.AfterSwap),"what is written under a number is not told twice "+lang+open);
         }
+        Lost(folder,app,check,lang);
+        app.TestSuggest([ring],[card]);
         foreach(bool small in new[]{false,true}){
             app.S.CompactView=small;
             using var home=new Home(app,0);

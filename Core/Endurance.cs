@@ -89,6 +89,10 @@ public sealed record Endurance(string Key,double Before,double After) {
     // The element that will kill the character first. Null when the swap hardly touches it. Chaos has its own place in the details.
     public static Endurance? Weakest(IReadOnlyList<Endurance> rows)=>
         rows.Count(r=>r.Key!="Chaos res")==3 && rows.Where(r=>r.Key!="Chaos res").MinBy(r=>r.After) is {Matters:true} weak?weak:null;
+    // The element that stays the weakest although the swap does not touch it. The player should know where the danger still is.
+    public static Endurance? Still(IReadOnlyList<Endurance> rows)=>
+        rows.Count(r=>r.Key!="Chaos res")==3 && rows.Where(r=>r.Key!="Chaos res").MinBy(r=>r.After) is {Matters:false} weak?weak:null;
+    public string Now=>"≈"+Show(After);
     // One calculated line of the request.
     internal static string Context(Profile p,Item item,string slot){
         var rows=For(p,item,slot);

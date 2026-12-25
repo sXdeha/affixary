@@ -313,6 +313,9 @@ internal static class Obsidian
         var gains = ParseSide(reply.Gains, true);
         var losses = ParseSide(reply.Losses, false);
         var rows = new List<DeltaRow>(maxRows);
+        // What speaks against an item that is turned down comes first and gets the larger half.
+        bool against = LossesFirst(reply);
+        if (against) (gains, losses) = (losses, gains);
         if (balanceSides && gains.Count > 0 && losses.Count > 0 && maxRows >= 2)
         {
             // Each side gets half of the rows. What one side does not need goes to the other.
@@ -323,6 +326,21 @@ internal static class Obsidian
         }
         foreach (var g in gains) { if (rows.Count >= maxRows) break; rows.Add(g); }
         foreach (var l in losses) { if (rows.Count >= maxRows) break; rows.Add(l); }
+        return rows;
+    }
+
+    internal static bool LossesFirst(LootReply r) => r.Verdict is "KORU" or "PASS" && r.LocalGuard is not { Length: > 0 } && r.Out is not { Upgrade: true } && r.With == null;
+    // Armour that comes for Evasion is read together. seen are the rows above the table, the other half of a pair follows them at once.
+    internal static List<DeltaRow> Paired(List<DeltaRow> rows, IReadOnlyList<DeltaRow>? seen = null)
+    {
+        DeltaRow? One(IEnumerable<DeltaRow> from, string name) => from.FirstOrDefault(r => r.Label == name);
+        foreach (var (name, other) in new[] { ("Armour", "Evasion"), ("Evasion", "Armour") })
+        {
+            if (One(rows, other) is not { } late) continue;
+            if (seen != null && One(seen, name) is { } above && above.Positive != late.Positive) { rows.Remove(late); rows.Insert(0, late); return rows; }
+            if (One(rows, name) is not { } first || first.Positive == late.Positive || rows.IndexOf(first) > rows.IndexOf(late)) continue;
+            rows.Remove(late); rows.Insert(rows.IndexOf(first) + 1, late); return rows;
+        }
         return rows;
     }
 
