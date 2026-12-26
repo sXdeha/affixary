@@ -48,7 +48,7 @@ public sealed class ReviewLog {
     static string Digest(object value)=>Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
     // Dates of identical slot rechecks and private notes have no bearing on comparison.
     public static string BuildKey(Profile p)=>Digest(new{
-        version=17,gems=p.Skills.Select(g=>p.GemSeen.GetValueOrDefault(g.Name)>=p.EffectiveLevel),pool=p.Carried.OrderBy(x=>x.Key,StringComparer.Ordinal),phase=p.TargetBuild?.ResolveProgression(p),p.Act,p.Focus,p.SelectedSkill,p.SheetLevel,p.SheetAt,p.MemoryId,p.Class,p.Ascendancy,Plan=p.PlanPending?null:p.PlanKey,p.Set,p.EffectiveLevel,p.Estimated,p.Cap,
+        version=19,gems=p.Skills.Select(g=>p.GemSeen.GetValueOrDefault(g.Name)>=p.EffectiveLevel),pool=p.Carried.OrderBy(x=>x.Key,StringComparer.Ordinal),phase=p.TargetBuild?.ResolveProgression(p),p.Act,p.Focus,p.SelectedSkill,p.SheetLevel,p.SheetAt,p.MemoryId,p.Class,p.Ascendancy,Plan=p.PlanPending?null:p.PlanKey,p.Set,p.EffectiveLevel,p.Estimated,p.Cap,
         target=p.TargetBuild is {HasData:true} tb?tb.Digest():null,
         stats=p.Totals.OrderBy(x=>x.Key,StringComparer.Ordinal),skills=p.Skills.OrderBy(x=>x.Name,StringComparer.Ordinal).Select(Gem.Identity),
         gear=LiveBuild.SlotsFor(p).Select(slot=>new{slot,raw=p.Gear.GetValueOrDefault(slot),source=p.Sources.GetValueOrDefault(slot)})

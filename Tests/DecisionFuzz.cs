@@ -147,6 +147,16 @@ static class DecisionFuzz {
             if(!p.Totals.TryGetValue(k,out int total))continue;
             double now=total-Lost(k)+swaps.Sum(x=>x.Value[k]-(p.At(x.Key)?[k]??0));
             if(heavy && total<p.Cap && 100-now>=1.25*(100-total))return $"{k} drops far, {total} to {now}";
+            // User decision, 26 December 2026: one item may take a Resistance below the cap when the character lasts longer with it.
+            // Counted here with products of what gets through, on its own and without asking the application.
+            if(total>=p.Cap && now<p.Cap && !heavy && Item.Res.All(p.Totals.ContainsKey) && p.Totals.GetValueOrDefault("Life")>0){
+                double Gain(string x)=>swaps.Sum(y=>y.Value[x]-(p.At(y.Key)?[x]??0))-Lost(x);
+                double Through(string x,bool then)=>100-Math.Min(p.Cap,p.Totals[x]+(then?Gain(x):0));
+                double had=p.Totals["Life"]+p.Totals.GetValueOrDefault("ES"),has=had+Gain("Life")+Gain("ES");
+                double before=1,later=1;foreach(string x in Item.Res){before*=Through(x,false);later*=Through(x,true);}
+                bool hole=Item.Res[..3].Max(x=>Through(x,true))>=1.25*Item.Res[..3].Max(x=>Through(x,false));
+                if(has>0 && !hole && Math.Pow(has/had,4)*before>=later*(1-1e-9))continue;
+            }
             if(total>=p.Cap && now<p.Cap)return $"{k} falls below the cap, {total} to {now}";
         }
         return null;

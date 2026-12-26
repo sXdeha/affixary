@@ -304,6 +304,9 @@ internal static class Showcase
             var heavy = new LootReply("Dire Edge", "KORU", "", "+108 Weapon DPS, +5 Life per Enemy hit", "10% Base Critical Hit Chance, 27 Life per Enemy killed") { Slot = both, Candidate = 1, Certainty = .98, Out = new("DISENCHANT", "Regal Shard", false) };
             using (var pop = new Popup(app, Compare.All(app.P, great).First(r => r.Slot == both), "GPT  /  ", [heavy]) { TestOffscreen = true })
             using (var card = pop.Whole(144)) card.Save(Path.Combine(folder, "card-both.png"), ImageFormat.Png);
+            var longer = new LootReply("Dire Edge", "KORU", "", "+20% Spell chance for 2 extra Projectiles", "15% Skill Movement Penalty reduction, 12% Cold Resistance") { Slot = both, Candidate = 1, Certainty = .98, Out = new("DISENCHANT", "Regal Shard", false) };
+            using (var pop = new Popup(app, Compare.All(app.P, great).First(r => r.Slot == both), "GPT  /  ", [longer]) { TestOffscreen = true })
+            using (var card = pop.Whole(144)) card.Save(Path.Combine(folder, "card-long.png"), ImageFormat.Png);
             Look("card-both");
             File.WriteAllLines(Path.Combine(folder, "cuts.txt"), cuts.Distinct());
         }

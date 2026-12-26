@@ -38,7 +38,7 @@ public static class ChatDraft
     public static bool Percent(string key)=>key.EndsWith('%') || Item.Res.Contains(key) || key is "Crit bonus" or "Base crit" or "Attack Critical Damage Bonus" ||
         key.StartsWith("Maximum ",StringComparison.Ordinal) && key.Contains("Resistance");
     internal static bool Folded(string key)=>key=="APS" || Item.Types.Contains(key);
-    static readonly string[] DeltaKeys=[..Item.Attr,..Item.Res,"Life","Mana","Spirit","Armour","Evasion","ES","ES %",
+    public static readonly IReadOnlyList<string> DeltaKeys=[..Item.Attr,..Item.Res,"Life","Mana","Spirit","Armour","Evasion","ES","ES %",
         "Accuracy","Move %","Attack %","Cast %","Crit %","Crit bonus",
         "Added Physical","Added Cold","Added Fire","Added Lightning","Added Chaos",
         "Physical %","Elemental %","Lightning %","Chaos %","Projectile %","Melee %","Damage %","Attack Critical Hit Chance %","Attack Critical Damage Bonus","Bow Damage %",..CasterMods.Keys];

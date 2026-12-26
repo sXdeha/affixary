@@ -87,7 +87,7 @@ internal static class Loadout {
             if(!ResistanceRisk.Known(p,key))continue;
             int total=p.Totals[key];
             int after=(int)Math.Floor(total+Change(key));
-            if(ResistanceRisk.Loses(p,total,after,!firm) && !ResistanceRisk.Shifted(p,key,Change))return ResistanceRisk.Describe(p,key,total,after,true,!firm);
+            if(ResistanceRisk.Loses(p,total,after,!firm) && !ResistanceRisk.Shifted(p,key,Change,true))return ResistanceRisk.Describe(p,key,total,after,true,!firm);
         }
         return null;
     }

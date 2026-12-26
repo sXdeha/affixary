@@ -97,12 +97,28 @@ internal static class ResistanceRisk
         if(after>=total || after-(p.Estimated && reserve?Reserve:0)>=p.Cap)return false;
         return total>=p.Cap || 100-after>=MoreDamage*(100-total);
     }
-    // Below the cap a loss is no harm by itself when the same swap lifts the weakest element and the total stays.
-    internal static bool Shifted(Profile p,string key,Func<string,double> change){
+    // Below the cap a loss is also no harm by itself when the same swap lifts the weakest element and the total stays.
+    internal static bool Shifted(Profile p,string key,Func<string,double> change,bool together=false){
+        if(!together && Repaid(p,change))return true;
         if(key=="Chaos res" || p.Totals.GetValueOrDefault(key)>=p.Cap || !Item.Res[..3].All(k=>Known(p,k)))return false;
         double Now(string k)=>Math.Min(p.Cap,p.Totals[k]);
         double Then(string k)=>Math.Min(p.Cap,p.Totals[k]+change(k));
         return Item.Res[..3].Min(Then)>=Item.Res[..3].Min(Now) && Item.Res[..3].Sum(Then)>=Item.Res[..3].Sum(Now);
+    }
+    // 1.22.0. The same swap may give back more than it takes. Then the loss alone does not decide and the answer of the model stands.
+    // Counted as hits survived, on average over the three elements and Chaos, with Life and Energy Shield as one pool.
+    // The weakest element must not become a hole, by the same measure that makes a loss large. Only a confirmed sheet is good enough for this.
+    // This holds for a Resistance at the cap too, by the decision of the player. Two items worn together keep the stricter rule.
+    static bool Repaid(Profile p,Func<string,double> change){
+        if(p.Estimated || !Item.Res.All(k=>p.Totals.ContainsKey(k)))return false;
+        double Now(string k)=>Math.Min(p.Cap,p.Totals[k]);
+        double Then(string k)=>Math.Min(p.Cap,p.Totals[k]+change(k));
+        if(100-Item.Res[..3].Min(Then)>=MoreDamage*(100-Item.Res[..3].Min(Now)))return false;
+        double pool=p.Totals.GetValueOrDefault("Life")+p.Totals.GetValueOrDefault("ES"),more=change("Life")+change("ES");
+        // Without the total a gain counts for nothing and a loss cannot be weighed.
+        if(p.Totals.GetValueOrDefault("Life")<=0){if(more<0)return false;more=0;pool=1;}
+        if(pool+more<=0)return false;
+        return Math.Log((pool+more)/pool)+Item.Res.Average(k=>Math.Log((100-Now(k))/(100-Then(k))))>=0;
     }
     internal static string Describe(Profile p,string key,int total,int after,bool together=false,bool reserve=true){
         string stat=ChatDraft.StatName(key);
@@ -124,7 +140,7 @@ public sealed record SwapProjection(SheetChange[] Changes,string[] Unknown,strin
         var changes=new List<SheetChange>();
         var unknown=new List<string>();
         string guard="";
-        bool partial=old.Unknown.Count!=0 || next.Unknown.Count!=0;
+        bool partial=old.Unsettled || next.Unsettled;
         // An unread line hides a resistance only when it speaks of resistances.
         bool hidden=old.Unknown.Concat(next.Unknown).Any(l=>l.Contains("Resist",StringComparison.OrdinalIgnoreCase));
         bool stale=p.Estimated;

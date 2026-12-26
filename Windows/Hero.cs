@@ -229,8 +229,13 @@ internal sealed partial class Sheet
     internal static string Brief(string label, int step)
     {
         label = label.Replace("Critical Hit Chance", "Crit Chance").Replace("Critical Damage", "Crit Damage").Replace(" per second", "/s").Replace("Regeneration", "Regen");
-        return step < 2 ? label : label.Replace(" per Enemy killed", " on Kill").Replace(" per Enemy hit", " on Hit").Replace("Resistance", "Res").Replace("Rarity of Items found", "Item Rarity")
-            .Replace("Armour applied to Elemental Damage", "Elemental Armour").Replace(" Magnitude", "").Replace(" Damage", " Dmg").Replace("Dmg Bonus", "Dmg").Replace(" from Evasion", "").Replace("Projectile", "Proj.");
+        label = step < 2 ? label : label.Replace(" per Enemy killed", " on Kill").Replace(" per Enemy hit", " on Hit").Replace("Resistance", "Res").Replace("Rarity of Items found", "Item Rarity")
+            .Replace("Armour applied to Elemental Damage", "Elemental Armour").Replace(" Magnitude", "").Replace(" Damage", " Dmg").Replace("Dmg Bonus", "Dmg").Replace(" from Evasion", "").Replace("Projectiles", "Proj.").Replace("Projectile", "Proj.");
+        // Only for the longest names, when even the shorter ones do not fit beside each other.
+        return step < 3 ? label : label.Replace("Dmg over Time Multiplier", "DoT Multi").Replace("Dmg over Time", "DoT").Replace("Skill Movement Penalty reduction", "Move Penalty reduced").Replace("Spell chance for 2 extra Proj.", "Spell +2 Proj. chance")
+            .Replace("Dmg as Extra", "Extra").Replace("Damage as Extra", "Extra").Replace("Attack and Cast Speed", "Atk/Cast Speed").Replace("Attack Crit", "Atk Crit").Replace("Reservation Efficiency", "Reservation Eff.").Replace("Immobilisation", "Immob.").Replace("charges per Second", "charges/s")
+            .Replace("Physical", "Phys").Replace("Elemental", "Ele").Replace("Maximum", "Max").Replace("maximum", "Max").Replace("Energy Shield", "ES").Replace("Recharge Rate", "Recharge").Replace(" Regen Rate", " Regen").Replace(" Duration reduction", " Duration").Replace("Recovery from Flasks", "from Flasks")
+            .Replace("Charge chance", "Charge").Replace("Extra Endurance", "Endurance").Replace("Extra Frenzy", "Frenzy").Replace("Extra Power", "Power").Replace("Atk/Cast Speed", "Atk/Cast").Replace("Proj. chance", "Proj.").Replace("Enemy Crit Dmg reduction", "less Enemy Crit Dmg").Replace("Move Penalty reduced", "less Move Penalty").Replace("Immob. Buildup", "Immob.").Replace("Reservation Eff.", "Reservation").Replace("Spell Extra ", "Spell +");
     }
     #if VERIFY_UI
     // The names that would end in three dots.
@@ -256,7 +261,8 @@ internal sealed partial class Sheet
         {
             int[] Needs() => [.. cells.Select(c => Math.Max(76, Math.Max(Measure(c.Value, size, true), Measure(c.Label, label)) + 14))];
             int room = Math.Max(80 * cells.Count, maxW); var needs = Needs();
-            for (int step = 1; step <= 2 && needs.Sum() > room; step++) { cells = [.. cells.Select(c => (c.Value, Brief(c.Label, step), c.Ink))]; needs = Needs(); }
+            for (int step = 1; step <= 3 && needs.Sum() > room; step++) { cells = [.. cells.Select(c => (c.Value, Brief(c.Label, step), c.Ink))]; needs = Needs(); }
+            if (needs.Sum() > room) { label = 10; needs = Needs(); }
             // What is left over is shared, what is missing is taken from the widest.
             for (int left = room - needs.Sum(); left > 0; left--) needs[Array.IndexOf(needs, needs.Min())]++;
             for (int more = needs.Sum() - room; more > 0; more--) needs[Array.IndexOf(needs, needs.Max())]--;

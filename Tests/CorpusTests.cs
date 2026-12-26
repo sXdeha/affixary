@@ -101,8 +101,10 @@ static class CorpusTests {
         held.Totals=new(){["Str"]=50,["Fire res"]=80};held.SheetAt=DateTimeOffset.UtcNow;held.SheetLevel=60;held.SheetDerived=false;
         held.Record("Amulet",Make("Amulets","+9 to Strength\n30% increased effect of Arcane Surge on you\n+2% to Maximum Fire Resistance"),true);
         check(held.Totals.GetValueOrDefault("Str")==54 && held.Totals.GetValueOrDefault("Fire res")==80,"read effects keep unrelated sheet totals");
-        // Conditions and penalties must stay unread.
-        foreach(var line in new[]{"30% increased Spell Damage while on Full Energy Shield","20% reduced Spell Damage","Minions deal 40% increased Damage while you are Shocked",
+        // A penalty is read as what it takes away.
+        foreach(var (line,key,value) in new[]{("20% reduced Spell Damage","Spell Damage %",-20),("10% reduced Movement Speed","Move %",-10),("-15 to Strength","Str",-15),("-30 to maximum Life","Life",-30)})Stat("Rings",line,key,value);
+        // Conditions must stay unread.
+        foreach(var line in new[]{"30% increased Spell Damage while on Full Energy Shield","Minions deal 40% increased Damage while you are Shocked",
             "Adds 20 to 10 Cold Damage to Spells","Adds 1 to 2 Holy Damage to Spells","-5% to all Elemental Resistances of Minions","20% increased Spirit"})
             check(Make("Rings",line).Unknown.Count==1,"stays unread: "+line);
 

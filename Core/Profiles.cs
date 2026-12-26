@@ -115,6 +115,7 @@ internal static class SheetEffect
     static readonly (string Key,System.Text.RegularExpressions.Regex Word)[]
         Elements=[..Item.Res.Select(k=>(k,new System.Text.RegularExpressions.Regex(@"\b"+k.Split(' ')[0]+@"\b",Any)))],
         Stats=[("Str",new(@"\bStrength\b",Any)),("Dex",new(@"\bDexterity\b",Any)),("Int",new(@"\bIntelligence\b",Any))];
+    internal static bool Touches(string line)=>Inherent.Of(line)=="" && Harmless.Replace(line,"") is var rest && (Broad.IsMatch(rest) || Attribute.IsMatch(rest) || Resist.IsMatch(rest) || Stats.Any(x=>x.Word.IsMatch(rest)));
     internal static HashSet<string> Unclear(Item item){
         var keys=new HashSet<string>();
         // A granted Purity aura raises Resistance while its Spirit is reserved.

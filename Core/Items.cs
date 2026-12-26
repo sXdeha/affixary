@@ -36,7 +36,7 @@ public sealed class Item
     public bool Vendor;
     internal Item Copy(){
         var clone=(Item)MemberwiseClone();
-        clone.Stats=new(Stats);clone.Needs=new(Needs);clone.Unknown=[..Unknown];clone.Grants=[..Grants];
+        clone.Stats=new(Stats);clone.Needs=new(Needs);clone.Unknown=[..Unknown];clone.Grants=[..Grants];clone.Lines=[..Lines];
         return clone;
     }
     public string Price=>VendorOffer.Price(Raw);
@@ -45,6 +45,12 @@ public sealed class Item
     public Dictionary<string,int> Needs = new();
     public List<string> Unknown = new();
     public List<string> Grants = new();
+    // Every modifier line without its markers, read or not.
+    public List<string> Lines = new();
+    // Lines whose effect has no stat. The game data tells them from text that was copied wrong.
+    public IEnumerable<string> Effects=>Unknown.Where(l=>Raw.Contains(l,StringComparison.Ordinal)).Select(Reader.Clean);
+    // What may still hide a total. A line of the game that speaks of no total hides none.
+    public bool Unsettled=>Unknown.Any(l=>!Raw.Contains(l,StringComparison.Ordinal) || !GameLines.Knows(Reader.Clean(l)) || SheetEffect.Touches(Reader.Clean(l)));
     // Fractured and desecrated modifiers appear as a line marker or, with advanced descriptions, as a header.
     public bool Special=>Array.Exists(SpecialMarks,m=>Raw.Contains(m,StringComparison.OrdinalIgnoreCase));
     static readonly string[] SpecialMarks=["(fractured)","(desecrated)","{ Fractured ","{ Desecrated ","Fractured Item"];
@@ -110,9 +116,7 @@ public static class Reader
                 if(line.StartsWith("{ Suffix")) i.Suffixes++;
                 continue;
             }
-            string l=Regex.Replace(line,@"\((?:augmented|implicit|rune|enchant|crafted|corrupted|fractured|desecrated|sanctified|mirrored|unmet|fire|cold|lightning|chaos|physical|\d+(?:\.\d+)?\s*[-–]\s*\d+(?:\.\d+)?)\)","",RegexOptions.IgnoreCase).Trim();
-            // A removed marker leaves two spaces, as in "36 (augmented) Dex".
-            while(l.Contains("  "))l=l.Replace("  "," ");
+            string l=Clean(line);
             if(l=="Corrupted"){i.Corrupt=true;continue;}
             if(l=="Unidentified" || Rx(l,@"^Unidentified \(Tier \d{1,2}\)$").Success){i.Unidentified=true;continue;}
             if(l is "Requirements:" or "Requires:" or "Mirrored" or "Sanctified" or "Split" or "Fractured Item")continue;
@@ -156,6 +160,7 @@ public static class Reader
                 }
                 continue;
             }
+            i.Lines.Add(l);
             if(!Mod(i,l)) i.Unknown.Add(line);
         }
         if(i.Ilvl is <1 or >100 || i.Level>100 || i["APS"]>20 || i.Sockets>12 || i.Quality>100)throw Bad();
@@ -163,6 +168,12 @@ public static class Reader
         if(i.Weapon && i.Kind is not ("Wand" or "Staff" or "Sceptre") && (i["APS"]<=0 || i.Hit<=0)) i.Unknown.Add("Incomplete attack values");
         if(i.Rarity is "Magic" or "Rare" && !i.Unidentified && raw.Split("Item Level:").Last().Split('\n').Skip(1).All(l=>l.Trim().Length==0||l.StartsWith("----"))) i.Unknown.Add("Missing modifiers");
         return i;
+    }
+    internal static string Clean(string line){
+        string l=Regex.Replace(line,@"\((?:augmented|implicit|rune|enchant|crafted|corrupted|fractured|desecrated|sanctified|mirrored|unmet|fire|cold|lightning|chaos|physical|\d+(?:\.\d+)?\s*[-–]\s*\d+(?:\.\d+)?)\)","",RegexOptions.IgnoreCase).Trim();
+        // A removed marker leaves two spaces, as in "36 (augmented) Dex".
+        while(l.Contains("  "))l=l.Replace("  "," ");
+        return l;
     }
     static FormatException Bad()=>new("Copy one complete English item with Ctrl+C, including Item Level.");
     static bool Requirement(Item i,string s)
@@ -190,7 +201,7 @@ public static class Reader
                 if((m.Groups[2].Value=="all Elemental" && key!="Chaos res") || l.Contains(key.Split(' ')[0])) i.Add(key,N(m.Groups[1].Value));
             return true;
         }
-        m=Rx(l,@"^\+?(\d{1,5})%? to (.+)$");
+        m=Rx(l,@"^([+-]?\d{1,5})%? to (.+)$");
         if(m.Success){
             int n=N(m.Groups[1].Value); string t=m.Groups[2].Value;
             if(t=="all Attributes"){ foreach(string k in Item.Attr)i.Add(k,n);return true; }
@@ -203,12 +214,12 @@ public static class Reader
             var skill=Rx(t,@"^Level of all (?:(Melee|Projectile|Lightning|Chaos|Attack|Dagger|Bow|Spell|Minion|Trap|Fire|Cold|Physical|Elemental|Quarterstaff|Crossbow|Spear|Mace|Sword|Axe|Claw)( Spell)?\s+)?Skills$");
             if(skill.Success){i.Add((skill.Groups[1].Success?skill.Groups[1].Value:"All")+(skill.Groups[2].Success?" Spell":"")+" levels",n);return true;}
         }
-        m=Rx(l,@"^(\d{1,4})% increased (.+)$");
-        if(m.Success && Inc.TryGetValue(m.Groups[2].Value,out string? inc)){
+        m=Rx(l,@"^(\d{1,4})% (increased|reduced) (.+)$");
+        if(m.Success && Inc.TryGetValue(m.Groups[3].Value,out string? inc)){
             // Local rolls are already included in displayed item properties.
             if(i.Weapon && inc is "Attack %" or "Physical %" or "Crit %")return true;
             if(i.Armour && inc is "Armour %" or "Evasion %" or "ES %")return true;
-            i.Add(inc,N(m.Groups[1].Value));return true;
+            i.Add(inc,m.Groups[2].Value.Equals("reduced",StringComparison.OrdinalIgnoreCase)?-N(m.Groups[1].Value):N(m.Groups[1].Value));return true;
         }
         m=Rx(l,@"^(\d{1,4})% increased Attack and Cast Speed$");
         if(m.Success && !i.Weapon){i.Add("Attack %",N(m.Groups[1].Value));i.Add("Cast %",N(m.Groups[1].Value));return true;}
@@ -235,6 +246,7 @@ public static class Reader
         }
         if(i.Armour && Rx(l,@"^\d+% increased (Armour|Evasion(?: Rating)?) and (Evasion(?: Rating)?|Energy Shield)$").Success)return true;
         if(i.Armour && Rx(l,@"^\d+% increased (?:Armour, Evasion and Energy Shield|Defences)$").Success)return true;
+        if(i["Runic Ward"]>0 && Rx(l,@"^\d+% increased Runic Ward$").Success)return true;
         // The displayed Block chance already includes its own increase.
         if(i["Block %"]>0 && Rx(l,@"^\d{1,3}% increased Block chance$").Success)return true;
         m=Rx(l,@"^(?:Regenerate )?(\d{1,4}(?:\.\d+)?) Life (?:Regeneration )?per second$");

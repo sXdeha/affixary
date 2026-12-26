@@ -99,15 +99,27 @@ public static class SpiritSense {
     }
     // The same knowledge as one calculated line of the request.
     public static string Context(Profile p,Item item,string slot){
-        int change=(int)Change(p,item,slot);
+        return Line(p,(int)Change(p,item,slot),!p.Estimated && p.Totals.TryGetValue("Spirit",out int total)?total:null,slot);
+    }
+    // The same swap seen from the item that would come back, with the Spirit that is known now.
+    internal static string Back(Profile p,Item item,string slot){
+        int change=(int)Change(p,item,slot);bool en=Prompts.English;
+        try{Prompts.English=true;return Line(p,-change,!p.Estimated && p.Totals.TryGetValue("Spirit",out int total)?total+change:null,slot);}finally{Prompts.English=en;}
+    }
+    static string Line(Profile p,int change,int? known,string slot){
         if(change==0)return "";
-        bool en=Prompts.English;
+        bool en=Prompts.English;int used=Reserved(p);bool active=used>0 && Active(p);
+        // Which side of the swap leaves a recorded buff without its Spirit.
+        bool ends=active && known is int now && used<=now && used>now+change,returns=active && known is int low && used>low && used<=low+change;
         var b=new System.Text.StringBuilder("Spirit "+slot+": "+change.ToString("+0;-0",CultureInfo.InvariantCulture));
-        if(!p.Estimated && p.Totals.TryGetValue("Spirit",out int total))b.Append(CultureInfo.InvariantCulture,$" ({total} -> {total+change})");
+        if(known is int total)b.Append(CultureInfo.InvariantCulture,$" ({total} -> {total+change})");
         b.Append(en?". Spirit keeps permanent buffs and minions active, most buffs reserve 30, some 60 or 100.":". Spirit kalıcı buff'ları ve minion'ları açık tutar, çoğu buff 30, bazıları 60 veya 100 ister.");
-        if(change>=Buff)b.Append(en?$" Room for {change/Buff} more buff{(change/Buff==1?"":"s")} at 30, but only if further buff gems are added. Spirit that nothing reserves usually gives no benefit.":$" 30'luk {change/Buff} buff'a daha yer açılır, ama yalnız yeni buff gem'i eklenirse. Hiçbir şeyin tutmadığı Spirit genelde fayda sağlamaz.");
-        if(Reserved(p) is >0 and var used)b.Append(!Active(p)?en?" Recorded skills that hold Spirit, not all of them can be active: ":" Spirit tutan kayıtlı skill'ler, hepsi aynı anda açık olamaz: ":
+        if(change>=Buff && !returns)b.Append(en?$" Room for {change/Buff} more buff{(change/Buff==1?"":"s")} at 30, but only if further buff gems are added. Spirit that nothing reserves usually gives no benefit.":$" 30'luk {change/Buff} buff'a daha yer açılır, ama yalnız yeni buff gem'i eklenirse. Hiçbir şeyin tutmadığı Spirit genelde fayda sağlamaz.");
+        if(used>0)b.Append(!active?en?" Recorded skills that hold Spirit, not all of them can be active: ":" Spirit tutan kayıtlı skill'ler, hepsi aynı anda açık olamaz: ":
             en?$" Tracked skills reserve at least {used}: ":$" Kayıtlı skill'ler en az {used} tutuyor: ").Append(string.Join(", ",Held(p).Select(g=>g.Name))).Append('.');
+        if(ends)b.Append(en?" There is not enough left for all of them, so at least one turns off.":" Kalan hepsine yetmez, en az biri kapanır.");
+        else if(returns)b.Append(en?" They need this Spirit, without it at least one of them is off.":" Bu Spirit'e ihtiyaçları var, olmazsa en az biri kapalı kalır.");
+        else if(active && known is int rest && change<0 && used<=rest+change)b.Append(en?" What is left is enough for all of them.":" Kalan hepsine yeter.");
         return b.ToString();
     }
 }
@@ -163,6 +175,24 @@ public static class HandSwap {
         string lost=string.Join(", ",other.Stats.Where(x=>x.Value>0).Select(x=>ChatDraft.StatName(x.Key)+" -"+x.Value.ToString("0.##",CultureInfo.InvariantCulture)));
         return $"Both hands: wearing it in {slot} also takes off {other.Name}"+(lost==""?".":$" ({lost}).");
     }
+    // The swapped question: the weapon for both hands is worn, and what it took off comes back together with the other weapon.
+    internal static string Back(Profile p,Item next,string slot){
+        if(Falls(p,next,slot) is not Item other || p.ReadSlot(slot) is not Item worn)return "";
+        string gained=string.Join(", ",other.Stats.Where(x=>x.Value>0 && !(other.Weapon && ChatDraft.Folded(x.Key))).Select(x=>ChatDraft.StatName(x.Key)+" +"+x.Value.ToString("0.##",CultureInfo.InvariantCulture)));
+        string text=$"Both hands: {next.Name} holds both hands. Wearing {worn.Name} instead also brings back {other.Name} in {p.Partner(slot)}"+(gained==""?".":$" ({gained}).");
+        var rows=Endurance.For(p,next,slot);
+        string Number(double hit)=>(Math.Round(hit/10)*10).ToString("0",CultureInfo.InvariantCulture);
+        return rows.Length==0?text:text+"\nLargest single hit survived with both, estimated from Life, Energy Shield and Resistances: "+string.Join(", ",rows.Select(r=>$"{r.Name} {Number(r.After)} -> {Number(r.Before)}"))+".";
+    }
+    // Takes the item of the other hand out of a copy of the character, with everything it gave.
+    internal static void Release(Profile twin,string partner,Item other,(double Life,double Shield)? pool){
+        twin.Gear.Remove(partner);twin.Sources.Remove(partner);twin.SeenAt.Remove(partner);twin.Changes.Clear();
+        var unclear=SheetEffect.Unclear(other);
+        foreach(string key in twin.Totals.Keys.ToArray())
+            if(!other.Unidentified && !unclear.Contains(key))twin.Totals[key]-=(int)other[key];else twin.Totals.Remove(key);
+        twin.Carried.Clear();
+        if(pool is {} then){twin.Carried["Life"]=(int)Math.Round(then.Life);twin.Carried["ES"]=(int)Math.Round(then.Shield);}
+    }
 }
 
 // 1.15.1. Two items of one kind, compared line by line. It holds only when every line of both was read, so nothing is guessed.
@@ -170,7 +200,7 @@ public static class Dominance {
     // 1 when no line is lower and one is higher, -1 when no line is higher, 0 when each has its own advantage or a line is unclear.
     // The same values count as -1, because the swap would change nothing.
     public static int Of(Item? next,Item? worn){
-        if(!Clear(next) || !Clear(worn) || next!.Kind!=worn!.Kind)return 0;
+        if(!Clear(next) || !Clear(worn) || next!.Kind!=worn!.Kind || !Level(next,worn))return 0;
         bool higher=false,lower=false;
         foreach(string key in next.Stats.Keys.Union(worn.Stats.Keys)){
             higher|=next[key]>worn[key];lower|=next[key]<worn[key];
@@ -183,7 +213,9 @@ public static class Dominance {
     public static bool Wins(Profile p,Item next,string slot)=>Of(next,p.ReadSlot(slot))>0 &&
         Compare.All(p,next).FirstOrDefault(r=>r.Slot==slot) is {Gap:>.01};
     public static bool Same(Item next,Item worn)=>Of(next,worn)==-1 && Of(worn,next)==-1;
-    static bool Clear(Item? i)=>i is {Unidentified:false} && i.Rarity!="Unique" && i.Unknown.Count+i.Grants.Count==0;
+    static bool Clear(Item? i)=>i is {Unidentified:false} && i.Rarity!="Unique" && i.Effects.Count()==i.Unknown.Count;
+    // An effect without a stat is no difference when both items have the very same line.
+    static bool Level(Item a,Item b)=>a.Effects.Order(StringComparer.Ordinal).SequenceEqual(b.Effects.Order(StringComparer.Ordinal)) && a.Grants.Order(StringComparer.Ordinal).SequenceEqual(b.Grants.Order(StringComparer.Ordinal));
     internal static string Context(Item next,Item? worn,string slot)=>Of(next,worn) switch{
         1=>$"Line by line {slot}: no line of the candidate is lower, at least one is higher.",
         -1=>Same(next,worn!)?$"Line by line {slot}: both have the same values.":$"Line by line {slot}: no line of the candidate is higher, at least one is lower.",_=>""};

@@ -34,8 +34,37 @@ static class SenseTests {
     internal static void Run(Action<bool,string> check){
         bool english=Words.English;
         Words.Apply(new State{UiLanguage="en",ReplyLanguage="en"});
-        TwoSlots(check);Gems(check);Spirit(check);Classes(check);Upgrade(check);Explain(check);Losses(check);Rating(check);Gaps(check);
+        TwoSlots(check);Turned(check);Gems(check);Spirit(check);Classes(check);Upgrade(check);Explain(check);Losses(check);Rating(check);Gaps(check);
         Words.Apply(new State{UiLanguage=english?"en":"tr",ReplyLanguage=english?"en":"tr"});
+    }
+    // The swapped question has to describe the character that would really be left, see Trial/Sense.cs.
+    static void Turned(Action<bool,string> check){
+        string Input(string body)=>JsonDocument.Parse(body).RootElement.GetProperty("input").GetString()!;
+        string Row(string text,string start)=>text.Split('\n').FirstOrDefault(l=>l.StartsWith(start,StringComparison.Ordinal))??"";
+        Item Hammer(string kind,string name,string damage,int str)=>Reader.Parse($"Item Class: {kind}\nRarity: Rare\n{name}\nTest Base\n--------\nPhysical Damage: {damage}\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.20\n--------\nRequires: Level 40, {str} Str\n--------\nItem Level: 60\n--------\n20% increased Physical Damage");
+        var s=new State{UseApi=true,ProviderId="google"};
+        var p=Hero(60,"Warrior",2);p.Record("Main I",Hammer("One Hand Maces","Old Club","50-80",40));p.Record("Off I",Make("Shields","+80 to maximum Life\n+35% to Fire Resistance","Old Wall",shown:"Armour: 400"));Seal(p);
+        p.Totals["Fire res"]=76;p.Totals["ES"]=0;
+        var great=Hammer("Two Hand Maces","Great Ram","68-108",50);string gear=JsonSerializer.Serialize(p);
+        var turned=new UniversalRequest(p,s,DecisionModel.Id,[great]).Mirror(p,DecisionModel.Id,0,null)??new UniversalRequest(p,s,DecisionModel.Id,[great]).Mirror(p,DecisionModel.Id,0,Answer(.5,"Main_I",.9,"Off_I"));
+        check(turned is {Slot:"Main I"} && JsonSerializer.Serialize(p)==gear,"the swapped question about a great weapon is about the main hand and leaves the character alone");
+        string text=Input(turned!.Value.Body);
+        check(!text.Contains("Equipped Off I") && !text.Contains("Off Hand unknown") && text.Contains("Off Hand empty") && !text.Contains("Old Wall (") && text.Contains("Fire Resistance 41%"),"with a great weapon the shield is off, and so is what it gave: "+text);
+        check(!text.Contains("Delta (Off I") && !text.Contains("Fire Resistance -35") && Row(text,"Both hands:") is var both && both.Contains("brings back Old Wall in Off I") && both.Contains("Life +80") && both.Contains("Fire Resistance +35"),"the smaller weapon brings the shield back and does not cost it: "+Row(text,"Both hands:"));
+        check(Row(text,"Largest single hit survived with both") is {Length:>0} hit && System.Text.RegularExpressions.Regex.Match(hit,@"Fire (\d+) -> (\d+)") is {Success:true} m && int.Parse(m.Groups[2].Value)>2*int.Parse(m.Groups[1].Value),"and with it the hit that is survived: "+Row(text,"Largest single hit"));
+        check(!JsonDocument.Parse(turned.Value.Body).RootElement.GetProperty("questions").TryGetProperty("slot",out _) && DecisionModel.Share(p,p.At("Main I")!,"Main I",Answer(.8)) is >.79 and <.81,"no slot is asked where only one is meant, and the answer still counts");
+        // A plain swap of one hand stays the question it was.
+        var club=Hammer("One Hand Maces","New Club","60-90",40);
+        check(Input(new UniversalRequest(p,s,DecisionModel.Id,[club]).Mirror(p,DecisionModel.Id,0,Answer(.5,"Main_I",.9,"Off_I"))!.Value.Body) is var plain && plain.Contains("Equipped Off I") && !plain.Contains("Both hands: New"),"another weapon of one hand leaves the shield where it is");
+        // Spirit that recorded buffs need is no Spirit without a use, whichever item is asked about.
+        Profile Buffed(int spirit,params string[] gems){var h=Hero(53);h.Record("Body",Make("Body Armours","+35 to Spirit\n+40 to maximum Life","Old Ward",shown:"Evasion Rating: 80"));Seal(h);h.Totals["Spirit"]=spirit;foreach(string g in gems)h.Skills.Add(new Gem(g,10));return h;}
+        var next=Make("Body Armours","+85 to maximum Life","New Ward",shown:"Evasion Rating: 80");
+        (string There,string Back) Lines(Profile h){var r=new UniversalRequest(h,s,DecisionModel.Id,[next]);return (Row(Input(r.Prompt),"Spirit Body"),Row(Input(r.Mirror(h,DecisionModel.Id,0,null)!.Value.Body),"Spirit Body"));}
+        var tight=Lines(Buffed(95,"Herald of Ice","Wind Dancer","Ghost Dance"));var loose=Lines(Buffed(130,"Herald of Ice"));
+        check(tight.There.Contains("at least one turns off") && tight.Back.Contains("(60 -> 95)") && tight.Back.Contains("They need this Spirit") && !tight.Back.Contains("gives no benefit"),"used Spirit is told as needed from both sides: "+tight);
+        check(loose.There.Contains("enough for all of them") && loose.Back.Contains("Room for 1 more buff") && !loose.Back.Contains("They need"),"Spirit to spare is told as spare: "+loose);
+        var guess=Buffed(95,"Herald of Ice","Wind Dancer","Ghost Dance");guess.Totals.Remove("Spirit");
+        check(Lines(guess) is var open && !open.There.Contains("turns off") && !open.Back.Contains("They need"),"without a known total nothing is claimed");
     }
     // A ring that takes the Intelligence of a skill. The totals are carried over an earlier swap, as they are after every new item.
     static void Gems(Action<bool,string> check){
@@ -218,6 +247,10 @@ static class SenseTests {
         check(much.StartsWith("46 Life",StringComparison.Ordinal),"a shorter Ignite never stands before Life: "+much);
         string Json(string text)=>JsonSerializer.Serialize(new{text});
         check(DecisionModel.ReadExplanation(Json("Critical Hit Chance kaybı vuruşlarını zayıflatır. Critical Hit Chance azalıyor. Attack Speed bunu karşılamıyor."))=="Critical Hit Chance kaybı vuruşlarını zayıflatır. Attack Speed bunu karşılamıyor.","the same loss is not told twice");
+        check(DecisionModel.ReadExplanation(Json("Critical Hit Chance geliyor ama Attack Speed gidiyor. Attack Speed kaybı burada ağır basıyor. Attack Speed azalıyor."))=="Critical Hit Chance geliyor ama Attack Speed gidiyor. Attack Speed kaybı burada ağır basıyor.","the sentence that weighs what was only listed stays, once");
+        check(DecisionModel.ReadExplanation(Json("Attack Speed kaybı vuruşlarını yavaşlatır. Bu yüzden karar değişmiyor."))=="Attack Speed kaybı vuruşlarını yavaşlatır." && DecisionModel.ReadExplanation(Json("The missing Attack Speed slows you down. New Talons is turned down because of that."))=="The missing Attack Speed slows you down.","a sentence about the decision itself goes");
+        check(DecisionModel.ReadExplanation(Json("Your Resistances are capped, so giving up some Life is fine. A little Mana does not make up for that."))=="Your Resistances are capped, so giving up some Life is fine.","the example of the request is not told as an answer");
+        check(ask.Contains("A sentence that only repeats that is useless") && !ask.Contains("moment in a fight") && !ask.Contains("Bu yüzük Mana kazandırıyor"),"the request asks for the reason and no longer shows a list as its example");
         Words.Apply(new State{UiLanguage="en",ReplyLanguage="en"});
     }
     static void Explain(Action<bool,string> check){

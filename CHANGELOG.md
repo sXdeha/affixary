@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.22.0
+
+- **Every prefix and suffix counts.** All the regular ones are part of the comparison now, and so are many more implicit, corrupted and desecrated modifiers. Effects that are not a simple number show up on the card too, for example Culling Strike.
+- **It checks what your skills can use.** Record your skills and Affixary points out modifiers none of them benefits from, such as grenade bonuses without a grenade skill. Those are no longer named first.
+- **Fewer good items turned down.** Losing some Resistance, even below 75%, no longer means an automatic no when the same item gives back more defence than it takes.
+- **Penalties count.** A line like "10% reduced Movement Speed" is now read as a loss.
+- **Fairer verdicts on two-handed weapons.** Every item is judged from both sides. The second look left the shield or second weapon you would take off in place, which made two-handed weapons look better than they are.
+- **Spirit your buffs need counts as needed.** An item that takes it away no longer gets credit for "unused" Spirit.
+- **"See why" gives the reason.** It is asked for what decides the verdict, not for a second list of what the card already shows.
+- **The longest stat names fit too.** A few rare ones, such as Skill Movement Penalty reduction, could still end in three dots on the card. They are now written shorter, and "Projectiles" is no longer shortened to "Proj.s".
+
 ## 1.21.3
 
 - **Spirit warnings you can trust.** If you have more buff skills recorded than your Spirit can hold, the card no longer acts as if all of them were active.

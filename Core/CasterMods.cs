@@ -104,10 +104,75 @@ internal static class CasterMods
         ["Life Flasks gain # charges per Second"]="Life Flask charges per Second",
         ["Mana Flasks gain # charges per Second"]="Mana Flask charges per Second",
         ["Charms gain # charges per Second"]="Charm charges per Second",
+        // 1.22.0. Implicit, corrupted and desecrated modifiers.
+        ["Damage Penetrates #% Fire Resistance"]="Fire Penetration %",
+        ["Damage Penetrates #% Cold Resistance"]="Cold Penetration %",
+        ["Damage Penetrates #% Lightning Resistance"]="Lightning Penetration %",
+        ["Damage Penetrates #% Elemental Resistances"]="Elemental Penetration %",
+        ["Hits with this Weapon Penetrate #% Fire Resistance"]="Fire Penetration %",
+        ["Hits with this Weapon Penetrate #% Cold Resistance"]="Cold Penetration %",
+        ["Hits with this Weapon Penetrate #% Lightning Resistance"]="Lightning Penetration %",
+        ["+#% to all maximum Resistances"]="Maximum Resistances",
+        ["#% increased Melee Strike Range with this weapon"]="Melee Strike Range %",
+        ["Grants # Rage on Hit"]="Rage on hit",
+        ["# Life gained when you Block"]="Life on Block",
+        ["# Mana gained when you Block"]="Mana on Block",
+        ["Generate # Glory when you kill an enemy"]="Glory on kill",
+        ["+#% to maximum Block chance"]="Maximum Block Chance %",
+        ["+#% to Block chance"]="Extra Block Chance %",
+        ["#% chance to Maim on Hit"]="Maim Chance %",
+        ["Breaks # Armour on Hit"]="Armour Broken on hit",
+        ["Break Armour equal to #% of Physical Damage dealt"]="Armour Break by hit %",
+        ["Loads # additional bolts"]="Additional Bolts",
+        ["Grenade Skills have +# Cooldown Use"]="Grenade Cooldown Uses",
+        ["Grenade Skills have +# Cooldown Uses"]="Grenade Cooldown Uses",
+        ["Grenade Skills Fire # additional Projectiles"]="Grenade Projectiles",
+        ["#% increased Cooldown Recovery Rate for Grenade Skills"]="Grenade Recovery %",
+        ["Grenades have #% chance to activate a second time"]="Grenade second activation %",
+        ["Skills which create Fissures have a #% chance to create an additional Fissure"]="Extra Fissure chance %",
+        ["#% Surpassing chance for Slam Skills you use yourself to cause an Aftershock"]="Slam Aftershock chance %",
+        ["#% Surpassing chance for Mace Slam Skills you use yourself to cause an Aftershock"]="Slam Aftershock chance %",
+        ["#% increased Warcry Cooldown Recovery Rate"]="Warcry Recovery %",
+        ["#% increased Duration of Lightning Ailments"]="Lightning Ailment time %",
+        ["+# to Shade Limit"]="Shade Limit",
+        ["+# to Trap Limit"]="Trap Limit",
+        ["#% increased Cooldown Recovery Rate for throwing Traps"]="Trap Cooldown Recovery %",
+        ["Bow Attacks fire # additional Arrows"]="Bow extra Arrows",
+        ["Projectiles have #% chance to Chain an additional time from terrain"]="Terrain Chain chance %",
+        ["#% increased Quantity of Gold Dropped by Slain Enemies"]="Gold Quantity %",
+        ["Warcries Empower # additional Attacks"]="Warcry Empowered Attacks",
+        ["Empowered Attacks deal #% increased Damage"]="Empowered Attack Damage %",
+        ["Invocated Spells deal #% more Damage"]="Invocated Spell Damage %",
+        ["Companions deal #% increased Damage"]="Companion Damage %",
+        ["Companions have #% increased Attack Speed"]="Companion Attack Speed %",
+        ["#% increased bonuses gained from Shapeshifting forms"]="Shapeshift bonus %",
+        ["Remnants you create have #% increased effect"]="Remnant effect %",
+        ["#% increased Life Regeneration rate"]="Life Regeneration Rate %",
+        ["#% increased Spirit Reservation Efficiency of Skills"]="Spirit Reservation Efficiency %",
+        ["#% increased Magnitude of Shock you inflict"]="Shock Magnitude %",
+        ["Ignites you inflict deal Damage #% faster"]="Ignite speed %",
+        ["Bleeding you inflict deals damage #% faster"]="Bleeding speed %",
+        ["Hits have #% reduced Critical Hit Chance against you"]="Enemy Crit reduction %",
+        ["+#% of Armour also applies to Chaos Damage"]="Armour vs Chaos %",
+        ["#% chance for Flasks you use to not consume Charges"]="Flask Charges kept %",
+        ["#% chance for Charms you use to not consume Charges"]="Charm Charges kept %",
+        ["Charms applied to you have #% increased Effect"]="Charm effect %",
+        ["Attacks Gain #% of Damage as Extra Physical Damage"]="Attack Extra Physical %",
+        ["Attacks Gain #% of Damage as Extra Fire Damage"]="Attack Extra Fire %",
+        ["Attacks Gain #% of Damage as Extra Cold Damage"]="Attack Extra Cold %",
+        ["Attacks Gain #% of Damage as Extra Lightning Damage"]="Attack Extra Lightning %",
+        ["Attacks Gain #% of Damage as Extra Chaos Damage"]="Attack Extra Chaos %",
         ["#% increased Skill Effect Duration"]="Skill Effect Duration %",
         ["#% increased Cooldown Recovery Rate"]="Cooldown Recovery %",
         ["#% increased effect of Arcane Surge on you"]="Arcane Surge effect %",
         ["#% increased amount of Life Leeched"]="Life Leeched amount %"
+    };
+    // "An additional" is one.
+    static readonly Dictionary<string,string> One=new(StringComparer.OrdinalIgnoreCase) {
+        ["Bow Attacks fire an additional Arrow"]="Bow extra Arrows",
+        ["Loads an additional bolt"]="Additional Bolts",
+        ["Grenade Skills Fire an additional Projectile"]="Grenade Projectiles",
+        ["Warcries Empower an additional Attack"]="Warcry Empowered Attacks"
     };
     // A displayed defence of 1.0 gear. No local plan values it yet.
     const string Ward="Runic Ward";
@@ -118,15 +183,20 @@ internal static class CasterMods
     internal static readonly string[] Keys=[..Lines.Values,..Damage.Select(t=>"Spell Added "+t+" Damage"),..Damage.Select(t=>"Ally Added "+t+" Damage"),..Other.Values,Ward];
     static readonly HashSet<string> Known=[..Keys];
     static readonly HashSet<string> Rest=[..Other.Values,Ward];
-    internal static bool Has(string key)=>Known.Contains(key);
+    internal static bool Has(string key)=>Known.Contains(key) || GameLines.Names(key);
     internal static bool Casting(string key)=>Known.Contains(key) && !Rest.Contains(key);
 
     internal static bool Read(Item i,string line){
+        if(One.TryGetValue(line,out var single)){i.Add(single,1);return true;}
         var number=Number.Match(line);
         if(!number.Success)return false;
         string shape=line[..number.Index]+"#"+line[(number.Index+number.Length)..];
-        if(Lines.TryGetValue(shape,out var key) || Other.TryGetValue(shape,out key)){
+        if(Lines.TryGetValue(shape,out var key) || Other.TryGetValue(shape,out key) || (key=GameLines.Stat(shape))!=null){
             i.Add(key,double.Parse(number.Value,System.Globalization.CultureInfo.InvariantCulture));return true;
+        }
+        // "20% reduced Spell Damage" takes away what the increase gives.
+        if(shape.StartsWith("#% reduced ",StringComparison.OrdinalIgnoreCase) && Lines.TryGetValue("#% increased "+shape[11..],out key)){
+            i.Add(key,-double.Parse(number.Value,System.Globalization.CultureInfo.InvariantCulture));return true;
         }
         var range=Range.Match(line);
         if(!range.Success)return false;

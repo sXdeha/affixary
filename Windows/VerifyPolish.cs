@@ -605,6 +605,17 @@ internal static class VerifyPolish {
                         foreach(string cut in sheet.TestColumns([..new[]{a,b,c}.Select(k=>("+108",ChatDraft.StatName(k).TrimEnd('%',' '),Color.White))]))worst.Add(cut);
                     }
                 }
+                // Every name beside two usual ones, and the longest names among themselves.
+                string[] usual=["Life","Mana","Evasion","Armour","ES","Fire res","Cold res","Chaos res","Dex","Attack %","Move %","Crit %","Added Cold","Spirit"];
+                string[] every=[..ChatDraft.DeltaKeys.Concat(stats).Concat(GameLines.StatNames).Concat(["Extra chaos %","Thorns %","Lucky ambush","Life flask %","Mana flask %","Life leech %","Stun threshold","Poison duration reduction %","Maximum Lightning Resistance"]).Distinct()];
+                using(var sheet=new Sheet(96,Obsidian.Void,app.Fonts){W=440-2*Odak.Group}){
+                    void Try(params string[] keys){foreach(string cut in sheet.TestColumns([..keys.Select(k=>("+108",ChatDraft.StatName(k).TrimEnd('%',' '),Color.White))]))worst.Add(cut);}
+                    foreach(string k in every)for(int i=0;i<usual.Length;i++)for(int j=i+1;j<usual.Length;j++)if(k!=usual[i] && k!=usual[j])Try(k,usual[i],usual[j]);
+                    check(worst.Count==0,"every name of a stat fits beside two usual ones: "+string.Join(" / ",worst));
+                    string[] longest=[..every.OrderByDescending(k=>ChatDraft.StatName(k).Length).Take(24)];
+                    for(int i=0;i<longest.Length;i++)for(int j=i+1;j<longest.Length;j++)for(int k=j+1;k<longest.Length;k++)Try(longest[i],longest[j],longest[k]);
+                    check(!every.Any(k=>new[]{1,2,3}.Any(step=>Sheet.Brief(ChatDraft.StatName(k),step).Contains(".s"))),"no short name is broken");
+                }
                 check(worst.Count==0,"no name of a stat ends in three dots on the card: "+string.Join(" / ",worst));
                 pop.DismissPanel();check(Until(()=>pop.IsDisposed || !pop.Visible,2000) && Until(()=>!MotionClock.Active,1000),"nothing runs after the panel has gone");
             }

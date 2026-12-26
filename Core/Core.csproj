@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net10.0</TargetFramework><AssemblyName>Affixary.Core</AssemblyName></PropertyGroup>
-  <ItemGroup><Compile Remove="DesktopAsk.cs" /><EmbeddedResource Include="ModTiers.txt" LogicalName="Affixary.ModTiers.txt" /></ItemGroup>
+  <ItemGroup><Compile Remove="DesktopAsk.cs" /><EmbeddedResource Include="ModTiers.txt" LogicalName="Affixary.ModTiers.txt" /><EmbeddedResource Include="GameLines.txt" LogicalName="Affixary.GameLines.txt" /></ItemGroup>
 </Project>

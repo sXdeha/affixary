@@ -136,7 +136,18 @@ static class GuardTests {
         p.Totals["Fire res"]=45;p.Totals["Cold res"]=45;
         check(Ask(p,next,.9) is {Verdict:"KORU",LocalGuard:not null},"a loss that opens a new hole is not");
         p.Totals["Fire res"]=10;p.Totals["Cold res"]=80;
-        check(Ask(p,next,.9) is {Verdict:"KORU",LocalGuard:not null},"a Resistance at the cap stays protected");
+        check(Ask(p,next,.9) is {Verdict:"KORU",LocalGuard:not null},"a Resistance at the cap stays protected when the swap does not repay it");
+        // 1.22.0. Chaos 73 to 53 beside 37% Fire and 21% Lightning: fewer deaths than before, so the loss alone does not decide.
+        var grip=Hero(3,("Belt",Make("Belts","+20% to Chaos Resistance","Dark Belt")));
+        grip.Totals["Fire res"]=30;grip.Totals["Cold res"]=60;grip.Totals["Lightning res"]=50;grip.Totals["Chaos res"]=73;grip.Totals["Life"]=1500;
+        var rich=Make("Belts","+37% to Fire Resistance\n+21% to Lightning Resistance\n+10 to maximum Life","Rich Belt");
+        check(Ask(grip,rich,.9) is {Verdict:"TAK"},"a loss the same swap more than repays is left to the model");
+        check(Ask(grip,rich,.05) is {Verdict:"KORU"},"a repaid loss never turns a no into a yes");
+        check(Ask(grip,Make("Belts","+5% to Fire Resistance\n+60 to maximum Life","Poor Belt"),.9) is {Verdict:"KORU",LocalGuard:not null},"a loss that is not repaid still stops the swap");
+        grip.Totals["Chaos res"]=80;
+        check(Ask(grip,rich,.9) is {Verdict:"TAK"},"a repaid loss may also fall below the cap");
+        grip.Totals["Chaos res"]=73;grip.Totals.Remove("Lightning res");
+        check(Ask(grip,rich,.9) is {Verdict:"KORU",LocalGuard:not null},"with a Resistance unknown nothing counts as repaid");
         // The card of an item that is worn must not say what to repair before wearing it.
         var rings=Hero(3,("Ring L",Make("Rings","+10 to maximum Mana","Dull Ring")),("Ring R",Make("Rings","+38% to Fire Resistance","Fire Ring")));
         var moved=Ask(rings,Make("Rings","+90 to maximum Life\n+30% to Cold Resistance","New Ring"),.9,"Ring R");
