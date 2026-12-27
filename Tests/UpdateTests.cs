@@ -96,6 +96,10 @@ static class UpdateTests {
             check(!Updates.Managed(root),"a developer build is not replaced");
             File.WriteAllText(Path.Combine(root,".lens-install"),"");
             check(Updates.Managed(root),"an installed copy can be replaced");
+            string mark=Path.Combine(root,".lens-update.pending");check(!Updates.Interrupted(root),"no mark, no interrupted update");
+            foreach(string torn in new[]{"","ExileLens pro","\0\0\0\0"}){File.WriteAllText(mark,torn);check(!Updates.Interrupted(root) && !File.Exists(mark),"a mark that breaks off does not lock the app");}
+            foreach(string full in new[]{"ExileLens program files","something else"}){File.WriteAllText(mark,full);check(Updates.Interrupted(root) && File.Exists(mark),"an update that may have replaced files does");}
+            File.Delete(mark);
         }finally{Directory.Delete(root,true);}
         foreach(string lang in new[]{"en","tr"}){
             Words.Apply(new State{UiLanguage=lang,ReplyLanguage=lang});

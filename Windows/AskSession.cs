@@ -40,7 +40,7 @@ internal sealed partial class Session {
     // Only remap known application status labels. Never search and replace in user text or a reply.
     string[] StatusLabels()=>[Words.ManualGuide,Words.ApiOn,Words.ApiOff,Words.KeyInvalid,Words.ApiSuccess,Words.StatsMode,Words.ApiReady,
         Words.ApiFailure(ApiError.Limit),Words.ApiFailure(ApiError.Busy),Words.ApiFailure(ApiError.Timeout),Words.ApiFailure(ApiError.Uncertain),Words.ApiFailure(ApiError.Format),
-        Words.CopiedPrompt,Words.JournalError,Words.PendingQueue,Words.OpenFailed,Words.CopyResponse,Words.NoAnswer,
+        Words.CopiedPrompt,Words.JournalError,Words.PendingQueue,Words.SettingChanged,Words.OpenFailed,Words.CopyResponse,Words.NoAnswer,
         Words.NoCopyYet,Words.ClipboardBusy,Words.LastItemRead,Words.UnreadableCopy,Words.CouldNotCopyDraft,
         Words.NotTestedYet,Words.Connecting,Words.ConnectionVerified,Words.DraftPreserved,Words.ConnectionNotVerified,
         Words.ConnectionLost,Words.Failed,Words.Completed,Words.BuildChanged,Words.Waiting2,Words.Ready,Words.DraftReady,
@@ -282,7 +282,7 @@ internal sealed partial class Session {
         using var job=new CancellationTokenSource(TimeSpan.FromSeconds(90));
         activeAsk=job;
         var gate=new SendGate();Volatile.Write(ref activeGate,gate);
-        bool success=false,rejectedServerSide=false;
+        bool success=false,rejectedServerSide=false,told=false;
         Connection=Words.Connecting;Retry=Words.None;
         SentAt=Environment.TickCount64;
         try{
@@ -329,18 +329,21 @@ internal sealed partial class Session {
                 LastDiagnosticCode=detail;
                 Connection=Words.ConnectionNotVerified;
                 var why=Words.ApiFailure(response.Error==ApiError.None?ApiError.Format:response.Error);
-                Failure(why);Status(why,false,true);
+                Failure(why);Status(why,false,true);told=true;
             }
         }catch(Exception){
-            if(activeAsk==job){LastDiagnosticCode="local_exception";Failure(Words.ReplyNotVerified);Status(Words.ApiFailure(ApiError.Uncertain),false,true);}
+            if(activeAsk==job){told=true;Connection=Words.ConnectionNotVerified;LastDiagnosticCode="local_exception";Failure(Words.ReplyNotVerified);Status(Words.ApiFailure(ApiError.Uncertain),false,true);}
         }finally{
             gate.Seal();
             job.Cancel();
             if(activeAsk==job){
                 activeGate=null;activeAsk=null;SentAt=0;
+                if(!success && !told)Connection=Words.NotTestedYet;
                 if(version!=Volatile.Read(ref memoryVersion))Status(Words.BuildChanged,false,true);
-                // Uncertain submissions are quarantined. Explicit 5xx Busy rejections clear only this group so the next Ctrl+C works without unlocking a frozen queue.
-                Queue.Finish(group,success,rejectedServerSide);
+                // The language, the model or the connection changed on the way. Nothing would say that the wait is over.
+                else if(!success && !told)Status(Words.SettingChanged,false,true);
+                // Uncertain submissions are quarantined. After an explicit 5xx Busy rejection the next Ctrl+C goes on without unlocking a frozen queue.
+                if(rejectedServerSide)Queue.Refuse(group);else Queue.Finish(group,success,false);
                 Queue.RemoveWorn(P);Checkpoint();
                 nextSlot=Environment.TickCount64+(Swift?250:1200);
                 if(!success){

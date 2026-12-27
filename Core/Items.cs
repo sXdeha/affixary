@@ -41,7 +41,8 @@ public sealed class Item
     }
     public string Price=>VendorOffer.Price(Raw);
     // The text for a request. What the player wrote on the item, a price for example, stays here.
-    internal string Sent=>Raw.Contains("Note:",StringComparison.OrdinalIgnoreCase)?Regex.Replace(Regex.Replace(Raw,@"\n-{5,}[ \t]*(?:\n[ \t]*Note:[^\n]*)+(?=\n-{5,}|$)","",RegexOptions.IgnoreCase),@"\n[ \t]*Note:[^\n]*","",RegexOptions.IgnoreCase):Raw;
+    internal string Sent=>Unnoted(Raw);
+    internal static string Unnoted(string raw)=>raw.Contains("Note:",StringComparison.OrdinalIgnoreCase)?Regex.Replace(Regex.Replace(raw,@"\n-{5,}[ \t]*(?:\n[ \t]*Note:[^\n]*)+(?=\n-{5,}|$)","",RegexOptions.IgnoreCase),@"\n[ \t]*Note:[^\n]*","",RegexOptions.IgnoreCase):raw;
     public int Level, Ilvl, Sockets, Quality, Prefixes, Suffixes;
     public bool Corrupt, Unidentified;
     // How far a melee weapon hits, 0 when it does not say. No number on the card, but a shorter one is a loss, see Dominance.

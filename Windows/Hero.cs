@@ -11,7 +11,7 @@ internal sealed partial class Sheet
     // Width of the verdict face at a logical size, in logical pixels.
     internal int Wide(string text, int size) => (int)Math.Ceiling(Wide(text, Own(Px(size), FontStyle.Regular)) * 96d / ScaleDpi) + 4;
     readonly List<Font> own = [];
-    Font Own(int px, FontStyle style) { var f = new Font(Obsidian.Serif, px, style, GraphicsUnit.Pixel); own.Add(f); return f; }
+    Font Own(int px, FontStyle style) { var f = Obsidian.Exact(Obsidian.Serif, px, style); own.Add(f); return f; }
 
     // The headline of the page and its numbers, for a page that tells something new.
     internal (Rectangle Area, Color Ink) Told { get; private set; }

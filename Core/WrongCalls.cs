@@ -2,7 +2,7 @@ using System.Text.Json;
 namespace Lens;
 
 // 1.16.0. A verdict the player calls wrong, with everything needed to look at it again. It stays on this computer.
-// No character name, note, guide text, request or key is part of it.
+// No character name, note, guide text, request or key is part of it, and nothing the player wrote on an item.
 public sealed record WrongCall {
     public DateTimeOffset When {get;init;}
     public string App {get;init;}="";
@@ -47,9 +47,9 @@ public sealed record WrongCall {
     public static WrongCall From(Profile p,Item item,LootReply r,bool verdict)=>new(){
         When=DateTimeOffset.UtcNow,App=Updates.Current.ToString(),Wrong=verdict?"VERDICT":"TEXT",
         Verdict=r.Verdict,Slot=r.Slot,Certainty=r.Certainty,Counted=r.Counted,Reason=r.Reason,Guard=r.LocalGuard??"",Gains=r.Gains,Losses=r.Losses,Conditions=r.Conditions??"",Route=r.Route??"",
-        Item=item.Raw,Vendor=item.Vendor,With=r.With?.Raw??"",WithSlot=r.With?.Slot??"",Class=p.Class,Ascendancy=p.Ascendancy,Plan=p.PlanPending?"":p.Plan,PlanKind=p.PlanKind,Focus=p.Focus,PrimarySkill=p.PrimarySkill,Act=p.Act,Set=p.Set,
+        Item=item.Sent,Vendor=item.Vendor,With=Lens.Item.Unnoted(r.With?.Raw??""),WithSlot=r.With?.Slot??"",Class=p.Class,Ascendancy=p.Ascendancy,Plan=p.PlanPending?"":p.Plan,PlanKind=p.PlanKind,Focus=p.Focus,PrimarySkill=p.PrimarySkill,Act=p.Act,Set=p.Set,
         Level=p.EffectiveLevel,SheetLevel=p.SheetLevel,SheetDerived=p.SheetDerived,HasSheet=p.SheetAt!=null,Cap=p.Cap,Totals=new(p.Totals),Carried=new(p.Carried),
-        Gear=LiveBuild.SlotsFor(p).Where(p.Gear.ContainsKey).ToDictionary(s=>s,s=>p.Gear[s]),
+        Gear=LiveBuild.SlotsFor(p).Where(p.Gear.ContainsKey).ToDictionary(s=>s,s=>Lens.Item.Unnoted(p.Gear[s])),
         Sources=LiveBuild.SlotsFor(p).Where(p.Sources.ContainsKey).ToDictionary(s=>s,s=>p.Sources[s]),Skills=[..p.Skills]};
     // The character as it was, to ask the same question again.
     public Profile Hero(){
@@ -77,6 +77,8 @@ public sealed class WrongCalls(string folder) {
     // The same verdict noted twice is one record, the later choice counts.
     public bool Add(WrongCall call){
         if(Read(FilePath) is not {} rows)return false;
+        // Records from before 1.23.3 may still hold what was written on an item.
+        rows=[..rows.Select(r=>r with{Item=Lens.Item.Unnoted(r.Item),With=Lens.Item.Unnoted(r.With??""),Gear=r.Gear.ToDictionary(g=>g.Key,g=>Lens.Item.Unnoted(g.Value))})];
         var next=rows.Where(r=>r.Item!=call.Item || r.Slot!=call.Slot || r.Verdict!=call.Verdict || r.Level!=call.Level).Prepend(call).Take(Limit).ToArray();
         string temp=FilePath+"."+Guid.NewGuid().ToString("N")+".tmp";
         try{

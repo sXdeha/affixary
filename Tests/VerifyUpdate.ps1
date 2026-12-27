@@ -86,6 +86,27 @@ try{
     }
 }finally{$key.Dispose();[Microsoft.Win32.Registry]::CurrentUser.DeleteSubKey($runKey,$false)}
 
+# 2b. The run ended while the mark was being written, before any program file changed. The same package has to finish it.
+foreach($torn in '','ExileLens pro',"`0`0`0`0"){
+    $root=New-Trial ('torn'+$torn.Length)
+    foreach($part in 'Desktop','Local'){[IO.File]::WriteAllText("$root\$part\$from\.lens-update.pending",$torn)}
+    $told=& $tool $root; if($LASTEXITCODE){throw "A torn mark of $($torn.Length) characters blocks the update: $told"}
+    Assert-Done $root
+}
+'PASS An update that stopped at its mark is finished by the same package'
+$root=New-Trial 'foreign'; [IO.File]::WriteAllText("$root\Local\$from\.lens-update.pending",'something else'); $state=Get-State $root
+& $tool $root|Out-Null
+if($LASTEXITCODE -ne 1 -or (Get-State $root) -ne $state){throw 'A foreign mark was replaced'}
+'PASS A file that is not ours still stops the update'
+# The disk is full at the mark. The former version has to stay usable, without a mark.
+$root=New-Trial 'full disk'; $state=Get-State $root
+$env:LENS_FIXTURE_FULL='1'
+try{& $tool $root|Out-Null;$code=$LASTEXITCODE}finally{$env:LENS_FIXTURE_FULL=$null}
+if($code -ne 1 -or (Get-State $root) -ne $state){throw 'A full disk left something behind'}
+& $tool $root|Out-Null; if($LASTEXITCODE){throw 'The update after a full disk'}
+Assert-Done $root
+'PASS A full disk at the mark leaves the former version as it was'
+
 # 3. The new folder name is already taken.
 if($renames){
 $root=New-Trial 'taken'

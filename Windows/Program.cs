@@ -62,7 +62,7 @@ internal static class Program
         using var wake=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\ExileLens_Show");
         if(!first){wake.Set();return;}
         Words.Apply(State.Fresh());
-        if(File.Exists(Path.Combine(AppContext.BaseDirectory,".lens-update.pending"))){
+        if(Updates.Interrupted(AppContext.BaseDirectory)){
             MessageBox.Show(Words.PendingUpdate,"Affixary");return;
         }
         var store=Store.Resolve(AppContext.BaseDirectory,Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

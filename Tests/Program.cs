@@ -439,6 +439,12 @@ q040.Flush();
 Check(q040.Take(8002,true).Single()==ring,"next kind goes first");
 q040.Finish(true,true);
 Check(q040.Take(8003,true).Single()==boots,"last kind handled next");
+q040.Reset();q040.Add(soul,0,false);q040.Refuse(q040.Take(0,false));
+Check(!q040.Paused && !q040.Held && q040.Count==0,"a refused item alone is forgotten");
+q040.Add(soul,0,false);var refused040=q040.Take(0,false);q040.Add(boots,1,false);
+Check(q040.Refuse(refused040) && !q040.Refuse(refused040) && q040.Held && q040.Paused && q040.Count==2 && q040.Take(9000,false).Length==0,"with another one behind it both wait for the player");
+q040.Flush();Check(!q040.Held && q040.Take(9000,false).Single()==soul && q040.Waiting.Single()==boots,"and go on in their order");
+q040.Refuse(q040.Active);q040.PauseAfterSleep(false);Check(q040.Paused && !q040.Held,"after sleep the player decides");
 q040.Reset();
 for(int j040=0;j040<32;j040++)q040.Add(Knife(30+j040,""),j040,true);
 Check(q040.Add(boots,50,true)==SmartQueue.Added.Full && q040.Take(3000,true).Length==6,"bounded memory, batch cap");
@@ -924,7 +930,8 @@ File.WriteAllText(logPath100,"[null]");
 Check(!new ReviewLog(journal100,fast080.MemoryId).Available && !active100.Record(fast080,[high080],[fit080]) && File.ReadAllText(logPath100)=="[null]","corrupt and concurrently changed history preserved");
 var orphan100=Path.Combine(path,"orphan100");Directory.CreateDirectory(orphan100);
 File.WriteAllText(Path.Combine(orphan100,"profiles.json.abc.tmp"),"{}");
-try{new Store(orphan100).Load();Check(false,"reject orphaned write");}catch(InvalidDataException){Check(true,"no onboarding over interrupted save");}
+var again100=new Store(orphan100);again100.Load();
+Check(again100.IsFresh && File.ReadAllText(Path.Combine(orphan100,"profiles.json.abc.tmp"))=="{}","an unreadable first save starts over and is left alone");
 foreach(var (w,h) in new[]{(1920,1080),(2560,1440),(3840,2160)})
 foreach(var scale in new[]{96,120,144,192})
 foreach(var bar in new[]{0,2,48}){

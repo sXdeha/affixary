@@ -80,7 +80,7 @@ internal static class Theme
         DwmSetWindowAttribute(f.Handle, 34, ref rim, 4);
     }
     internal static Font Face(int size, bool strong = false, string? family = null) =>
-        family != null ? new Font(family, size, FontStyle.Regular, GraphicsUnit.Pixel) : Obsidian.CreateFont(size, strong);
+        family != null ? Obsidian.Exact(family, size) : Obsidian.CreateFont(size, strong);
     internal static void Draw(Graphics g, string text, Font font, Rectangle rect, Color color, bool right = false, bool center = false)
     {
         if (text.Length == 1 && text[0] >= '\uE700' && Orb.Sign(g, text, rect, color)) return;

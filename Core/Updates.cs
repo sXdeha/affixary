@@ -115,6 +115,19 @@ public static class Updates
     }
 
     /// <summary>Only a copy made by Setup or an extracted package may be replaced. Developer builds are left alone.</summary>
+    // The updater leaves this mark while it replaces program files.
+    const string Mark="ExileLens program files";
+    // True when the files here may belong to two versions. A mark that breaks off was written before the first file changed, so it is removed.
+    public static bool Interrupted(string dir){
+        string path=Path.Combine(dir,".lens-update.pending");
+        try{
+            if(!File.Exists(path))return false;
+            string text=File.ReadAllText(path).Trim('\0');
+            if(text==Mark || !Mark.StartsWith(text,StringComparison.Ordinal))return true;
+        }catch(Exception e) when(e is IOException or UnauthorizedAccessException){return true;}
+        try{File.Delete(path);}catch(Exception e) when(e is IOException or UnauthorizedAccessException){}
+        return false;
+    }
     public static bool Managed(string dir)=>File.Exists(Path.Combine(dir,".lens-install")) || File.Exists(Path.Combine(dir,"portable.flag"));
 
     /// <summary>Checks the file once more while nobody can change it, then starts it.</summary>

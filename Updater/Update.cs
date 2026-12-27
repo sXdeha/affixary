@@ -104,15 +104,20 @@ internal static class Update {
         plans.AddRange(retired);
         var started=new List<string>();
         var pending=new List<string>();
+        var torn=new List<string>();
         const string marker="ExileLens program files";
         foreach(var dir in found){
             var path=Path.Combine(dir,".lens-update.pending");
             if(File.Exists(path)){
                 Check(path);
-                if(File.ReadAllText(path)!=marker)throw new InvalidDataException(path);
+                // A mark that breaks off was written before any program file changed, see below. It is replaced.
+                var text=File.ReadAllText(path).Trim('\0');
+                if(!marker.StartsWith(text,StringComparison.Ordinal))throw new InvalidDataException(path);
+                if(text!=marker)torn.Add(path);
             }
             pending.Add(path);
         }
+        var drafts=new List<string>();
         int applied=0;
         try{
             foreach(var file in plans){
@@ -125,11 +130,20 @@ internal static class Update {
                 if(Digest(File.ReadAllBytes(file.Fresh))!=file.Hash)throw new InvalidDataException(file.Path);
             }
             foreach(var path in pending){
-                if(File.Exists(path))continue;
-                using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                if(File.Exists(path) && !torn.Contains(path))continue;
+                // The mark appears complete or not at all. While it is there the app does not open.
+                var draft=path+".new";
+                drafts.Add(draft);
+                if(File.Exists(draft))Check(draft);
+                using(var stream=new FileStream(draft,FileMode.Create,FileAccess.Write,FileShare.None)){
                     var bytes=System.Text.Encoding.ASCII.GetBytes(marker);
+#if FIXTURE
+                    if(Environment.GetEnvironmentVariable("LENS_FIXTURE_FULL")=="1" && path.Contains("Local"))throw new IOException("Disk full");
+#endif
                     stream.Write(bytes,0,bytes.Length);stream.Flush(true);
                 }
+                if(torn.Contains(path))File.Delete(path);
+                File.Move(draft,path);
                 started.Add(path);
             }
             foreach(var file in plans){
@@ -154,6 +168,7 @@ internal static class Update {
             throw;
         }finally{
             foreach(var file in plans)try{if(file.Fresh!=null && File.Exists(file.Fresh))File.Delete(file.Fresh);}catch(IOException){}
+            foreach(var draft in drafts)try{File.Delete(draft);}catch(IOException){}catch(UnauthorizedAccessException){}
         }
         foreach(var path in pending)File.Delete(path);
         foreach(var file in plans)try{File.Delete(file.Previous);}catch(IOException){}catch(UnauthorizedAccessException){}

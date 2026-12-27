@@ -75,7 +75,7 @@ internal sealed class Telling
     internal static void Warm()
     {
         using var ground = new Canvas(140, 90); using var page = new Canvas(140, 90); using var frame = new Canvas(140, 90);
-        using var face = new Font("Segoe UI", 14, GraphicsUnit.Pixel);
+        using var face = Obsidian.Exact("Segoe UI", 14);
         for (int y = 0; y < 90; y++) { ground.Row(y).Fill(0xFF000000); page.Row(y).Fill(0xFF000000); }
         using (var g = Graphics.FromImage(page.Image))
         {

@@ -20,9 +20,15 @@ internal sealed partial class Session {
         if(item.Raw.Length>18000){Failure(Words.QueueFull);Status(Words.DraftTooLong,true,true);return;}
         // A decision model judges every item against the worn one, so the first copy leaves at once.
         // Copies made while it answers still travel together, see SmartQueue.Take.
+        // The service was busy and asked for another copy. This is it, whichever of the waiting items it is.
+        bool resumed=Queue.Held;
+        if(resumed)Queue.Flush();
         var added=Queue.Add(item,Environment.TickCount64,S.BatchCompare && !Swift);
-        if(added==SmartQueue.Added.Full){Failure(Words.QueueFull);Status("Queue full. Item copied only.",true,true);return;}
-        if(added==SmartQueue.Added.Duplicate){Acknowledge();RefreshChat();return;}
+        if(added==SmartQueue.Added.Full){Failure(Words.QueueFull);Status("Queue full. Item copied only.",true,true);if(resumed)Schedule();return;}
+        if(added==SmartQueue.Added.Duplicate){
+            if(resumed)Status("Collecting gear",false);
+            Acknowledge();RefreshChat();if(resumed)Schedule();return;
+        }
         if(!Checkpoint())return;
         if(!Queue.Paused && !Asking){
             Status(item.Vendor?Words.VendorModeComparingDifferentSlots:"Collecting gear",false);
@@ -56,7 +62,7 @@ internal sealed partial class Session {
     }
     internal void FlushQueue(){
         if(!AutoAsk || !Configured){Status(Words.ApiOff,false,true);return;}
-        if(Queue.Paused && !testing && OdakDialog.Show(Words.ResumeConsent,"Affixary",MessageBoxButtons.YesNo,
+        if(Queue.Paused && !Queue.Held && !testing && OdakDialog.Show(Words.ResumeConsent,"Affixary",MessageBoxButtons.YesNo,
             MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
         Queue.Flush();
         if(!Asking && Backlog>0){Status("Queue ready",false);Loading();}

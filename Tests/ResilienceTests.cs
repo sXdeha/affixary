@@ -8,7 +8,34 @@ static class ResilienceTests {
         p.Totals=new(){["Str"]=100,["Dex"]=90,["Int"]=80,["Fire res"]=100,["Cold res"]=90,["Lightning res"]=85,["Chaos res"]=30,["Life"]=2000};
         p.SheetAt=DateTimeOffset.UtcNow;p.SheetLevel=p.EffectiveLevel;p.SheetDerived=false;
     }
+    // The very first save was interrupted. Nothing older exists, so the player must neither be locked out nor lose a finished record.
+    static void FirstSave(Action<bool,string> check){
+        string root=Path.Combine(Path.GetTempPath(),"affixary-first-"+Guid.NewGuid().ToString("N"));
+        string Dir(string name)=>Directory.CreateDirectory(Path.Combine(root,name)).FullName;
+        string Temp(string dir)=>Path.Combine(dir,"profiles.json."+Guid.NewGuid().ToString("N")+".tmp");
+        State? Open(Store store){try{return store.Load();}catch(InvalidDataException e){last=e.Message;return null;}}
+        try{
+            var state=State.Fresh();state.Active.Name="Interrupted Hero";
+            string source=Dir("source");new Store(source).Save(state);byte[] whole=File.ReadAllBytes(Path.Combine(source,"profiles.json"));
+            string dir=Dir("whole");File.WriteAllBytes(Temp(dir),whole);
+            var store=new Store(dir);var found=Open(store);
+            check(found?.Active.Name=="Interrupted Hero" && !store.IsFresh && File.ReadAllBytes(store.FilePath).AsSpan().SequenceEqual(whole),"a finished first save is picked up after an interruption");
+            if(found!=null){found.Active.Level=12;store.Save(found);check(new Store(dir).Load().Active.Level==12,"and is saved like any other record");}
+            dir=Dir("torn");string torn=Temp(dir);File.WriteAllBytes(torn,whole[..(whole.Length/2)]);File.WriteAllBytes(Temp(dir),[]);
+            store=new(dir);found=Open(store);
+            check(found!=null && store.IsFresh && File.ReadAllBytes(torn).Length==whole.Length/2,"a torn first save starts over and deletes nothing");
+            if(found!=null){store.Save(found);check(new Store(dir).Load().Profiles.Count==1,"the new record opens again");}
+            dir=Dir("both");string good=Temp(dir),bad=Temp(dir);File.WriteAllBytes(good,whole);File.WriteAllBytes(bad,whole[..40]);File.SetLastWriteTimeUtc(good,DateTime.UtcNow.AddMinutes(-3));
+            check(Open(new(dir))?.Active.Name=="Interrupted Hero","a torn file does not hide a finished one");
+            dir=Dir("backup");File.WriteAllBytes(Temp(dir),whole);File.WriteAllBytes(Path.Combine(dir,"profiles.json.bak"),whole);
+            check(Open(new(dir))==null && last==Words.ProfileMissingBackupsInData && !File.Exists(Path.Combine(dir,"profiles.json")),"a lost record with a backup is still never replaced by itself");
+            dir=Dir("history");File.WriteAllText(Path.Combine(dir,"reviews-1.json"),"[]");
+            check(Open(new(dir))==null && last==Words.ProfileMissing,"without a backup none is promised");
+        }finally{if(Directory.Exists(root))Directory.Delete(root,true);}
+    }
+    static string last="";
     public static void Run(Action<bool,string> check){
+        FirstSave(check);
         // Totals.
         Dictionary<string,int> After(string oldMods,string newMods,string rarity="Unique",string oldRarity="Rare"){
             var p=new Profile{Level=60};p.Record("Belt",Gear("Belts","Old Cord",oldMods,oldRarity));Sheet(p);

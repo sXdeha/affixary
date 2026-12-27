@@ -58,6 +58,7 @@ public static partial class Words {
     public static string ApiOff => English ? "Auto-send is off. No request was sent." : "Otomatik gönderim kapalı. İstek gönderilmedi.";
     public static string ResumeConsent=>English?"The last request may have reached the provider. Send pending items again? This can incur another charge.":"Son istek sağlayıcıya ulaşmış olabilir. Bekleyen eşyalar yeniden gönderilsin mi? Tekrar ücret alınabilir.";
     public static string PendingQueue=>English?"Pending items paused. Check the queue before resuming.":"Bekleyenler duraklatıldı. Devam etmeden önce sırayı kontrol et.";
+    public static string SettingChanged=>English?"A setting changed, so the answer was not used. The item is still in the queue.":"Ayar değiştiği için gelen yanıt kullanılmadı. Eşya sırada bekliyor.";
     public static string JournalError=>English?"Cannot save or load the queue. Sending stopped.":"Sıra kaydedilemedi veya okunamadı. Gönderim durdu.";
     public static string ApiFailure(ApiError e)=>e switch{
         ApiError.Limit=>English?"Usage limit reached. No automatic retry.":"Kullanım sınırına ulaşıldı. Otomatik tekrar yok.",

@@ -26,10 +26,10 @@ internal static class VerifyLooks
         }
         return worst;
     }
-    static bool Same(Bitmap a, Bitmap b)
+    static bool Same(Bitmap a, Bitmap b, Rectangle aside = default)
     {
         if (a.Size != b.Size) return false;
-        for (int y = 0; y < a.Height; y++) for (int x = 0; x < a.Width; x++) if (a.GetPixel(x, y) != b.GetPixel(x, y)) return false;
+        for (int y = 0; y < a.Height; y++) for (int x = 0; x < a.Width; x++) if (!aside.Contains(x, y) && a.GetPixel(x, y) != b.GetPixel(x, y)) return false;
         return true;
     }
     static Bitmap Shot(Home home) { var shot = new Bitmap(home.ClientSize.Width, home.ClientSize.Height); using var page = new Bitmap(home.Width, home.Height); home.DrawToBitmap(page, new(0, 0, home.Width, home.Height)); var at = home.PointToScreen(Point.Empty); using var g = Graphics.FromImage(shot); g.DrawImageUnscaled(page, home.Left - at.X, home.Top - at.Y); return shot; }
@@ -79,12 +79,28 @@ internal static class VerifyLooks
         }
         Obsidian.Dress(new State { OrbAccent = "violet" }); Obsidian.Dress(new State());
         check(Orb.Gilt.At(.72f).ToArgb() == Color.FromArgb(171, 135, 78).ToArgb() || Math.Abs(Orb.Gilt.At(.72f).R - 172) < 3 && Math.Abs(Orb.Gilt.At(.72f).B - 79) < 3, "gold comes back as it was " + Orb.Gilt.At(.72f));
+        // Every size is the one that was asked for, whatever the scale of the main screen is.
+        var wrong = new List<string>();
+        foreach (int dpi in new[] { 96, 120, 144, 168, 192, 216, 240, 288 }) for (int px = 8; px <= 72; px++) if ((int)Math.Ceiling(dpi * ((px - Obsidian.Hair) * 72f / dpi) / 72) != px) wrong.Add($"{px}@{dpi}");
+        foreach (string family in new[] { Obsidian.Book, "Segoe UI" }) for (int px = 8; px <= 72; px++)
+        {
+            using var font = Obsidian.Exact(family, px); nint made = font.ToHfont(); var log = new LogFace();
+            GetObject(made, System.Runtime.InteropServices.Marshal.SizeOf<LogFace>(), ref log); DeleteObject(made); if (log.Height != -px) wrong.Add($"{family} {px}: {log.Height}");
+            var said = TextRenderer.MeasureText("Hxg", font, new Size(999, 999), TextFormatFlags.NoPadding); using var near = new Font(family, px - .4f, GraphicsUnit.Pixel);
+            if (said != TextRenderer.MeasureText("Hxg", near, new Size(999, 999), TextFormatFlags.NoPadding)) wrong.Add($"{family} {px} measured {said}");
+        }
+        check(wrong.Count == 0, "letters have the size that was asked for at every scale: " + string.Join(", ", wrong.Take(8)));
         // The player can ask for the plain letters.
         Obsidian.Dress(new State()); using (var book = Obsidian.CreateFont(14)) check(Obsidian.Booked && book.Name == Obsidian.Book, "Obsidian has its book letters");
         Obsidian.Dress(new State { Face = "sans" }); using (var plain = Obsidian.CreateFont(14)) check(!Obsidian.Booked && plain.Name.StartsWith("Segoe"), "the plain letters can be chosen");
         Obsidian.Dress(new State());
         File.WriteAllLines(Path.Combine(folder, "looks.txt"), lines);
     }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    struct LogFace { public int Height, Width, Escapement, Orientation, Weight; public byte Italic, Underline, Strike, Charset, Out, Clip, Quality, Pitch; [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 32)] public string Name; }
+    [System.Runtime.InteropServices.DllImport("gdi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetObject(nint made, int size, ref LogFace face);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern bool DeleteObject(nint made);
 
     static void Change(string folder, string at, Action<bool, string> check)
     {
@@ -143,7 +159,10 @@ internal static class VerifyLooks
         home.SetFace("book"); Until(() => false, 90); home.SetFace("sans"); home.SetFace("book");
         check(Until(() => home.TestArrived, 3000) && Obsidian.Booked && state.Face == "book", "quick presses end on the last choice");
         Until(() => !MotionClock.Active, 2000);
-        using (var again = Shot(home)) check(Same(first, again), "the first letters come back exactly as they were");
+        // This kind of picture shows the scroll bar of Windows, which lies under our own in the window. So that has to cover it down to the corner.
+        var page = home.TestBody.Parent!; var strip = GlassBar.Of(page) is { Visible: true } glass ? glass.Bounds : Rectangle.Empty;
+        check(strip.IsEmpty || strip.Right == page.Right && strip.Bottom == page.Bottom && strip.Top == page.Top, $"our bar covers the one of Windows {strip} {page.Bounds}");
+        using (var again = Shot(home)) { bool same = Same(first, again, strip); if (!same) { first.Save(Path.Combine(folder, "letters-first.png")); again.Save(Path.Combine(folder, "letters-again.png")); } check(same, "the first letters come back exactly as they were"); }
         ActionButton.MotionOverride = false;
         home.SetAccent("violet");
         check(home.TestArrived && state.OrbAccent == "violet" && Obsidian.AccentId == "violet", "without animation effects the accent changes at once");

@@ -152,7 +152,11 @@ internal static class Obsidian
     static string face = "";
     internal static bool Booked => face != "sans";
     internal static string Serif => Booked ? Book : serif;
-    public static Font ItemFace(int px) => new(Serif, px, FontStyle.Bold, GraphicsUnit.Pixel);
+    // Windows Forms turns the size into points and back and rounds up. With a main screen at 125% that made 11, 12, 14, 19, 22 and 24
+    // one pixel larger, so names did not fit. A hair less than the whole number always ends on it.
+    internal const float Hair = .002f;
+    internal static Font Exact(string family, int px, FontStyle style = FontStyle.Regular) => new(family, px - Hair, style, GraphicsUnit.Pixel);
+    public static Font ItemFace(int px) => Obsidian.Exact(Serif, px, FontStyle.Bold);
     public static Color ItemInk(Item? item) => item?.Rarity switch
     {
         "Normal" => Hex(0xD9D3C6),
@@ -165,26 +169,26 @@ internal static class Obsidian
     public static Font CreateFont(int px, bool strong = false, bool mono = false, bool display = false)
     {
         // One book face for everything. Its small letters are lower, so it is set a little larger.
-        if (Booked) return new Font(Book, px <= 12 ? px + 1 : (int)MathF.Round(px * 1.06f), strong ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
+        if (Booked) return Obsidian.Exact(Book, px <= 12 ? px + 1 : (int)MathF.Round(px * 1.06f), strong ? FontStyle.Bold : FontStyle.Regular);
         // Headlines use the serif face of the item names. Numbers keep the text face, its digits share one height.
-        if (display && strong && !mono) return new Font(Serif, px, FontStyle.Regular, GraphicsUnit.Pixel);
+        if (display && strong && !mono) return Obsidian.Exact(Serif, px);
         if (display || px >= 20)
         {
             string family = strong && installed.Contains("Segoe UI Variable Display Semib") ? "Segoe UI Variable Display Semib"
                 : strong && installed.Contains("Inter SemiBold") ? "Inter SemiBold"
                 : strong ? "Segoe UI Semibold" : DisplayFamily;
-            return new Font(family, px, FontStyle.Regular, GraphicsUnit.Pixel);
+            return Obsidian.Exact(family, px);
         }
         if (px <= 11)
         {
             string family = strong && installed.Contains("Segoe UI Variable Small Semibol") ? "Segoe UI Variable Small Semibol"
                 : strong ? "Segoe UI Semibold" : SmallFamily;
-            return new Font(family, px, FontStyle.Regular, GraphicsUnit.Pixel);
+            return Obsidian.Exact(family, px);
         }
         string body = strong && installed.Contains("Segoe UI Variable Text Semibold") ? "Segoe UI Variable Text Semibold"
             : strong && installed.Contains("Inter Medium") ? "Inter Medium"
             : strong ? "Segoe UI Semibold" : TextFamily;
-        return new Font(body, px, FontStyle.Regular, GraphicsUnit.Pixel);
+        return Obsidian.Exact(body, px);
     }
 
     // 10. Canonical Cubic-Bezier & Motion Curves (zero-allocation, Emil Kowalski STANDARDS.md)

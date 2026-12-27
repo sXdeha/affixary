@@ -25,7 +25,8 @@ public static partial class Prompts {
 }
 
 public static partial class Words {
-    public static string PendingUpdate=>English?"Update interrupted. Close Affixary and run the same updater again.":"Güncelleme yarım kaldı. Affixary'yi kapatıp aynı güncellemeyi tekrar çalıştır.";
+    public static string PendingUpdate=>(English?"The update was interrupted. To finish it, download AffixaryUpdate from this page and run it. Your characters and settings are safe.":
+        "Güncelleme yarım kaldı. Tamamlamak için bu sayfadan AffixaryUpdate dosyasını indirip çalıştır. Karakterlerin ve ayarların duruyor.")+"\n\n"+Updates.Page;
     public static string Percent(int n)=>n+"%";
     public static string RetryStep(int attempt,int seconds,bool reading)=>
         (English?$"Attempt {attempt}   ·   {seconds} s   ·   ":$"{attempt}. deneme   ·   {seconds} sn   ·   ")+(reading?ReadingReply:Connection);

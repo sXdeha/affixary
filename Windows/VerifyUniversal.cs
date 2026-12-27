@@ -234,6 +234,35 @@ internal static class VerifyUniversal {
         check(app.AutoAsk && !app.CanImport && app.Replies.Count==0 && app.Queue.Count==0 && fake.Calls==3 && !app.TryCache([item]),"profile switch isolates queue and history, sending stays on because the player turned it on");
         app.ToggleAsk();app.SwitchProfile(0);
         check(!app.AutoAsk && state.AutoSend=="off" && fake.Calls==3,"sending that was turned off stays off with another character");
+        // The reply language changes while an answer is on its way. The answer is not used and nothing says that it is still coming.
+        app.ToggleAsk();app.P.Level++;string spoken=state.ReplyLanguage;
+        fake.Delay=true;fake.Pending=new();app.Queue.Add(item,0,false);var foreign=app.SimulateRequest(app.Queue.Take(2,false));
+        HttpResponseMessage Answered(string prompt,Item about)=>new(HttpStatusCode.OK){Content=new StringContent(
+            JsonSerializer.Serialize(new{candidates=new[]{new{finishReason="STOP",content=new{parts=new[]{new{text=Response(prompt,about,"Boots","EQUIP")}}}}}}))};
+        state.ReplyLanguage=spoken=="tr"?"en":"tr";app.LocaleChanged();
+        fake.Pending.SetResult(Answered(app.BatchDraft,item));Wait(foreign);
+        check(!app.Asking && app.Queue.Paused && app.Queue.Count==1 && app.Replies.Count==0 && app.AskWarning && app.AskStatus==Words.SettingChanged && app.Connection==Words.NotTestedYet,
+            $"an answer in the former language ends the wait: {app.AskStatus} / {app.Connection}");
+        state.ReplyLanguage=spoken;app.LocaleChanged();app.ClearQueue();app.StopSending();app.ToggleAsk();
+        // The service turns one item away while another waits. Copying again, as the message says, judges both.
+        bool Until(Func<bool> done,int wait=5000){long until=Environment.TickCount64+wait;while(!done() && Environment.TickCount64<until){Application.DoEvents();Thread.Sleep(5);}return done();}
+        var second=Reader.Parse(raw.Replace("Storm Trail","Dusk Trail"));
+        foreach(var copied in new[]{item,second}){
+            app.P.Level++;app.ClearQueue();int sent=fake.Calls;
+            fake.Pending=new();app.Queue.Add(item,0,false);var refused=app.SimulateRequest(app.Queue.Take(2,false));app.Enqueue(second);
+            fake.Pending.SetResult(new(HttpStatusCode.ServiceUnavailable));Wait(refused);
+            bool alone=!Until(()=>fake.Calls>sent+1,1600);
+            check(app.AskStatus==Words.ApiFailure(ApiError.Busy) && alone,"a busy service is not asked again by itself");
+            fake.Pending=new();app.Enqueue(copied);
+            bool went=Until(()=>fake.Calls==sent+2);
+            check(went && app.Asking && !app.Queue.Paused && !app.AskWarning,$"copying again goes on: {app.AskStatus}");
+            if(!went){app.ClearQueue();continue;}
+            bool one=fake.Payload.Contains("Storm Trail");var next=fake.Pending;fake.Pending=new();next.SetResult(Answered(app.BatchDraft,one?item:second));
+            bool both=Until(()=>fake.Calls==sent+3);
+            if(both){fake.Pending.SetResult(Answered(app.BatchDraft,one?second:item));Until(()=>!app.Asking);}
+            check(both && app.Queue.Count==0 && app.Replies.Single().Name==(one?second:item).Name,"and both items get their answer");
+        }
+        app.StopSending();
         check(app.Queue.Count==0 && app.SaveCredential("google","","",true) && app.GetCredential("google")==null,"explicit queue and key removal persist");
     }
 }

@@ -75,6 +75,14 @@ static class EnduranceTests {
             check(calls.Count==WrongCalls.Limit && WrongCalls.Read(calls.FilePath)![0].Level==WrongCalls.Limit+102,"the oldest records make room");
             File.WriteAllText(calls.FilePath,"{ broken");
             check(calls.Count==null && !calls.Add(back) && File.ReadAllText(calls.FilePath)=="{ broken","a file that cannot be read is never overwritten");
+            // What the player wrote on an item, a price for example, stays out. Records from before are cleaned with the next one.
+            calls.Clear();
+            Item Priced(string raw,string note)=>Reader.Parse(raw+"\n--------\nNote: "+note);
+            var worn=p.At(back.Slot)!;p.Record(back.Slot,Priced(worn.Raw,"~price 3 worn"));var next=Priced(item.Raw,"~price 9 next");
+            File.WriteAllText(calls.FilePath,System.Text.Json.JsonSerializer.Serialize(new[]{back with{Level=7,Item=item.Raw+"\n--------\nNote: ~price 5 old",Gear=new(){["Boots"]=worn.Raw+"\n--------\nNote: ~price 6 old"}}}));
+            var noted=Ask(p,next,.2);noted=noted with{With=new("Boots","Other",item.Raw+"\n--------\nNote: ~price 4 with")};
+            check(calls.Add(WrongCall.From(p,next,noted,true)) && calls.Count==2 && !File.ReadAllText(calls.FilePath).Contains("~price"),"a record holds nothing the player wrote on an item");
+            check(WrongCalls.Read(calls.FilePath)![0].Candidate().Name==item.Name,"and is still readable without it");
             check(calls.Clear() && calls.Count==0 && Directory.GetFiles(folder).Length==0,"records can be deleted and leave nothing behind");
         }finally{if(Directory.Exists(folder))Directory.Delete(folder,true);}
     }

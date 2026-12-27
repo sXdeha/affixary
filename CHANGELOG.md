@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.23.3
+
+- **A stopped update no longer locks you out.** If the disk was full or the computer shut down just as an update began, Affixary could refuse to open and the update could not be repeated. Now the old version still opens, and running the update again works. If it stops later, while files are being replaced, the message says what to download and where.
+- **A first start that was cut short recovers.** If the app closed while it saved your very first character, it would not open again. Now it picks that character up, or starts over if the file was not finished.
+- **"Copy again" really works.** When the AI service was busy and more items were waiting, copying again did nothing. Now it goes on with all of them, and none is lost.
+- **Changing the answer language while you wait** no longer leaves "Connecting" on the screen. The app tells you that the item is still in the queue.
+- **Text fits at 125% display scale.** Windows drew some letter sizes one pixel too large on many laptops, so a few names did not fit their place.
+- **Your price notes stay out of the "wrong verdict" record.** That file never leaves your computer, but the "Note:" line had no business in it. Older records are cleaned the next time you add one.
+
 ## 1.23.2
 
 - **The number on the card is the number you need.** When it says "Equip it once your Strength is 140", then at 140 the item goes on and all your skills and gear keep working. It now counts the shield a two-handed weapon takes off, slots a Unique closes, and Uniques that change requirements.

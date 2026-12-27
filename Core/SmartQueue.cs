@@ -12,6 +12,8 @@ public sealed class SmartQueue {
     public int Count=>waiting.Count+Active.Length;
     public long Due {get;private set;}
     public bool Paused {get;private set;}
+    // Paused only because the service turned a request away before working on it. The next copy goes on with everything.
+    public bool Held {get;private set;}
     public enum Added { Queued,Duplicate,Full }
     public bool Contains(Item item)=>Active.Concat(waiting).Any(x=>x.Vendor==item.Vendor && x.Raw==item.Raw);
     public Added Add(Item item,long now,bool batch){
@@ -21,7 +23,13 @@ public sealed class SmartQueue {
         Due=Math.Max(waiting.Count==1?0:Due,now+(item.Vendor?VendorOffer.QuietMs:batch?QuietMs:0));
         return Added.Queued;
     }
-    public void Flush(){Due=0;Paused=false;}
+    public void Flush(){Due=0;Paused=Held=false;}
+    // Alone, the refused group is forgotten and simply copied again. With others behind it nothing is lost, it goes first.
+    public bool Refuse(Item[] owner){
+        if(!Finish(owner,false,waiting.Count==0))return false;
+        Held=Paused;
+        return true;
+    }
     public Item[] Take(long now,bool batch){
         if(Paused || Active.Length!=0 || waiting.Count==0 || (now<Due && waiting.Count<Capacity))return [];
         if(retry.Length!=0){
@@ -50,14 +58,14 @@ public sealed class SmartQueue {
     public int RemoveWorn(Profile p){
         int removed=waiting.RemoveAll(item=>!item.Vendor && Rules.InUse(p).Any(slot=>p.Gear.GetValueOrDefault(slot)==item.Raw && p.Sources.GetValueOrDefault(slot)!=AutoGear.Drop));
         if(removed>0)retry=retry.Where(waiting.Contains).ToArray();
-        if(waiting.Count==0)Paused=false;
+        if(waiting.Count==0)Paused=Held=false;
         return removed;
     }
     public void PauseAfterSleep(bool attempted){
         if(Active.Length>0)Finish(false,attempted);
-        Paused=waiting.Count!=0;
+        Held=false;Paused=waiting.Count!=0;
     }
-    public void ClearWaiting(){waiting.Clear();retry=[];Paused=false;Due=0;}
+    public void ClearWaiting(){waiting.Clear();retry=[];Paused=Held=false;Due=0;}
     public void Reset(){ClearWaiting();Active=[];}
 }
 

@@ -246,12 +246,27 @@ public class Store(string folder)
         var snapshot=Path.Combine(folder,"profiles.before-"+version+".json");
         if(!File.Exists(snapshot))File.Copy(FilePath,snapshot,false);
     }
+    // Every later save leaves a daily backup before it writes. A temporary file without one is the very first save, stopped before
+    // its last step. A complete one is that record. One that breaks off holds nothing to keep the player out for, and stays where it is.
+    bool FinishFirstSave(){
+        if(!Directory.Exists(folder))return false;
+        foreach(var file in new DirectoryInfo(folder).GetFiles("profiles.json.*.tmp").OrderByDescending(f=>f.LastWriteTimeUtc)){
+            try{_=Decode(File.ReadAllBytes(file.FullName));}
+            catch(Exception e) when(e is InvalidDataException or JsonException or FormatException or NotSupportedException or System.Text.RegularExpressions.RegexMatchTimeoutException){continue;}
+            File.Move(file.FullName,FilePath);
+            return true;
+        }
+        return false;
+    }
     public State Load()
     {
         if(!File.Exists(FilePath)){
-            if(HasBackup(folder)||Orphans(folder))throw new InvalidDataException(Words.ProfileMissingBackupsInData);
-            loaded=true;expected=null;
-            return State.Fresh();
+            if(HasBackup(folder))throw new InvalidDataException(Words.ProfileMissingBackupsInData);
+            if(Directory.Exists(folder) && Directory.EnumerateFiles(folder,"reviews-*.json*").Any())throw new InvalidDataException(Words.ProfileMissing);
+            if(!FinishFirstSave()){
+                loaded=true;expected=null;
+                return State.Fresh();
+            }
         }
         byte[] data=File.ReadAllBytes(FilePath);
         var state=Decode(data);
