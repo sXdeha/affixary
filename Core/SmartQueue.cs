@@ -64,6 +64,11 @@ public sealed class SmartQueue {
 public sealed record LootReply(string Name,string Verdict,string Reason,string Gains,string Losses){
     public bool ProtectFromSale {get;init;}
     public string? LocalGuard {get;init;}
+    // The item won, but something the player can still change keeps it off for now.
+    public bool Waits {get;init;}
+    // Why an item that won is not worn. It is the reason of the card, before anything the model writes.
+    [System.Text.Json.Serialization.JsonIgnore] public string? Obstacle=>LocalGuard is {Length:>0}?LocalGuard:
+        Verdict=="SAKLA" && Certainty!=null && Reason is not ("" or "-")?Reason:null;
     // The model contradicted the item or the recorded gear. Kept in history, never reused as an answer.
     public bool Inconsistent {get;init;}
     public string? SavedDisposal {get;init;}
@@ -188,6 +193,7 @@ public static class BatchPrompt {
         bool firm=row.Certainty!=null;
         // Totals carried over a confirmed swap are counted, not guessed. They were skipped here, so a ring could switch off a skill.
         if(firm && attrUnverified && Item.Attr.Any(k=>ResistanceRisk.Known(p,k)))attrUnverified=false;
+        var halts=new List<Halt>();
         foreach(string key in Item.Attr){
             var delta=item[key]-current[key];
             int need=item.Needs.GetValueOrDefault(key);
@@ -197,20 +203,17 @@ public static class BatchPrompt {
                 if(firm)continue;
                 return Check(Words.VerifyCurrentBeforeReplacing(slot,name));
             }
+            int recorded=total;
+            if(firm)total=ItemFacts.Total(p,item,key,recorded);
             // The value on the character sheet from which the swap works, while the worn item is still on.
             string Short(string who,int wants,double left)=>Words.AttributeShort(who,wants,name,left)+" "+
-                Words.AttributeGoal(name,(int)Math.Ceiling(total+wants-left),total,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0);
+                Words.AttributeGoal(name,(int)Math.Ceiling(total+wants-left),recorded,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0);
             if(need>total-current[key])return Check(Short(item.Name,need,total-current[key]));
             if(delta>=0)continue;
-            // A gem that does not work today is not broken by the swap.
-            var gem=p.Skills.FirstOrDefault(g=>g.Required(key)>total+delta && g.Required(key)<=total);
-            if(gem!=null)return Check(Short(gem.Name,gem.Required(key),total+delta));
-            // The item whose requirement breaks, and what the player would have without its own bonus.
             string? emptied=HandSwap.Falls(p,item,slot)!=null?p.Partner(slot):null;
-            var short_=LiveBuild.SlotsFor(p).Where(s=>s!=slot && s!=emptied).Select(s=>p.ReadSlot(s)).OfType<Item>()
-                .Where(other=>other.Needs.TryGetValue(key,out int req) && req>total+delta-other[key]).MaxBy(other=>other.Needs[key]+other[key]);
-            if(short_!=null)return Check(Short(short_.Name,short_.Needs[key],total+delta-short_[key]));
+            halts.AddRange(Halt.Of(p,key,total,recorded,total+delta,LiveBuild.SlotsFor(p).Where(s=>s!=slot && s!=emptied).Select(s=>p.ReadSlot(s)).OfType<Item>()));
         }
+        if(halts.Count>0)return Check(Words.Halted(halts,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0));
         foreach(string key in Item.Res)
             if(item[key]<current[key]){
                 if(!ResistanceRisk.Known(p,key)){

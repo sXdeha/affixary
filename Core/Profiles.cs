@@ -80,12 +80,14 @@ public sealed partial class Profile
         if(Changes.Count>40)Changes.RemoveAt(40);
         // Life and Energy Shield are estimated while the old gear is still in place.
         var moved=item!=null && old!=null && Endurance.Pool(this) is {} now?Endurance.Swapped(this,now,item,old):null;
+        var ratings=item!=null && old is {Unidentified:false}?Defence.Carry(this,item,old):new();
         if(item==null) Gear.Remove(slot); else Gear[slot]=item.Raw;
         // Baseline sync describes an item already worn. A confirmed swap changes the sheet.
         if((swap || item==null || old!=null || replacesHeld) && (Slots.Shared(slot)||Slots.Set(slot)==Set)){
             SheetDerived=true;
             Carried.Clear();
             if(moved is {} then){Carried["Life"]=(int)Math.Round(then.Life);Carried["ES"]=(int)Math.Round(then.Shield);}
+            foreach(var (key,value) in ratings)Carried[key]=value;
             if(item==null || old==null || old.Unidentified || item.Unidentified)Totals.Clear();
             else {
                 // Forget only totals that an unreadable line may have changed. Rarity alone proves nothing.

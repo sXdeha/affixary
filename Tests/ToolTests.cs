@@ -15,6 +15,7 @@ static class ToolTests {
         SenseTests.Run(check);
         GuardTests.Run(check);
         EnduranceTests.Run(check);
+        DefenceTests.Run(check);
         PairingTests.Run(check);
     }
     static void Tiers(Action<bool,string> check){

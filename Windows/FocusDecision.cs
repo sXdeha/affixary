@@ -110,7 +110,7 @@ internal sealed partial class Home
         // The texts under the verdict, in reading order.
         bool guarded = Odak.Guarded(r);
         var lines = new List<(string Text, int Size, Color Ink)>();
-        if ((Odak.Condition(r) != "" || r.Verdict == "SAKLA" && r.Conditions.Length > 0) && (guarded || !r.Reason.StartsWith(r.Conditions, StringComparison.Ordinal)))
+        if (r.Obstacle == null && (Odak.Condition(r) != "" || r.Verdict == "SAKLA" && r.Conditions.Length > 0) && (guarded || !r.Reason.StartsWith(r.Conditions, StringComparison.Ordinal)))
             lines.Add((Odak.Later(r), 14, Soft));
         if (r.Out is { } way) lines.Add((way.Note, 15, White));
         foreach (var (more, ink) in Odak.Extras(P, r, candidate, slot)) lines.Add((more, 14, ink));
@@ -127,10 +127,12 @@ internal sealed partial class Home
         int textH = lines.Sum(l => body.TextHeight(l.Text, text, l.Size, names) + 6) + (note == "" ? 0 : body.TextHeight(note, text, 15, names) + 30);
         var totals = r.Local || r.Unreadable || r.Archive != null ? [] : SwapTotal.For(P, comparable, slot, r.With);
         var hits = r.Local || r.Unreadable || r.Archive != null ? [] : Endurance.For(P, comparable, slot, r.With);
-        bool weak = Endurance.Weakest(hits) != null;
+        var defences = r.Local || r.Unreadable || r.Archive != null ? [] : Defence.For(P, comparable, slot, r.With);
+        bool weak = Endurance.Weakest(hits) != null, stands;
         // One line at most. The hit already contains the Resistances, so they wait under "All changes".
         if (weak && !all) totals = [];
-        int fixedH = 24 + 38 + (shop ? 26 : 0) + textH + (rows.Count > 0 ? 70 : 0) + (totals.Length > 0 ? 30 : 0) + (weak ? 30 : 0) + (explainable ? 50 : 0) + 38;
+        stands = totals.Length > 0 || !weak && defences.Length > 0;
+        int fixedH = 24 + 38 + (shop ? 26 : 0) + textH + (rows.Count > 0 ? 70 : 0) + (stands ? 30 : 0) + (weak ? 30 : 0) + (explainable ? 50 : 0) + 38;
         // The verdict takes what the other parts leave, within reason.
         int most = shop ? 72 : 104, tallest = Math.Clamp((int)((room - fixedH) / 1.16), 44, most);
         var (size, high) = body.FitWord(cue.Text, Math.Min(wide - 24, 780), note != "" || all ? Math.Min(tallest, 64) : tallest, 24);
@@ -161,8 +163,8 @@ internal sealed partial class Home
             body.Mark(y, 1, body.Columns(Cells(rows.Take(4)), cx, y, Math.Min(wide, 660)));
             y += 66;
         }
-        if (totals.Length > 0) { body.Mark(y); y = body.Outcome(totals, cx, y, Math.Min(wide, 660)) + 8; }
-        if (weak && !all) { body.Mark(y); y = body.Hits(hits, false, cx, y, Math.Min(wide, 660)) + 8; }
+        if (stands) { body.Mark(y); y = body.Outcome(totals, cx, y, Math.Min(wide, 660), 14, weak && !all ? null : defences) + 8; }
+        if (weak && !all) { body.Mark(y); y = body.Hits(hits, false, cx, y, Math.Min(wide, 660), 14, defences) + 8; }
         body.Mark(y);
         if (explainable)
         {

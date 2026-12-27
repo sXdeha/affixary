@@ -25,13 +25,15 @@ public sealed record Endurance(string Key,double Before,double After) {
         return LiveBuild.SlotsFor(p).Any(s=>p.ReadSlot(s)?["ES"]>0)?null:(life,0);
     }
     // Passives raise every point of Energy Shield on the gear. How much is seen from the sheet, but only when all of the gear is known.
-    static double? Scale(Profile p,double shield){
+    internal static double? Scale(Profile p,double shield){
         double gear=0;
         foreach(string slot in LiveBuild.SlotsFor(p)){
             if(p.Sources.GetValueOrDefault(slot)==AutoGear.Drop || p.Held.Any(h=>h.Slot==slot))return null;
             if(p.ReadSlot(slot) is Item item){if(item.Unidentified)return null;gear+=item["ES"];}
             else if(!slot.StartsWith("Off ",StringComparison.Ordinal))return null;
         }
+        // The first Energy Shield of a character counts as it stands on the item, which is the least it gives.
+        if(gear==0 && shield==0)return Defence.Raised(p,"ES")??1;
         return gear>=20 && shield/gear is >=.9 and <=5?shield/gear:null;
     }
     // Life and Energy Shield after the swap. Null when the change cannot be told.
@@ -66,7 +68,7 @@ public sealed record Endurance(string Key,double Before,double After) {
         return rows.Any(r=>r.Matters)?rows:[];
     }
     // same asks for the character as it is, without a swap.
-    static Endurance[] Rows(Profile p,Item? next,string slot,bool same){
+    internal static Endurance[] Rows(Profile p,Item? next,string slot,bool same){
         Item? worn=same?next:null;
         if(!same && !SwapTotal.Swaps(p,next,slot,out worn) || worn==null || Pool(p) is not {} now)return [];
         // Old numbers say too little about a character that has grown since.

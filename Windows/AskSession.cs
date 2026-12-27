@@ -219,6 +219,7 @@ internal sealed partial class Session {
     internal string ExplainNote {get;private set;}="";
     static (string,int) ExplainKey(LootReply r)=>(r.RequestId??"",r.Candidate);
     internal string Explanation(LootReply r)=>explanations.GetValueOrDefault(ExplainKey(r),"");
+    internal void TestExplain(LootReply r,string text)=>explanations[ExplainKey(r)]=text;
     internal bool Explainable(LootReply r)=>r.Certainty!=null && !r.NeedsGear && Configured && DecisionModel.Is(S.ProviderId,Model) &&
         questions.ContainsKey(ExplainKey(r)) && Explanation(r)=="";
     void KeepQuestions(){
@@ -257,7 +258,7 @@ internal sealed partial class Session {
         explaining=job;ShowExplain();
         try{
             var reply=await Service.Send(transport,DecisionModel.Explainer,credentials.Secret,questions[ExplainKey(r)],job.Token,prose:true);
-            if(reply.Error==ApiError.None)text=DecisionModel.ReadExplanation(reply.Text,r.LocalGuard,about);
+            if(reply.Error==ApiError.None)text=DecisionModel.ReadExplanation(reply.Text,r.Obstacle,about);
             else note=Words.ExplainFailure(reply.Error);
         }catch(Exception){ }
         // Cancelled by a profile, provider or consent change.

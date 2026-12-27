@@ -683,11 +683,14 @@ internal sealed partial class Popup
         var names = ItemHighlight.CollectVerifiedNames(app.P, card, cards, candidate);
         var says = new List<(string Text, int Size, bool Bold, Color Ink, IReadOnlyList<string>? Names, bool Warns)>();
         void Say(string text, int size, bool bold, Color ink, IReadOnlyList<string>? marked = null, bool warns = false) { if (text != "") says.Add((text, size, bold, ink, marked, warns)); }
-        if (review && card.Verdict=="SAKLA" && !string.IsNullOrWhiteSpace(card.Conditions) && card.Conditions is not ("-" or "?"))
+        // What stops the item is the answer itself. Alone on the closed card, before anything the model wrote.
+        string stop = review ? card.Obstacle ?? "" : "";
+        if (stop != "") Say(Odak.CleanReason(stop, slot, compact: !Expanded), Odak.Body, false, White, names);
+        else if (review && card.Verdict=="SAKLA" && !string.IsNullOrWhiteSpace(card.Conditions) && card.Conditions is not ("-" or "?"))
             Say(Odak.Later(card), Odak.Note, true, Soft, null, true);
         else if (review && Odak.Condition(card) is { Length: > 0 } condition && (Odak.Guarded(card) || !card.Reason.StartsWith(condition,StringComparison.Ordinal)))
             Say(condition, Odak.Note, true, Soft, null, true);
-        string lead = !guided ? "" : deficit && !Expanded ? (Words.English ? "Meet the attribute requirement before equipping." : "Takmadan önce eksik niteliği tamamla.") : Odak.CleanReason(Odak.Summary(card, summary), slot, compact: !Expanded);
+        string lead = !guided || stop != "" ? "" : deficit && !Expanded ? (Words.English ? "Meet the attribute requirement before equipping." : "Takmadan önce eksik niteliği tamamla.") : Odak.CleanReason(Odak.Summary(card, summary), slot, compact: !Expanded);
         bool stops = Odak.Guarded(card) || deficit || card.With != null;
         if (stops) Say(lead, Odak.Note, false, Soft, Odak.Guarded(card) ? null : names, true);
         var extras = review ? Odak.Extras(app.P, card, candidate, slot).ToArray() : [];
@@ -697,11 +700,16 @@ internal sealed partial class Popup
         if (told == "" && review && ReferenceEquals(app.ExplainFor, card) && app.ExplainNote != "") Say(app.ExplainNote, Odak.Note, false, Warn);
         foreach (var (more, ink) in extras.Where(x => x.Ink != Warn)) Say(more, Odak.Note, false, ink);
         if (!stops) Say(lead, Odak.Note, false, Soft, names);
-        foreach (var line in Expanded ? says : says.Take(says.Count > 0 && says[0].Warns ? 2 : 1)) Block(line.Text, 0, line.Size, line.Bold, line.Ink, 8, line.Names);
+        foreach (var line in Expanded ? says : says.Take(stop == "" && says.Count > 0 && says[0].Warns ? 2 : 1)) Block(line.Text, 0, line.Size, line.Bold, line.Ink, 8, line.Names);
         // Where the Resistances stand after the swap is written under the number it belongs to.
         var totals = review ? SwapTotal.For(app.P, candidate, slot, card.With) : [];
         SwapTotal? Total(Obsidian.DeltaRow row) => totals.FirstOrDefault(t => row.Label.StartsWith(t.Name + " ", StringComparison.Ordinal) && row.Label.Contains("Resist", StringComparison.Ordinal));
-        if (summary.Count > 0) { y += 4; y = Deltas(s, summary, y, [.. summary.Select(Total)]); }
+        var defences = review ? Defence.For(app.P, candidate, slot, card.With) : [];
+        Defence? Shield(Obsidian.DeltaRow row) => defences.FirstOrDefault(d => row.Label == d.Key);
+        Under? Below(Obsidian.DeltaRow row) => Total(row) is { } t ? new(t.Text, t.Hurts ? Bad : t.Better ? Good : Obsidian.InkMuted) : Shield(row) is { } d ? new(d.Text, d.Better ? Good : Bad) : null;
+        if (summary.Count > 0) { y += 4; y = Deltas(s, summary, y, [.. summary.Select(Below)]); }
+        // The closed card only explains the numbers it shows.
+        defences = Expanded ? [.. defences.Where(d => !summary.Any(row => Shield(row) == d))] : [];
         totals = [.. totals.Where(t => !summary.Any(row => Total(row) == t))];
         // Only for an item that was just judged. An old record may belong to other gear.
         // One line at most on the closed card. The hit already contains the Resistances, so they wait in the details.
@@ -710,7 +718,7 @@ internal sealed partial class Popup
         // A loss that no number above shows is never kept back.
         if (!Expanded) totals = one ? [] : [.. totals.Where(t => t.Hurts)];
         if (totals.Length > 0) y = s.Outcome(totals, cx, y + 4, w - 6) + 6;
-        if (one || Expanded && hits.Length > 0) y = s.Hits(hits, Expanded, cx, y, w - 6) + 6;
+        if (one || Expanded && (hits.Length > 0 || defences.Length > 0)) y = s.Hits(hits, Expanded, cx, y, w - 6, 14, defences) + 6;
         if (guided && !Expanded) return y + 12;
 
         if (card.Doctor)

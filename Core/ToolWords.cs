@@ -28,7 +28,7 @@ public static partial class Words
     // 1.15.1
     // The reason a slot was passed over. The advice to repair it first belongs to a refusal, not to an item that is worn elsewhere.
     public static string WhyNot(string slot, string guard) {
-        string plain = System.Text.RegularExpressions.Regex.Replace(guard, @" (?:Takmadan önce|Recover|Equip it once|\w+ değerin \d+ olunca) [^.]*\.$", "");
+        string plain = System.Text.RegularExpressions.Regex.Replace(guard, @" (?:Takmadan önce|Recover|Equip it once|Get|Önce başka yerden|\w+ değerin \d+ olunca) [^.]*\.$", "");
         return plain == guard ? guard : slot + ": " + plain;
     }
     // 1.21.0
@@ -38,6 +38,31 @@ public static partial class Words
     public static string AttributeGoal(string stat, int goal, int now, int level) => English
         ? $"Equip it once your {stat} is {goal}, " + (level > 0 ? $"it was {now} at Level {level}." : $"it is {now} now.")
         : $"{stat} değerin {goal} olunca tak, " + (level > 0 ? $"Level {level} kaydında {now}." : $"şu an {now}.");
+    // 1.22.1. An item that is better but cannot be worn today: what is missing, and what to do with it until then.
+    // Attributes come from a few passives, so a small gap closes by itself. A large one is only worth the room.
+    public static string NotYet((string Key, int Need, int? Have)[] missing, int level, string without) {
+        bool one = missing.Length == 1;
+        string all = string.Join(English ? " and " : " ve ", missing.Select(m => m.Key == "Level" ? "Level " + m.Need : m.Need + " " + ChatDraft.StatName(m.Key)));
+        string have = !one || missing[0].Have is not int now ? "" : missing[0].Key == "Level" ? English ? $", you are {now}" : $", şu an {now}" :
+            without != "" ? English ? $", you have {now} without {without}" : $", {without} çıkınca {now} kalıyor" :
+            level > 0 ? English ? $", you had {now} at Level {level}" : $", Level {level} kaydında {now}" : English ? $", you have {now}" : $", sende {now} var";
+        bool far = missing.Any(m => m.Have is int h && m.Need - h > (m.Key == "Level" ? 8 : 25));
+        return (English ? $"Needs {all}{have}. " : $"{all} gerekiyor{have}. ") + (far
+            ? English ? "That is far off, sell it if you need the room." : "Buna daha çok var, yer lazımsa sat."
+            : English ? "Keep it until then." : "O zamana kadar sakla.");
+    }
+    // Everything that stops working, the skills first, and what has to come from elsewhere.
+    public static string Halted(IReadOnlyList<Halt> halts, int level) {
+        string And(IEnumerable<string> parts) { var a = parts.ToArray(); return a.Length < 2 ? string.Concat(a) : string.Join(", ", a[..^1]) + (English ? " and " : " ve ") + a[^1]; }
+        string Who(Halt h) => h.Who.Length <= 3 ? And(h.Who) : And([h.Who[0], h.Who[1], h.Who.Length - 2 + (English ? " more" : " skill daha")]);
+        string One(Halt h) => h.Who.Length == 1 ? AttributeShort(h.Who[0], h.Need, ChatDraft.StatName(h.Key), h.Left) : string.Format(Culture, English
+            ? "{0} need up to {1} {2}, {3:0} would be left." : "{0} için {1} {2} gerekiyor, {3:0} kalıyor.", Who(h), h.Need, ChatDraft.StatName(h.Key), h.Left);
+        string text = string.Join(" ", halts.OrderByDescending(h => h.Skill).ThenByDescending(h => h.Need - h.Left).Select(One));
+        if (halts.Count == 1) return text + " " + AttributeGoal(ChatDraft.StatName(halts[0].Key), (int)Math.Ceiling(halts[0].Total + halts[0].Need - halts[0].Left), halts[0].Recorded, level);
+        string get = And(halts.GroupBy(h => h.Key).Select(g => (g.Key, Most: Math.Ceiling(g.Max(h => h.Need - h.Left)))).OrderByDescending(g => g.Most).Select(g => $"{g.Most:0} {ChatDraft.StatName(g.Key)}"));
+        return text + (English ? $" Get {get} elsewhere first." : $" Önce başka yerden {get} bul.");
+    }
+    public static string WornTogether => English ? "Worn together: " : "Birlikte takılınca: ";
     public static string StillMissing => English ? "Still missing:  " : "Eksiğin:  ";
     public static string VendorOnTitle => English ? "Vendor mode is on" : "Satıcı modu açık";
     public static string VendorOnDetail(string key) => English ? $"Copy what the vendor sells with Ctrl+C. Press {key} again to go back to your own finds." : $"Satıcıdaki eşyaları Ctrl+C ile kopyala. Kendi eşyalarına dönmek için yine {key} tuşlarına bas.";
@@ -69,6 +94,8 @@ public static partial class Words
     public static string BiggestHit(string element) => English ? $"Biggest {element} hit you survive" : $"Dayanabildiğin en büyük {element} vuruşu";
     public static string BiggestHits => English ? "Biggest hit you survive" : "Dayanabildiğin en büyük vuruş";
     public static string WeakestHit(string name) => English ? "still weakest: " + name : "en zayıf yine " + name;
+    // Under the number of a card: the share of hits an enemy misses, or the share Armour takes off a usual Physical hit.
+    public static string DefenceShare(bool evasion, int was, int then) => English ? $"{(evasion ? "evades" : "absorbs")} ~{was}% → {then}%" : $"{(evasion ? "kaçınma" : "emilen")} ~{was}% → {then}%";
     public static string BiggestHitsNote => English ? "From Life, Energy Shield and Resistances, without Armour or Evasion." : "Life, Energy Shield ve Resistance ile hesaplandı, Armour ve Evasion hariç.";
     static string Listed(string[] parts) => parts.Length < 2 ? string.Concat(parts) : string.Join(", ", parts[..^1]) + (English ? " and " : " ve ") + parts[^1];
     public static string EquipTogether => English ? "Equip together" : "Birlikte tak";

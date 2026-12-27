@@ -63,6 +63,7 @@ internal static class Loadout {
         }
         double Change(string key)=>next.Sum(pair=>pair.Value[key]-p.ReadSlot(pair.Key)![key])-(falls?[key]??0);
         var planned=LiveBuild.SlotsFor(p).Where(s=>falls==null || s!=off).Select(s=>next.GetValueOrDefault(s)??p.ReadSlot(s)).OfType<Item>().ToArray();
+        var halts=new List<Halt>();
         foreach(var key in Item.Attr){
             double difference=Change(key);
             bool changed=falls?[key]>0 || next.Any(pair=>pair.Value[key]!=p.ReadSlot(pair.Key)![key] ||
@@ -76,12 +77,11 @@ internal static class Loadout {
                 continue;
             }
             var after=total+difference;
-            foreach(var gem in p.Skills)
-                if(gem.Required(key)>after && gem.Required(key)<=total)return Words.EquippingTogetherLeavesNeeds(after,stat,gem.Name,gem.Required(key));
-            foreach(var item in planned)
-                if(item.Needs.TryGetValue(key,out int needed) && after-item[key]<needed)
-                    return Words.TogetherHasExcludingItsOwn(item.Name,after-item[key],stat,needed);
+            halts.AddRange(Halt.Of(p,key,total,total,after,planned));
         }
+        if(halts is [{Who.Length:1} only])return only.Skill?Words.EquippingTogetherLeavesNeeds(only.Left,ChatDraft.StatName(only.Key),only.Who[0],only.Need):
+            Words.TogetherHasExcludingItsOwn(only.Who[0],only.Left,ChatDraft.StatName(only.Key),only.Need);
+        if(halts.Count>0)return Words.WornTogether+Words.Halted(halts,0);
         // Unreadable rows with a loss were already held one by one. Known differences still add up.
         foreach(string key in Item.Res){
             if(!ResistanceRisk.Known(p,key))continue;

@@ -121,6 +121,9 @@ public sealed class UniversalRequest {
         return false;
     }
     // The item alone stays off. With the other find the hole is closed, and the model agreed to that.
+    // A plan, a weapon for both hands and a Unique the guide needs do not change by waiting.
+    static bool Wearable(Profile p,Item item,string slot)=>BuildFit.Matches(p,item) && HandSwap.Taken(p,item,slot) is not {Length:>0} &&
+        !(p.ReadSlot(slot) is Item worn && BuildProgress.Needed(p,worn));
     LootReply Joined(Profile p,LootReply row){
         row=row with{Tried=Tried};
         if(row is {Verdict:"TAK",LocalGuard:null})return row with{With=Later};
@@ -285,6 +288,7 @@ public sealed class UniversalRequest {
                     if(guard!=null && SlotsFor(p,Items[row.Candidate-1]).FirstOrDefault(s=>s!=source.Slot && SlotChoice.Obstacle(p,Items[row.Candidate-1],s)!="") is string second)
                         guard+=" "+Words.SecondSlotToo(second);
                     validated[j]=validated[j] with{LocalGuard=guard,Certainty=pick.Certainty,NeedsGear=pick.NeedsGear,Counted=pick.Counted,Out=row.LocalGuard==null?pick.Out:null,Worn=pick.Worn,
+                        Waits=left && guard!=null && Wearable(p,Items[row.Candidate-1],row.Slot),
                         Verdict=left?Items[row.Candidate-1].Vendor?"PASS":"KORU":validated[j].Verdict,
                         Evidence=left?Evidence.Conditional:validated[j].Evidence,Reason=guard??pick.Note};
                     if(Items.Length==1)validated[j]=Joined(p,validated[j]);

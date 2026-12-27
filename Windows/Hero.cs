@@ -179,18 +179,20 @@ internal sealed partial class Sheet
     }
 
     // "Fire 31% → 49%" for every Resistance a swap moves, in centered lines. Returns the bottom.
-    internal int Outcome(IReadOnlyList<SwapTotal> totals, int cx, int y, int maxW, int size = 14) => totals.Count == 0 ? y :
-        Facts(Words.AfterSwap, [.. totals.Select(t => (t.Name, t.Text, t.Hurts ? Theme.Bad : t.Better ? Theme.Good : Theme.Muted))], cx, y, maxW, size);
+    internal int Outcome(IReadOnlyList<SwapTotal> totals, int cx, int y, int maxW, int size = 14, IReadOnlyList<Defence>? more = null) => totals.Count + (more?.Count ?? 0) == 0 ? y :
+        Facts(Words.AfterSwap, [.. totals.Select(t => (t.Name, t.Text, t.Hurts ? Theme.Bad : t.Better ? Theme.Good : Theme.Muted)), .. Shares(more)], cx, y, maxW, size);
 
+    static IEnumerable<(string, string, Color)> Shares(IReadOnlyList<Defence>? rows) => (rows ?? []).Select(d => (d.Key, d.Text, d.Better ? Theme.Good : Theme.Bad));
     // The biggest hit the character survives. One line for the weakest element, every element once the details are open.
-    internal int Hits(IReadOnlyList<Endurance> rows, bool all, int cx, int y, int maxW, int size = 14)
+    internal int Hits(IReadOnlyList<Endurance> rows, bool all, int cx, int y, int maxW, int size = 14, IReadOnlyList<Defence>? more = null)
     {
         Color Ink(Endurance e) => !e.Matters ? Theme.Muted : e.Change < 0 ? Theme.Bad : Theme.Good;
-        if (!all) return Endurance.Weakest(rows) is { } weak ? Facts("", [(Words.BiggestHit(weak.Name), weak.Text, Ink(weak))], cx, y, maxW, size) : y;
-        if (rows.Count == 0) return y;
+        if (!all) return Endurance.Weakest(rows) is { } weak ? Facts("", [(Words.BiggestHit(weak.Name), weak.Text, Ink(weak)), .. Shares(more)], cx, y, maxW, size) : y;
+        if (rows.Count == 0) return more is { Count: > 0 } ? Facts("", [.. Shares(more)], cx, y, maxW, size) : y;
         // Only what changes. The element that stays the weakest is named once behind it.
         var facts = rows.Where(e => e.Matters).Select(e => (e.Name, e.Text, Ink(e))).ToList();
         if (Endurance.Still(rows) is { } still) facts.Add((Words.WeakestHit(still.Name), still.Now, Theme.Soft));
+        if (more is { Count: > 0 }) y = Facts("", [.. Shares(more)], cx, y, maxW, size);
         y = Facts(Words.BiggestHits, facts, cx, y, maxW, size);
         return CenterText(Words.BiggestHitsNote, cx, y + 1, maxW, 12, Theme.Muted) + 4;
     }
@@ -246,7 +248,7 @@ internal sealed partial class Sheet
         return [.. Numbers.Where((n, i) => Measure(n.Label, lastLabel) > LastCells[i].W - 6).Select(n => n.Label)];
     }
     #endif
-    internal int[] Columns(IReadOnlyList<(string Value, string Label, Color Ink)> cells, int cx, int y, int maxW, int size = 25)
+    internal int[] Columns(IReadOnlyList<(string Value, string Label, Color Ink)> cells, int cx, int y, int maxW, int size = 25, IReadOnlyList<int>? least = null)
     {
         if (cells.Count == 0) return [];
         int need = cells.Max(c => Math.Max(Measure(c.Value, size, true), Measure(c.Label, 13))) + 30;
@@ -257,9 +259,10 @@ internal sealed partial class Sheet
         int label = 13;
         while (label > 11 && cells.Max(c => Measure(c.Label, label)) > cell - 6) label--;
         var wide = Enumerable.Repeat(cell, cells.Count).ToArray();
-        if (cells.Max(c => Measure(c.Label, label)) > cell - 6)
+        // least is the room of what is written below a number.
+        if (cells.Max(c => Measure(c.Label, label)) > cell - 6 || least != null && least.Any(n => n > cell))
         {
-            int[] Needs() => [.. cells.Select(c => Math.Max(76, Math.Max(Measure(c.Value, size, true), Measure(c.Label, label)) + 14))];
+            int[] Needs() => [.. cells.Select((c, i) => Math.Max(Math.Max(76, least?[i] ?? 0), Math.Max(Measure(c.Value, size, true), Measure(c.Label, label)) + 14))];
             int room = Math.Max(80 * cells.Count, maxW); var needs = Needs();
             for (int step = 1; step <= 3 && needs.Sum() > room; step++) { cells = [.. cells.Select(c => (c.Value, Brief(c.Label, step), c.Ink))]; needs = Needs(); }
             if (needs.Sum() > room) { label = 10; needs = Needs(); }

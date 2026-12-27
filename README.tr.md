@@ -119,7 +119,7 @@ Yeni sürüm çıkınca pencerenin üstünde **Güncelle** düğmesi belirir. Bi
 
 Hata mı buldun? [Bildir](https://github.com/sXdeha/affixary/issues) ve eşya metnini ekle.
 
-Mod tier'ları MIT lisanslı [RePoE](https://github.com/repoe-fork/poe2) verisinden gelir.
+Mod tier'ları MIT lisanslı [RePoE](https://github.com/repoe-fork/poe2) verisinden gelir. Seviyeye göre olağan düşman Accuracy ve hasar değerleri yine MIT lisanslı [Path of Building for PoE 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) projesindendir.
 
 ---
 

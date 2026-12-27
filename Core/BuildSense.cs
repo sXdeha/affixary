@@ -150,19 +150,16 @@ public static class HandSwap {
     public static string Guard(Profile p,Item next,string slot){
         if(Taken(p,next,slot) is {Length:>0} taken)return taken;
         if(Falls(p,next,slot) is not Item other || p.ReadSlot(slot) is not Item worn)return "";
-        string why="";
+        string why="";var halts=new List<Halt>();
         foreach(string key in Item.Attr){
             if(!ResistanceRisk.Known(p,key))continue;
-            int total=p.Totals[key];
+            int recorded=p.Totals[key],total=ItemFacts.Total(p,next,key,recorded);
             double after=total+next[key]-worn[key]-other[key];
             if(after>=total && next.Needs.GetValueOrDefault(key)<=after-next[key])continue;
-            string stat=ChatDraft.StatName(key);
-            if(next.Needs.GetValueOrDefault(key)>after-next[key])why=Words.HandNeeds(next.Name,next.Needs[key],stat,after-next[key]);
-            else if(p.Skills.FirstOrDefault(g=>g.Required(key)>after && g.Required(key)<=total) is Gem gem)why=Words.HandNeeds(gem.Name,gem.Required(key),stat,after);
-            else if(LiveBuild.SlotsFor(p).Where(s=>s!=slot && s!=p.Partner(slot)).Select(s=>p.ReadSlot(s)).OfType<Item>()
-                .FirstOrDefault(i=>i.Needs.GetValueOrDefault(key)>0 && i.Needs[key]>after-i[key]) is Item left)why=Words.HandNeeds(left.Name,left.Needs[key],stat,after-left[key]);
-            if(why!="")break;
+            if(next.Needs.GetValueOrDefault(key)>after-next[key]){why=Words.HandNeeds(next.Name,next.Needs[key],ChatDraft.StatName(key),after-next[key]);break;}
+            halts.AddRange(Halt.Of(p,key,total,recorded,after,LiveBuild.SlotsFor(p).Where(s=>s!=slot && s!=p.Partner(slot)).Select(s=>p.ReadSlot(s)).OfType<Item>()));
         }
+        if(why=="" && halts.Count>0)why=halts is [{Who.Length:1} only]?Words.HandNeeds(only.Who[0],only.Need,ChatDraft.StatName(only.Key),only.Left):Words.Halted(halts,0);
         if(why=="" && !p.Estimated)foreach(string key in Item.Res)
             if(p.Totals.TryGetValue(key,out int total) && (int)Math.Floor(total+next[key]-worn[key]-other[key]) is var after && ResistanceRisk.Loses(p,total,after) && !ResistanceRisk.Shifted(p,key,k=>next[k]-worn[k]-other[k])){
                 why=ResistanceRisk.Describe(p,key,total,after);break;
@@ -186,12 +183,14 @@ public static class HandSwap {
     }
     // Takes the item of the other hand out of a copy of the character, with everything it gave.
     internal static void Release(Profile twin,string partner,Item other,(double Life,double Shield)? pool){
+        var ratings=Defence.Carry(twin,null,other);
         twin.Gear.Remove(partner);twin.Sources.Remove(partner);twin.SeenAt.Remove(partner);twin.Changes.Clear();
         var unclear=SheetEffect.Unclear(other);
         foreach(string key in twin.Totals.Keys.ToArray())
             if(!other.Unidentified && !unclear.Contains(key))twin.Totals[key]-=(int)other[key];else twin.Totals.Remove(key);
         twin.Carried.Clear();
         if(pool is {} then){twin.Carried["Life"]=(int)Math.Round(then.Life);twin.Carried["ES"]=(int)Math.Round(then.Shield);}
+        foreach(var (key,value) in ratings)twin.Carried[key]=value;
     }
 }
 
@@ -228,6 +227,19 @@ public static class MoveSense {
         if(slot!="Boots" || item.Unidentified || p.ReadSlot(slot) is not {Unidentified:false} worn || item[Key]==worn[Key])return "";
         double rest=LiveBuild.SlotsFor(p).Where(s=>s!=slot).Sum(s=>p.ReadSlot(s)?[Key]??0);
         return string.Create(CultureInfo.InvariantCulture,$"Movement Speed Boots: {worn[Key]:0.#}% -> {item[Key]:0.#}%.")+(rest==0?" No other equipped item gives any.":"");
+    }
+}
+
+// 1.22.1. What stops working when an attribute falls. All of it, the skills first: with only the first one told, a missing point
+// of Dexterity hid a skill that would have been switched off.
+public sealed record Halt(string[] Who,bool Skill,string Key,int Need,double Left,int Total,int Recorded) {
+    internal static IEnumerable<Halt> Of(Profile p,string key,int total,int recorded,double after,IEnumerable<Item> rest){
+        // A gem that does not work today is not broken by the swap.
+        var gems=p.Skills.Where(g=>g.Required(key)>after && g.Required(key)<=total).OrderByDescending(g=>g.Required(key)).ToArray();
+        if(gems.Length>0)yield return new([..gems.Select(g=>g.Name).Distinct()],true,key,gems[0].Required(key),after,total,recorded);
+        // The item whose requirement breaks, and what the player would have without its own bonus.
+        if(rest.Where(i=>i.Needs.TryGetValue(key,out int need) && need>after-i[key]).MaxBy(i=>i.Needs[key]+i[key]) is Item gear)
+            yield return new([gear.Name],false,key,gear.Needs[key],after-gear[key],total,recorded);
     }
 }
 

@@ -127,7 +127,7 @@ dotnet run --project Tests -c Release
 
 `Build.ps1` runs the tests and puts the installer and the update package in `outputs`.
 
-Modifier tiers come from [RePoE](https://github.com/repoe-fork/poe2), which is available under the MIT License.
+Modifier tiers come from [RePoE](https://github.com/repoe-fork/poe2), which is available under the MIT License. Typical enemy accuracy and damage by level come from [Path of Building for PoE 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2), also under the MIT License.
 
 ---
 

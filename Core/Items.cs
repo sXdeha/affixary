@@ -36,13 +36,15 @@ public sealed class Item
     public bool Vendor;
     internal Item Copy(){
         var clone=(Item)MemberwiseClone();
-        clone.Stats=new(Stats);clone.Needs=new(Needs);clone.Unknown=[..Unknown];clone.Grants=[..Grants];clone.Lines=[..Lines];
+        clone.Stats=new(Stats);clone.Needs=new(Needs);clone.Unmet=[..Unmet];clone.Unknown=[..Unknown];clone.Grants=[..Grants];clone.Lines=[..Lines];
         return clone;
     }
     public string Price=>VendorOffer.Price(Raw);
     public int Level, Ilvl, Sockets, Quality, Prefixes, Suffixes;
     public bool Corrupt, Unidentified;
     public Dictionary<string,int> Needs = new();
+    // The game marks what the character lacked at the moment of the copy, "Level" or an attribute.
+    public HashSet<string> Unmet = new();
     public List<string> Unknown = new();
     public List<string> Grants = new();
     // Every modifier line without its markers, read or not.
@@ -124,8 +126,8 @@ public static class Reader
             if(l.StartsWith("Grants Skill: ")){i.Grants.Add(l);continue;}
             if(l.StartsWith("Sockets:")){ i.Sockets=l[8..].Split([' ','-'],StringSplitOptions.RemoveEmptyEntries).Length;continue; }
             if(l.StartsWith("Requires: ")||l.StartsWith("Requirements: ")){
-                foreach(string piece in l[(l.IndexOf(':')+1)..].Split(',',StringSplitOptions.TrimEntries))
-                    if(!Requirement(i,piece)) i.Unknown.Add(piece);
+                foreach(string piece in line[(line.IndexOf(':')+1)..].Split(',',StringSplitOptions.TrimEntries))
+                    if(!Requirement(i,Clean(piece),Lacks(piece))) i.Unknown.Add(Clean(piece));
                 continue;
             }
             if(i.Weapon && line.StartsWith("Elemental Damage: ",StringComparison.OrdinalIgnoreCase)){
@@ -140,7 +142,7 @@ public static class Reader
             if(i.Weapon && l.Equals("Damage of Ambushing Hits with this weapon is Lucky",StringComparison.OrdinalIgnoreCase)){
                 i.Add("Lucky ambush",1);continue;
             }
-            if(Requirement(i,l))continue;
+            if(Requirement(i,l,Lacks(line)))continue;
             if(l.StartsWith("Item Class:") || l.StartsWith("Rarity:"))throw Bad();
             Match m=Rx(l,@"^Item Level: (\d{1,3})$");
             if(m.Success){if(i.Ilvl!=0)throw Bad();i.Ilvl=N(m.Groups[1].Value);continue;}
@@ -176,7 +178,8 @@ public static class Reader
         return l;
     }
     static FormatException Bad()=>new("Copy one complete English item with Ctrl+C, including Item Level.");
-    static bool Requirement(Item i,string s)
+    static bool Lacks(string text)=>text.Contains("(unmet)",StringComparison.OrdinalIgnoreCase);
+    static bool Requirement(Item i,string s,bool lacks)
     {
         Match m=Rx(s,@"^(Level|Str(?:ength)?|Dex(?:terity)?|Int(?:elligence)?):?\s+(\d{1,4})$");
         if(!m.Success) m=Rx(s,@"^(\d{1,4}) (Str(?:ength)?|Dex(?:terity)?|Int(?:elligence)?)$");
@@ -185,6 +188,7 @@ public static class Reader
         int v=N(m.Groups[reverse?1:2].Value);
         string k=m.Groups[reverse?2:1].Value[..3];
         if(k=="Lev") i.Level=v; else i.Needs[k]=v;
+        if(lacks)i.Unmet.Add(k=="Lev"?"Level":k);
         return true;
     }
     // The stats of one modifier text on its own, as they count off weapons and armour.

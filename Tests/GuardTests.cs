@@ -22,7 +22,7 @@ static class GuardTests {
     internal static void Run(Action<bool,string> check){
         bool english=Words.English;
         Words.Apply(new State{UiLanguage="en",ReplyLanguage="en"});
-        Look(check);Offers(check);Lines(check);Differences(check);Hands(check);Missing(check);Goals(check);Shifts(check);Settled(check);Keys(check);
+        Look(check);Offers(check);Lines(check);Differences(check);Hands(check);Missing(check);Goals(check);Shifts(check);Settled(check);Keys(check);NotYet(check);Stops(check);
         var broken=DecisionFuzz.Run(1500,115);
         check(broken.Count==0,"1500 invented decisions keep every rule: "+string.Join(", ",broken.Select(x=>x.Value+" "+x.Key)));
         foreach(string met in new[]{"TAK","KORU","BUY","PASS","guard","counted","upgradable","other slot","second slot too","both hands note","no better line","no worse line","changed places","unread line"})
@@ -57,6 +57,71 @@ static class GuardTests {
         var vague=Make("Boots","+90 to maximum Life\nYour steps are quiet","Odd Boots",shown:"Armour: 60");
         check(Ask(p,vague,.9) is {Verdict:"KORU",LocalGuard:not null},"an unread line about something else does not hide a lost Resistance cap");
         check(Ask(p,Make("Boots","+90 to maximum Life\nResistances are doubled","Odd Boots",shown:"Armour: 60"),.9).Verdict=="TAK","an unread line about Resistances leaves the answer to the model");
+    }
+    // 1.22.1. Boots that won were turned down with a bare "do not equip", because of an attribute typed in many levels ago.
+    static void NotYet(Action<bool,string> check){
+        var worn=Make("Boots","+20 to maximum Life","Old Boots",shown:"Evasion Rating: 40");
+        Item Next(string needs)=>Make("Boots","+80 to maximum Life\n+20% to Fire Resistance","New Boots",shown:"Evasion Rating: 90",needs:needs);
+        Profile Has(int dex,int level=47,int sheet=47,Item? boots=null){var h=Hero(3,("Boots",boots??worn));h.Totals["Dex"]=dex;h.Level=level;h.SheetLevel=sheet;return h;}
+        var marked=Next("Level 40, 72 Dex (unmet)");
+        check(marked.Needs["Dex"]==72 && marked.Level==40 && marked.Unmet.SetEquals(["Dex"]) && marked.Unknown.Count==0,"the mark of the game is read");
+        check(Next("Level 40 (unmet), 72 (unmet) Dex").Unmet.SetEquals(["Dex","Level"]) && Next("Level 40, 72 (augmented) Dex").Unmet.Count==0,"on either side of the name, and only where it stands");
+        var old=Ask(Has(58,51),marked,.6);
+        check(old is {Verdict:"SAKLA",Conditions:"Dexterity 72",Out:null,Obstacle:"Needs 72 Dexterity, you had 58 at Level 47. Keep it until then."},"an old total says how old it is: "+old.Verdict+" "+old.Reason);
+        check(Ask(Has(58),marked,.6).Obstacle=="Needs 72 Dexterity, you have 58. Keep it until then.","a confirmed total is named");
+        check(Ask(Has(30),marked,.6).Obstacle=="Needs 72 Dexterity, you have 30. That is far off, sell it if you need the room.","a large gap says so");
+        check(Ask(Has(90,51),marked,.6) is {Verdict:"SAKLA"} lost && lost.Reason=="Needs 72 Dexterity. Keep it until then.","the game knows better than an old total: "+Ask(Has(90,51),marked,.6).Reason);
+        check(Ask(Has(90),marked,.6) is {Verdict:"TAK"},"a total confirmed at this level is newer than the copy");
+        var empty=Has(58,51);empty.Totals.Clear();
+        check(Ask(empty,marked,.6) is {Verdict:"SAKLA",Reason:"Needs 72 Dexterity. Keep it until then."},"without any total the mark is enough");
+        // Attributes from passives are not in the record, the copied text shows them.
+        check(Ask(Has(58,51),Next("Level 40, 72 Dex"),.6) is {Verdict:"TAK",LocalGuard:null,Reason:"Requires Dexterity 72."},"a requirement the game does not mark is met in spite of an old total");
+        check(Ask(Has(58),Next("Level 40, 72 Dex"),.6) is {Verdict:"SAKLA"},"a confirmed total still counts");
+        var nimble=Make("Boots","+20 to maximum Life\n+15 to Dexterity","Nimble Boots",shown:"Evasion Rating: 40");
+        var own=Ask(Has(58,51,47,nimble),Next("Level 40, 72 Dex"),.6);
+        check(own.Obstacle=="Needs 72 Dexterity, you have 57 without Nimble Boots. Keep it until then.","the bonus of the item that comes off does not carry the new one: "+own.Verdict+" "+own.Reason);
+        check(Ask(Has(58),Next("Level 60, 72 Dex"),.6).Obstacle=="Needs Level 60 and 72 Dexterity. That is far off, sell it if you need the room.","two gaps are told in one sentence");
+        check(Ask(Has(58),Next("Level 50, 20 Dex"),.6).Obstacle=="Needs Level 50, you are 47. Keep it until then.","a level is named with the present one");
+        check(Ask(Has(58,47,47,Make("Boots","+20 to maximum Life\n25% increased Movement Speed","Fast Boots",shown:"Evasion Rating: 40")),marked,.2) is {Verdict:"KORU",Obstacle:null,Out:not null},"boots that lost are not kept for later");
+        // What is worn works, whatever an old record says.
+        var glove=Make("Gloves","+20 to maximum Life","Fine Gloves",shown:"Evasion Rating: 40",needs:"Level 40, 80 Dex");
+        var late=Has(58,51,47,Make("Boots","+20 to maximum Life\n+5 to Strength","Old Boots",shown:"Evasion Rating: 40"));late.Record("Gloves",glove);late.Totals["Dex"]=58;
+        check(Ask(late,Next(""),.6) is {Verdict:"TAK"},"worn gloves prove their own requirement");
+        // Another obstacle that can be removed says "yet", a build that cannot use the item does not.
+        var cold=Make("Boots","+40% to Cold Resistance","Cold Boots",shown:"Evasion Rating: 40");var hole=Has(90,47,47,cold);hole.Totals["Cold res"]=60;
+        check(Ask(hole,Next(""),.9) is {Verdict:"KORU",Waits:true,Obstacle.Length:>0},"a Resistance that has to be made up first can wait");
+        var staff=Make("Staves","20% increased Cast Speed","Old Staff",shown:"");var held=Hero(3,("Main I",staff),("Off I",Make("Foci","+20 to maximum Mana","Old Focus",shown:"Energy Shield: 30")));
+        check(Ask(held,Make("Foci","+50 to maximum Mana","New Focus",shown:"Energy Shield: 40"),.9) is {Verdict:"KORU",Waits:false,Obstacle.Length:>0},"a hand that is not free does not get free by waiting");
+        Words.Apply(new State{UiLanguage="tr",ReplyLanguage="tr"});
+        check(Words.NotYet([("Dex",72,58)],47,"")=="72 Dexterity gerekiyor, Level 47 kaydında 58. O zamana kadar sakla." && Words.NotYet([("Dex",72,58)],0,"")=="72 Dexterity gerekiyor, sende 58 var. O zamana kadar sakla.","the same in Turkish");
+        Words.Apply(new State{UiLanguage="en",ReplyLanguage="en"});
+    }
+    // 1.22.1. A ring took away Intelligence a skill needs, and the card only spoke of one missing point of Dexterity.
+    static void Stops(Action<bool,string> check){
+        var ring=Make("Rings","+12 to Intelligence\n+7 to all Attributes","Old Ring");
+        var blade=Make("Gloves","+20 to maximum Life","Sharp Gloves",shown:"Evasion Rating: 40",needs:"Level 40, 52 Dex");
+        var next=Make("Rings","+30 to maximum Life\n+12% to Chaos Resistance","New Ring");
+        Profile Has(params Gem[] gems){
+            var h=Hero(3,("Ring R",ring),("Gloves",blade));h.Totals["Dex"]=58;h.Totals["Int"]=90;h.Totals["Str"]=93;h.Level=51;h.Skills=[..gems];
+            h.Record("Ring L",Make("Rings","+90 to maximum Life\n+40% to Fire Resistance","Good Ring"));h.Totals["Dex"]=58;h.Totals["Int"]=90;h.Totals["Str"]=93;h.Totals["Fire res"]=40;h.Totals["Chaos res"]=40;return h;
+        }
+        Gem Skill(string name,string needs)=>new(name,12,false,needs);
+        string Why(params Gem[] gems)=>Ask(Has(gems),next,.9,"Ring R").LocalGuard??"";
+        string curse=Why(Skill("Weak Strike","46 Dex, 46 Int"),Skill("Dark Curse","82 Int"));
+        check(curse.StartsWith("Dark Curse needs 82 Intelligence, 71 would be left. Sharp Gloves needs 52 Dexterity, 51 would be left. Get 11 Intelligence and 1 Dexterity elsewhere first."),"every obstacle is told, the skill first: "+curse);
+        string two=Why(Skill("Dark Curse","82 Int"),Skill("Cold Curse","75 Int"));
+        check(two.StartsWith("Dark Curse and Cold Curse need up to 82 Intelligence, 71 would be left."),"all skills that stop are named: "+two);
+        string many=Why(Skill("A One","82 Int"),Skill("B Two","80 Int"),Skill("C Three","79 Int"),Skill("D Four","78 Int"));
+        check(many.StartsWith("A One, B Two and 2 more need up to 82 Intelligence"),"a long list is counted: "+many);
+        string alone=Why();
+        check(alone.StartsWith("Sharp Gloves needs 52 Dexterity, 51 would be left. Equip it once your Dexterity is 59, it was 58 at Level 47."),"one obstacle keeps its goal: "+alone);
+        check(!Why(Skill("Dead Curse","95 Int")).Contains("Dead Curse"),"a skill that does not work today is not blamed on the ring");
+        Words.Apply(new State{UiLanguage="tr",ReplyLanguage="tr"});
+        string turkish=Words.Halted([new Halt(["Sharp Gloves"],false,"Dex",52,51,58,58),new Halt(["Dark Curse"],true,"Int",82,71,90,90)],0);
+        check(turkish=="Dark Curse için 82 Intelligence gerekiyor, 71 kalıyor. Sharp Gloves için 52 Dexterity gerekiyor, 51 kalıyor. Önce başka yerden 11 Intelligence ve 1 Dexterity bul.","the same in Turkish: "+turkish);
+        check(Words.WhyNot("Ring R",turkish)=="Ring R: "+turkish[..turkish.IndexOf(" Önce",StringComparison.Ordinal)],"the advice does not follow an item that goes into the other slot");
+        Words.Apply(new State{UiLanguage="en",ReplyLanguage="en"});
+        check(!Words.WhyNot("Ring R",curse[..(curse.IndexOf("first.",StringComparison.Ordinal)+6)]).Contains("elsewhere"),"nor in English");
     }
     static void Lines(Action<bool,string> check){
         var worn=Make("Rings","+40 to maximum Life\n+20% to Fire Resistance","Old Ring");

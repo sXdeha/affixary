@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.22.1
+
+- **"Do not equip yet" tells you what is missing.** An item that is better but cannot be worn today now says why, and what to do with it, for example "Needs 72 Dexterity, you have 58. Keep it until then." The reason used to be hidden behind another text.
+- **It names every skill you would lose.** If a swap leaves you short of an attribute, the card lists each skill and item that would stop working, skills first, and how much you need from elsewhere. It used to stop at the first one it found.
+- **It knows when you do not meet a requirement.** The game marks that in the text it copies, and Affixary now reads the mark. Attributes you gained since you last typed in your totals no longer hold an item back.
+- **Armour, Evasion and Energy Shield are weighed by what they do.** The card shows how many hits you would evade and how much of a usual physical hit your Armour would absorb, before and after the swap. The model gets the same numbers, plus how much longer or shorter you would last against each damage type. These are estimates for a typical enemy at your level.
+
 ## 1.22.0
 
 - **Every prefix and suffix counts.** All the regular ones are part of the comparison now, and so are many more implicit, corrupted and desecrated modifiers. Effects that are not a simple number show up on the card too, for example Culling Strike.

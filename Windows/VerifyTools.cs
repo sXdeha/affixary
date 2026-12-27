@@ -185,6 +185,33 @@ internal static class VerifyTools {
         }
         p.Plan=plan;p.Gear.Clear();foreach(var g in gear)p.Gear[g.Key]=g.Value;p.Totals=totals;
     }
+    // 1.22.1. Below Armour and Evasion stands what they do, and the closed card gets no line of its own for it.
+    static void Shields(string folder,Session app,Action<bool,string> check,string lang){
+        var p=app.P;string plan=p.Plan;var gear=new Dictionary<string,string>(p.Gear);var totals=p.Totals;
+        Item Make(string kind,string name,string shown,string mods="+20 to maximum Mana")=>Reader.Parse($"Item Class: {kind}\nRarity: Rare\n{name}\nTest Base\n--------\n{(shown==""?"":shown+"\n--------\n")}Item Level: 62\n--------\n{mods}");
+        p.Plan=Profile.Plans[1];
+        foreach(string slot in LiveBuild.SlotsFor(p).ToArray()){
+            if(slot.StartsWith("Off ")){p.Gear.Remove(slot);continue;}
+            string kind=slot switch{"Body"=>"Body Armours","Helmet"=>"Helmets","Ring L" or "Ring R"=>"Rings","Belt"=>"Belts","Amulet"=>"Amulets","Gloves" or "Boots"=>slot,_=>"Bows"};
+            p.Gear[slot]=Make(kind,"Worn "+kind,slot switch{"Body"=>"Evasion Rating: 1400","Helmet"=>"Evasion Rating: 500",_=>""}).Raw;
+        }
+        p.Totals=new(totals){["Life"]=1500,["Fire res"]=60,["Evasion"]=3800,["Armour"]=0,["ES"]=0};p.Carried.Clear();
+        var next=Make("Body Armours","Plate of Dusk","Armour: 1500","+20 to maximum Mana\n+38% to Fire Resistance");
+        var state=new State{UseApi=true,ProviderId="google",ReplyLanguage=lang,UiLanguage=lang};
+        var card=new UniversalRequest(p,state,DecisionModel.Id,[next]).Read(p,state,DecisionModel.Id,"{\"decision\":{\"choice\":\"KEEP\",\"probabilities\":{\"EQUIP\":0.2,\"KEEP\":0.8}}}").Single() with{Route=app.Route};
+        var rows=Defence.For(p,next,"Body");
+        check(rows.Length==2,"both ratings are calculated "+lang);
+        app.TestSuggest([next],[card]);
+        foreach(bool open in new[]{false,true}){
+            using var pop=new Popup(app,null,"GPT  /  ",[card]){TestOffscreen=true};
+            pop.TestPicture(96).Dispose();if(pop.Expanded!=open)pop.ToggleDetails();
+            Theme.Cuts=[];pop.TestPicture(120).Dispose();check(!Theme.Cuts.Any(t=>t.Contains('→')),"nothing below a number is cut "+lang+open);Theme.Cuts=null;
+            using var shot=pop.Whole(120);
+            shot.Save(Path.Combine(folder,$"tools-shields-{(open?"open":"small")}-{lang}.png"),ImageFormat.Png);
+            check(rows.All(d=>pop.TestPainted.Count(t=>t==d.Text)==1),"each rating is explained once "+lang+open+" "+string.Join(" | ",pop.TestPainted));
+        }
+        p.Plan=plan;p.Gear.Clear();foreach(var g in gear)p.Gear[g.Key]=g.Value;p.Totals=totals;
+    }
     // 1.16.0. The biggest hit on the cards, and a verdict the player calls wrong.
     static void Hits(string folder,Session app,Action<bool,string> check,string lang){
         var p=app.P;string plan=p.Plan;var gear=new Dictionary<string,string>(p.Gear);var totals=new Dictionary<string,int>(p.Totals);
@@ -210,7 +237,7 @@ internal static class VerifyTools {
             check(pop.TestPainted.Any(t=>t==rows[0].Text) && pop.TestPainted.Any(t=>t==rows[2].Text)==open && !pop.TestPainted.Any(t=>t==rows[3].Text) && pop.TestPainted.Any(t=>t.Contains(Words.BiggestHitsNote))==open,"the panel shows one hit, the details show every one that changes "+lang+open);
             check(!pop.TestPainted.Contains(Words.AfterSwap),"what is written under a number is not told twice "+lang+open);
         }
-        Lost(folder,app,check,lang);
+        Lost(folder,app,check,lang);Shields(folder,app,check,lang);
         app.TestSuggest([ring],[card]);
         foreach(bool small in new[]{false,true}){
             app.S.CompactView=small;
@@ -339,6 +366,26 @@ internal static class VerifyTools {
         var grow=Card(helm,"Helmet",1) with{Out=UpgradePath.For(p,helm,"Helmet")};
         var spirit=Card(coat,"Body",2) with{Out=Disposal.For(coat,false,false)};
         check(grow.Out is {Upgrade:true},"the example helmet is worth improving "+lang+" "+string.Join(", ",ModTiers.Of(helm).Select(t=>t.Name+" "+t.Place(p.EffectiveLevel)+"/"+t.Of))+" gap "+Compare.All(p,helm)[0].Gap);
+        // 1.22.1. Better, but not wearable today. The reason stands alone on the closed card, the model's text waits in the details.
+        var boots=Reader.Parse(Gear("Boots","Far Stride","Evasion Rating: 283","+29% to Lightning Resistance\n+60 to maximum Life"));
+        string reason=Words.NotYet([("Dex",72,58)],p.EffectiveLevel-3,""),wrote=lang=="en"?"Lightning is your weak side, so these boots would help.":"Lightning zayıf tarafın, bu bot onu kapatırdı.";
+        var soon=Card(boots,"Boots",1) with{Verdict="SAKLA",Conditions="Dexterity 72",Reason=reason};
+        // The longest reason there is: a skill and an item stop, and the other slot does not help either.
+        string stops=Words.Halted([new(["Dark Curse"],true,"Int",82,71,90,90),new(["Sharp Gloves"],false,"Dex",52,51,58,58)],0)+" "+Words.SecondSlotToo("Ring L");
+        var held=Card(boots,"Boots",1) with{Reason=stops,LocalGuard=stops,Waits=true};
+        foreach(var (card,name) in new[]{(soon,"soon"),(held,"held")}){
+            app.TestSuggest([boots],[card]);app.TestExplain(card,wrote);
+            using var pop=new Popup(app,null,"GPT  /  ",[card]){TestOffscreen=true};
+            pop.TestPicture(96).Dispose();pop.TestPicture(120).Dispose();using var shot=pop.Whole(120);
+            shot.Save(Path.Combine(folder,$"tools-panel-{name}-{lang}.png"),ImageFormat.Png);
+            string why=card.Obstacle!;
+            check(pop.TestPainted.Contains(lang=="en"?"Do not equip yet":"Henüz takma") && pop.TestPainted.Any(t=>why.StartsWith(t[..Math.Min(12,t.Length)],StringComparison.Ordinal)) && !pop.TestPainted.Any(t=>t.StartsWith(wrote[..12],StringComparison.Ordinal)),"the closed card says what stops the item and nothing else "+lang+name+" "+string.Join(" | ",pop.TestPainted));
+            pop.ToggleDetails();pop.TestPicture(120).Dispose();
+            check(pop.TestPainted.Any(t=>t.StartsWith(wrote[..12],StringComparison.Ordinal)) && pop.TestPainted.Count(t=>t.StartsWith(why[..12],StringComparison.Ordinal))==1,"the details add the explanation and say the reason once "+lang+name+" "+string.Join(" | ",pop.TestPainted));
+            using var home=new Home(app,0);
+            home.PageCheck=(body,_)=>check(body.Painted.Count(t=>t.StartsWith(why[..12],StringComparison.Ordinal))==1,"the window gives the same reason once "+lang+name+" "+string.Join(" | ",body.Painted));
+            home.Preview(Path.Combine(folder,$"tools-{name}-{lang}.png"),1010,680,0,0);
+        }
         app.TestSuggest([helm,coat],[grow,spirit]);
         foreach(var (card,name) in new[]{(grow,"upgrade"),(spirit,"spirit")}){
             using var pop=new Popup(app,null,"GPT  /  ",[card]){TestOffscreen=true};

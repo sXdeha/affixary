@@ -304,10 +304,12 @@ internal sealed partial class Popup : Form
         verdictPart = new(0, s.Px(y), s.Px(PanelWidth), s.Px(room + 2));
         return y + room + 6;
     }
-    int Deltas(Sheet s, IReadOnlyList<Obsidian.DeltaRow> rows, int y, IReadOnlyList<SwapTotal?>? after = null)
+    // What a number on the card means for the character, written below it.
+    sealed record Under(string Text, Color Ink);
+    int Deltas(Sheet s, IReadOnlyList<Obsidian.DeltaRow> rows, int y, IReadOnlyList<Under?>? after = null)
     {
         var cells = rows.Select(r => (r.Delta, r.Label, r.Positive == true ? Good : r.Positive == false ? Bad : Obsidian.InkMuted)).ToList();
-        var edges = s.Columns(cells, s.W / 2, y, s.W, DeltaSize).Select(x => s.Pad + s.Px(x)).Prepend(0).Append(s.Px(PanelWidth)).ToArray();
+        var edges = s.Columns(cells, s.W / 2, y, s.W, DeltaSize, after == null ? null : [.. after.Select(t => t == null ? 0 : s.Measure(t.Text, 12, true) + 14)]).Select(x => s.Pad + s.Px(x)).Prepend(0).Append(s.Px(PanelWidth)).ToArray();
         columnParts = [.. Enumerable.Range(0, edges.Length - 1).Select(i => new Rectangle(edges[i], s.Px(y), edges[i + 1] - edges[i], s.Px(56)))];
         columnCells = [.. cells.Select(cell => (cell.Delta, cell.Item3))];
         columnFace = s.FontAt(DeltaSize, true, true); columnValue = new(s.Px(y), s.Px(DeltaSize + 9));
@@ -316,7 +318,7 @@ internal sealed partial class Popup : Form
         {
             if (after[i] is not { } total) continue;
             var (cellX, cellW) = s.LastCells[i];
-            s.Center(total.Text, cellX, y + 49, cellW, 18, 12, total.Hurts ? Bad : total.Better ? Good : Obsidian.InkMuted, true, true);
+            s.Center(total.Text, cellX, y + 49, cellW, 18, 12, total.Ink, true, true);
         }
         columnParts = [.. columnParts.Select(c => c with { Height = s.Px(72) })];
         return y + 74;
