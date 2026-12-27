@@ -40,6 +40,80 @@ static class IntegrityTests {
     }
     static Item Offer(Item i){var o=Reader.Parse(i.Raw+"\n--------\nCost: 225 Gold");o.Vendor=true;return o;}
 
+    // The third audit, before 1.23.2. The value a card names has to be the value at which everything works.
+    static void Third(Action<bool,string> check){
+        static string Goal(string text)=>System.Text.RegularExpressions.Regex.Match(text,@"Equip it once your \w+ is (\d+)").Groups[1].Value;
+        void Worn(Profile p,string key,int goal,Item item,string slot,string what){
+            foreach(bool shop in new[]{true,false}){
+                var next=shop?Offer(item):item;
+                p.Totals[key]=goal-1;p.SheetDerived=false;check(Both(p,next)[0].Verdict==(shop?"PASS":"SAKLA") || !shop && Both(p,next)[0].Verdict=="KORU",$"{what}, one less than {goal} is refused, vendor {shop}: {Both(p,next)[0].Reason}");
+                p.Totals[key]=goal;p.SheetDerived=false;check(Both(p,next)[0].Verdict==(shop?"BUY":"TAK"),$"{what}, {goal} is enough, vendor {shop}: {Both(p,next)[0].Reason}");
+            }
+        }
+        const string Mace="Physical Damage: 50-80\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.20",Huge="Physical Damage: 150-260\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.10";
+        Profile Smith(string set){
+            var w=new Profile{Name="Smith",Class="Warrior",Plan=Profile.Plans[2],Level=70,SheetLevel=70,SheetAt=DateTimeOffset.UtcNow,Set=set};
+            w.Record("Main "+set,Make("One Hand Maces","+15 to Strength",Mace,"Old Mace"));w.Record("Off "+set,Make("Shields","+25 to Strength","Armour: 300","Old Shield"));
+            foreach(string k in Item.Res[..3])w.Totals[k]=75;w.Totals["Str"]=110;w.Totals["Dex"]=40;w.Totals["Int"]=40;w.Totals["Life"]=1800;w.Skills=[new Gem("Rolling Slam",15,false,"95 Str")];w.SheetDerived=false;return w;
+        }
+        var maul=Make("Two Hand Maces","+1 to maximum Life",Huge,"Great Maul","Rare","Level 60, 100 Str");
+        foreach(string set in new[]{"I","II"}){
+            var row=Both(Smith(set),Offer(maul))[0];
+            check(row.Verdict=="PASS" && row.LocalGuard!.Contains("Old Shield") && Goal(row.LocalGuard)=="140","the other hand counts: "+row.LocalGuard);
+            row=Both(Smith(set),maul)[0];check(row.Reason.Contains("100 Strength") && row.Reason.Contains("70") && row.Reason.Contains("Old Shield"),"and for a find: "+row.Verdict+" "+row.Reason);
+            Worn(Smith(set),"Str",140,maul,"Main "+set,"both hands");
+        }
+        // A closed slot takes its Attributes along as well.
+        var p=Hero();p.Record("Body",Make("Body Armours","+20 to Strength\n+90 to maximum Life","Evasion Rating: 900","Old Coat"));p.Record("Helmet",Make("Helmets","+7 to Strength","Evasion Rating: 90","Old Cap"));
+        var rain=Make("Helmets","+900 to maximum Life\nCan't use Body Armour","Armour: 215","The Bringer of Rain","Unique","Level 60, 100 Str");
+        Worn(p,"Str",127,rain,"Helmet","a closed slot");p.Totals["Str"]=90;p.SheetDerived=false;check(Goal(Both(p,Offer(rain))[0].Reason)=="127","the goal with a closed slot: "+Both(p,Offer(rain))[0].Reason);
+
+        // Two Attributes at once.
+        p=Hero();p.Record("Helmet",Make("Helmets","+20 to Strength\n+20 to Intelligence","","Old Dome"));p.Totals["Str"]=70;p.Totals["Int"]=90;p.SheetDerived=false;
+        p.Skills=[new Gem("Rolling Slam",12,false,"67 Str"),new Gem("Spark",16,false,"87 Int")];
+        var dome=Make("Helmets","+150 to maximum Life","Evasion Rating: 420","New Dome","Rare","Level 50, 55 Str, 75 Int");
+        string shopText=Both(p,Offer(dome))[0].Reason,findText=Both(p,dome)[0].Reason;
+        check(shopText.Contains("Rolling Slam needs 67 Strength") && shopText.Contains("Spark needs 87 Intelligence") && shopText.Contains("17 Strength") && shopText.Contains("17 Intelligence"),"both are told at once: "+shopText);
+        check(findText=="Needs 87 Strength and 107 Intelligence. Keep it until then.","with the values of the character sheet: "+findText);
+        p.Totals["Str"]=87;p.Totals["Int"]=106;p.SheetDerived=false;check(Both(p,Offer(dome))[0].Verdict=="PASS","one of them is not enough");
+        p.Totals["Int"]=107;p.SheetDerived=false;check(Both(p,Offer(dome))[0].Verdict=="BUY" && Both(p,dome)[0].Verdict=="TAK","both of them are");
+
+        // Requirements that come back with a Unique, or rise with it.
+        foreach(bool skill in new[]{true,false}){
+            p=Hero();p.Record("Helmet",Make("Helmets","+18 to Strength\nEquipment has no Attribute Requirements\nSkill Gems have no Attribute Requirements","","The Vertex","Unique"));
+            if(skill)p.Skills=[new Gem("Rolling Slam",15,false,"100 Str")];else p.Record("Gloves",Make("Gloves","+30 to maximum Life","Armour: 200","Iron Grip","Rare","Level 50, 100 Str"));
+            p.Totals["Str"]=60;p.SheetDerived=false;var cap=Make("Helmets","+150 to maximum Life","Evasion Rating: 420","New Cap","Rare","Level 50, 67 Str");
+            string told=Both(p,Offer(cap))[0].Reason;check(Goal(told)=="118","a requirement that returns counts, skill "+skill+": "+told);Worn(p,"Str",118,cap,"Helmet","a requirement that returns, skill "+skill);
+        }
+        p=Hero();p.Skills=[new Gem("Rolling Slam",15,false,"100 Str")];p.Record("Helmet",Make("Helmets","+19 to Strength","","Old Dome"));p.Totals["Str"]=110;p.SheetDerived=false;
+        var heavy=Make("Helmets","+900 to maximum Life\nEquipment and Skill Gems have 50% increased Attribute Requirements","Armour: 300","Heavy Crown","Unique","Level 50, 100 Str");
+        check(Goal(Both(p,Offer(heavy))[0].Reason)=="169","a requirement that rises counts: "+Both(p,Offer(heavy))[0].Reason);Worn(p,"Str",169,heavy,"Helmet","a requirement that rises");
+
+        // A skill that starts to work on the way there would be switched off again.
+        p=Hero();p.Record("Helmet",Make("Helmets","+20 to Strength","","Old Dome"));p.Skills=[new Gem("Rolling Slam",12,false,"60 Str"),new Gem("Sunder",14,false,"75 Str")];p.Totals["Str"]=70;p.SheetDerived=false;
+        var late=Make("Helmets","+150 to maximum Life","Evasion Rating: 420","New Dome","Rare","Level 50, 58 Str");
+        check(Goal(Both(p,Offer(late))[0].Reason)=="95","the next skill counts too: "+Both(p,Offer(late))[0].Reason);Worn(p,"Str",95,late,"Helmet","the next skill");
+
+        // The value left for a worn item leaves out its own bonus, and the card says so.
+        p=Hero();p.Record("Helmet",Make("Helmets","+20 to Strength","","Basalt"));p.Record("Gloves",Make("Gloves","+24 to Strength","Armour: 200","Black Grip","Rare","Level 50, 75 Str"));p.Totals["Str"]=100;p.SheetDerived=false;
+        string grip=Both(p,Make("Helmets","+150 to maximum Life","Evasion Rating: 420","New Cap","Rare","Level 50, 81 Str"))[0].Reason;
+        check(grip=="Black Grip needs 75 Strength, 56 would be left without its own bonus. Keep it until then.","its own bonus is named: "+grip);
+
+        // A shorter reach is no equal line.
+        var staff=new Profile{Name="Monk",Class="Monk",Plan=Profile.Plans[2],Level=70,SheetLevel=70,SheetAt=DateTimeOffset.UtcNow};
+        Item Pole(string name,int top,string range)=>Make("Quarterstaves","+30 to maximum Life",$"Physical Damage: 80-{top}\nCritical Hit Chance: 10.00%\nAttacks per Second: 1.30\nWeapon Range: {range} metres",name);
+        staff.Record("Main I",Pole("Old Pole",140,"1.4"));
+        check(Dominance.Of(Pole("New Pole",142,"1.2"),staff.At("Main I"))==0 && Dominance.Of(Pole("New Pole",142,"1.4"),staff.At("Main I"))==1 && Dominance.Of(Pole("New Pole",138,"1.6"),staff.At("Main I"))==0,"another reach leaves the choice to the model");
+
+        // Spirit that returns lets a recorded buff work again. A minion whose share is unknown may hold what goes.
+        p=Hero();p.Skills=[new Gem("Wind Dancer",7)];p.Record("Body",Make("Body Armours","+90 to maximum Life\nYou have no Spirit","Armour: 900","Kaom's Heart","Unique"));p.Totals["Spirit"]=0;p.SheetDerived=false;
+        var coat=Make("Body Armours","+80 to maximum Life","Evasion Rating: 900","Plain Coat");string back=SpiritSense.Context(p,coat,"Body");
+        check(back.Contains("They need this Spirit") && !back.Contains("Room for") && !back.Contains("not all of them"),"a buff that can be on again: "+back);
+        check(SpiritSense.Note(p,coat,"Body")=="+30 Spirit, Wind Dancer can be on again.","and on the card: "+SpiritSense.Note(p,coat,"Body"));
+        p=Hero();p.Skills=[new Gem("Wind Dancer",7),new Gem("Skeletal Arsonist",7)];p.Record("Body",Make("Body Armours","+35 to Spirit","Evasion Rating: 194","Old Hide"));p.Totals["Spirit"]=65;p.SheetDerived=false;
+        check(!SpiritSense.Context(p,Make("Body Armours","+31 to maximum Life","Evasion Rating: 194","New Hide"),"Body").Contains("None of them reserves"),"a minion may hold the Spirit that goes");
+    }
+
     // The second round of the same audit, before 1.23.1.
     static void Second(Action<bool,string> check){
         // An item that has to stay off takes no slot from one that can be worn.
@@ -105,6 +179,26 @@ static class IntegrityTests {
         string belt=SlotChoice.Obstacle(p,Make("Belts","+130 to maximum Life","","Silk Cord"),"Belt");
         check(belt=="You need 12 more Strength for Iron Grip and Strong Coat. Equip it once your Strength is 127, it is 115 now.","one number that is true for both: "+belt);
 
+        // The value to wait for is the one at which the rest of the character works as well.
+        p=Hero();p.Skills=[new Gem("Rolling Slam",7,false,"28 Str")];p.Record("Helmet",Make("Helmets","+10 to Strength","","Old Dome"));p.Totals["Str"]=31;p.SheetDerived=false;
+        var dome=Make("Helmets","+99 to maximum Life","Evasion Rating: 320","New Dome","Rare","Level 16, 25 Str");
+        check(Both(p,dome) is [{Verdict:"SAKLA",Reason:"Rolling Slam needs 28 Strength, you have 21 without Old Dome. Keep it until then."}],"the skill asks for more than the item: "+Both(p,dome)[0].Reason);
+        check(Both(p,Offer(dome)) is [{Verdict:"PASS",LocalGuard:{} stop}] && stop.StartsWith("Rolling Slam needs 28 Strength, 21 would be left. Equip it once your Strength is 38"),"the same at the vendor");
+        p.Totals["Str"]=38;p.SheetDerived=false;check(Both(p,dome) is [{Verdict:"TAK"}],"and at that value it is worn");
+        p.Skills=[new Gem("Rolling Slam",7,false,"24 Str")];p.Totals["Str"]=31;p.SheetDerived=false;
+        check(Both(p,dome)[0].Reason.StartsWith("Needs 25 Strength, you have 21 without Old Dome."),"otherwise the item's own requirement is told");
+
+        // Spirit that no recorded skill holds is no loss. Spirit that one of them holds still is.
+        p=Hero();p.Skills=[new Gem("Wind Dancer",7)];p.Record("Body",Make("Body Armours","+32 to Spirit","Evasion Rating: 194","Old Hide"));p.Totals["Spirit"]=62;p.SheetDerived=false;
+        const string unheld="None of them reserves the Spirit that is lost";
+        var vest=Make("Body Armours","+31 to maximum Life","Evasion Rating: 194","New Hide");
+        check(SpiritSense.Context(p,vest,"Body").Contains(unheld),"free Spirit that goes is told as free");
+        p.Totals["Spirit"]=61;p.SheetDerived=false;check(SpiritSense.Context(p,vest,"Body") is var lost && !lost.Contains(unheld) && lost.Contains("at least one turns off"),"and not when a skill needs it");
+        p.Skills=[];p.Totals["Spirit"]=62;p.SheetDerived=false;check(!SpiritSense.Context(p,vest,"Body").Contains(unheld),"nor when no skill is recorded");
+
+        // What the game tells about every melee weapon is no effect of the item.
+        check(Make("Quarterstaves","+30 to maximum Life",Weapon+"\nWeapon Range: 1.4 metres") is {Unknown.Count:0,Unsettled:false},"the range of a weapon is read");
+
         // An empty slot is told apart from one that was never copied.
         var first=Both(young,Make("Gloves","+9 to maximum Life","Evasion Rating: 15","Red Palm"))[0];
         check(first is {NeedsGear:true} && first.Reason.EndsWith("If it is empty, wear this one."),"what to do without a record: "+first.Reason);
@@ -113,7 +207,7 @@ static class IntegrityTests {
     internal static void Run(Action<bool,string> check){
         bool english=Words.English;Words.Apply(S);
         try{
-            Second(check);
+            Second(check);Third(check);
             // An answer about two items belongs to the character it was given for.
             var boots=Make("Boots","30% increased Movement Speed\n+10 to maximum Life","Evasion Rating: 100","New Boots");
             var p=Hero();var pairs=new PairMemory();

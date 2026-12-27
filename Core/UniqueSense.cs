@@ -299,6 +299,8 @@ public static class Rules {
         return string.Join(" ",parts);
     }
     internal static bool EndsSpirit(Item i)=>Has(i,NoSpiritLine);
+    // By which part an item raises the requirements of everything.
+    internal static double Raised(Item? i)=>Of(i,Needs).Sum(m=>double.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture))/100;
     internal static bool FreeGems(Item? i)=>Has(i,FreeGem);
     internal static bool FreeGear(Item? i)=>Has(i,FreeGearLine);
     // The gems ask for no Attributes, today or once the item is worn in this slot.
@@ -311,23 +313,8 @@ public static class Rules {
     // The same, and what more Attributes would solve.
     internal static string Guard(Profile p,Item item,string slot){
         if(Final(p,item,slot) is {Length:>0} final)return final;
-        double Raise(Item? i)=>1+Of(i,Needs).Sum(m=>double.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture))/100;
-        if(Worlds(p,item,slot) is not var (before,after))return "";
-        var worn=p.ReadSlot(slot)!;var falls=HandSwap.Falls(p,item,slot);
-        double more=Raise(item)/Raise(worn);bool bound=FreeGems(worn) && !FreeGems(item),gearBound=FreeGear(worn) && !after.Gear.Any(x=>FreeGear(x.Item));
-        if(more<=1 && !bound && !gearBound)return "";
-        var halts=new List<Halt>();
-        foreach(string key in Item.Attr){
-            if(!ResistanceRisk.Known(p,key))continue;
-            int recorded=p.Totals[key],total=ItemFacts.Total(p,item,key,recorded);
-            double left=total+Own(p,item,slot,key)-Own(p,worn,slot,key)-(falls?[key]??0);
-            int Asks(int need)=>(int)Math.Ceiling(need*more);
-            var gems=FreeGems(item)?[]:p.Skills.Where(g=>Asks(g.Required(key))>left && (bound || g.Required(key)<=total)).OrderByDescending(g=>g.Required(key)).ToArray();
-            if(gems.Length>0)halts.Add(new([..gems.Select(g=>g.Name).Distinct()],true,key,Asks(gems[0].Required(key)),left,total,recorded));
-            if(more<=1 && !gearBound || after.Gear.Any(x=>FreeGear(x.Item)))continue;
-            var gear=after.Gear.Where(x=>x.Slot!=slot && x.Item.Needs.TryGetValue(key,out int need) && Asks(need)>left-Own(p,x.Item,x.Slot,key)).Select(x=>(x.Item.Name,Need:Asks(x.Item.Needs[key]),Left:left-Own(p,x.Item,x.Slot,key))).OrderByDescending(x=>x.Need-x.Left).ToArray();
-            if(gear.Length>0)halts.Add(new([..gear.Select(x=>x.Name).Distinct()],false,key,gear[0].Need,gear[0].Left,total,recorded));
-        }
+        if(Worlds(p,item,slot)==null)return "";
+        var halts=Halt.Told(Halt.Swap(p,item,slot));
         return halts.Count==0?"":Words.Halted(halts,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0);
     }
 

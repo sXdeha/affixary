@@ -198,7 +198,6 @@ public static class BatchPrompt {
         bool firm=row.Certainty!=null;
         // Totals carried over a confirmed swap are counted, not guessed. They were skipped here, so a ring could switch off a skill.
         if(firm && attrUnverified && Item.Attr.Any(k=>ResistanceRisk.Known(p,k)))attrUnverified=false;
-        var halts=new List<Halt>();
         foreach(string key in Item.Attr){
             double own=Rules.Own(p,current,slot,key),delta=Rules.Own(p,item,slot,key)-own;
             int need=Rules.Asked(p,item,slot).GetValueOrDefault(key);
@@ -208,15 +207,9 @@ public static class BatchPrompt {
                 if(firm)continue;
                 return Check(Words.VerifyCurrentBeforeReplacing(slot,name));
             }
-            int recorded=total;
-            if(firm)total=ItemFacts.Total(p,item,key,recorded);
-            // The value on the character sheet from which the swap works, while the worn item is still on.
-            string Short(string who,int wants,double left)=>Words.AttributeNeed(who,wants,name,left,(int)Math.Ceiling(total+wants-left),recorded,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0);
-            if(need>total-own)return Check(Short(item.Name,need,total-own));
-            if(delta>=0)continue;
-            string? emptied=HandSwap.Falls(p,item,slot)!=null?HandSwap.Freed(p,item,slot):null;
-            halts.AddRange(Halt.Of(p,key,total,recorded,total+delta,Rules.InUse(p).Where(s=>s!=slot && s!=emptied).Select(s=>p.ReadSlot(s)).OfType<Item>(),item));
         }
+        // With something else coming off, HandSwap.Guard says so and names the same values.
+        var halts=HandSwap.Falls(p,item,slot)!=null?[]:Halt.Told(Halt.Swap(p,item,slot,firm));
         if(halts.Count>0)return Check(Words.Halted(halts,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0));
         foreach(string key in Item.Res)
             if(Rules.Own(p,item,slot,key)-Rules.Own(p,current,slot,key) is <0 and var less){

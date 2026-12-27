@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.23.2
+
+- **The number on the card is the number you need.** When it says "Equip it once your Strength is 140", then at 140 the item goes on and all your skills and gear keep working. It now counts the shield a two-handed weapon takes off, slots a Unique closes, and Uniques that change requirements.
+- **Everything you are short of, at once.** Missing both Strength and Intelligence? The card names both right away, not one after the other.
+- **Spare Spirit no longer costs you a good item.** If none of your recorded skills uses the Spirit you would lose, the AI is told so. In our tests it stopped turning down upgrades for that reason.
+- **Buffs that can come back.** Take off an item with "You have no Spirit" and the card tells you which recorded buff fits again.
+- **Melee weapon range is read.** The "Weapon Range" line no longer counts as an unknown effect, and a weapon with a different reach is never called better on numbers alone.
+
 ## 1.23.1
 
 - **An old answer no longer beats a new one.** Record a new skill or new character values and the same two items are judged again. Verdicts that relied on your second weapon set are dropped when that set changes.

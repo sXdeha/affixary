@@ -207,9 +207,10 @@ public static class DecisionModel {
             string need=string.Join(", ",missing.Select(m=>ChatDraft.StatName(m.Key)+" "+m.Need));
             // Better, but it cannot be worn yet.
             if(code=="EQUIP" && need!="" && Loadout.Lasting(p,row.Item,row.Slot)=="")code="STASH";
+            var wait=code=="STASH"?ItemFacts.Waiting(p,row.Item,row.Slot,missing):(Missing:missing,One:null);
             string note=lacking?taken!=""?taken:Words.WornUnknown(row.Slot,
                     !row.Item.Vendor && Slots.Shared(row.Slot) && row.Item is {Unidentified:false,Rarity:not "Unique",Unmet.Count:0} && !(p.EffectiveLevel>0 && row.Item.Level>p.EffectiveLevel)):
-                code=="STASH" && need!=""?Words.NotYet(missing,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0,p.ReadSlot(row.Slot) is Item off && missing.Any(m=>off[m.Key]!=0)?off.Name:"",BuildProgress.Needed(p,row.Item)):
+                code=="STASH" && need!=""?Words.NotYet(wait.Missing,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0,Leaving(p,row.Item,row.Slot,wait.Missing),BuildProgress.Needed(p,row.Item),wait.One):
                 Takes(code) && ItemFacts.Unchecked(p,row.Item,row.Slot) is {Length:>0} ask?english?$"Requires {ask}.":$"{ask} gerektiriyor.":
                 Takes(code) && !lacking && GemGrowth.Risk(p,row.Item,row.Slot) is {Length:>0} risk?risk:
                 Takes(code) && HandSwap.Falls(p,row.Item,row.Slot) is Item falls?Words.Falls(p,row.Item,row.Slot,falls.Name):
@@ -232,6 +233,9 @@ public static class DecisionModel {
     }
     // An item the model turned down this clearly is not worth currency.
     const double Settled=.8;
+    // What comes off and takes some of the missing Attribute along.
+    static string Leaving(Profile p,Item item,string slot,(string Key,int Need,int? Have)[] missing)=>string.Join(Words.English?" and ":" ve ",
+        new[]{p.ReadSlot(slot),HandSwap.Falls(p,item,slot)}.OfType<Item>().Where(i=>missing.Any(m=>i[m.Key]!=0)).Select(i=>i.Name));
     static bool Shut(Profile p,Choice r)=>p.Gear.GetValueOrDefault(r.Slot)==r.Item.Raw && Rules.ClosedBy(p,r.Slot)!=null;
     static bool Lacking(Profile p,string slot)=>p.Sources.GetValueOrDefault(slot)==AutoGear.Drop || p.ReadSlot(slot) is not {Unidentified:false};
 
@@ -439,17 +443,24 @@ public static class ItemFacts {
     }
     // What keeps the item from being worn today, with what the character has left for it. Have is null when nobody knows.
     internal static (string Key,int Need,int? Have)[] Short(Profile p,Item item,string slot){
-        var worn=p.ReadSlot(slot);
+        var worn=p.ReadSlot(slot);var falls=HandSwap.Falls(p,item,slot);
         var list=new List<(string,int,int?)>();
         if(p.EffectiveLevel>0?item.Level>p.EffectiveLevel:item.Unmet.Contains("Level"))list.Add(("Level",item.Level,p.EffectiveLevel>0?p.EffectiveLevel:null));
         foreach(var (key,need) in Rules.Asked(p,item,slot)){
             bool known=p.Totals.TryGetValue(key,out int recorded) && worn?.Unidentified!=true;
-            int left=known?(int)(Total(p,item,key,recorded)-Rules.Own(p,worn,slot,key)):0;
+            int left=known?(int)(Total(p,item,key,recorded)-Rules.Own(p,worn,slot,key)-(falls?[key]??0)):0;
             if(known && need>left)list.Add((key,need,left));
             // The mark is newer than a total that was carried along or never typed in. A confirmed total is newer than an old copy.
             else if(item.Unmet.Contains(key) && (!known || p.Estimated))list.Add((key,need,null));
         }
         return [..list];
+    }
+    // What the player waits for. Reaching the item's own requirement alone could end with a skill that is off. One Attribute is told
+    // with whoever needs most of it, several with the values the character sheet has to show.
+    internal static ((string Key,int Need,int? Have)[] Missing,Halt? One) Waiting(Profile p,Item item,string slot,(string Key,int Need,int? Have)[] missing){
+        var worst=Halt.Swap(p,item,slot).GroupBy(h=>h.Key).Select(g=>g.OrderByDescending(h=>h.Lacks).ThenByDescending(h=>h.Own).First()).ToArray();
+        var rest=missing.Where(m=>!worst.Any(h=>h.Key==m.Key)).ToArray();
+        return worst.Length==1 && rest.Length==0?([(worst[0].Key,worst[0].Need,(int)Math.Floor(worst[0].Left))],worst[0]):([..rest,..worst.Select(h=>(h.Key,h.Goal,(int?)h.Total))],null);
     }
     // Attribute needs above those of the worn item that the recorded totals cannot confirm.
     internal static string Unchecked(Profile p,Item item,string slot){

@@ -288,6 +288,24 @@ static class DecisionFuzz {
             if(later.Slot==at && (later.Verdict!="TAK" || later.LocalGuard!=null))bad("the second item is refused after the first is worn",$"turn {turn} {later} {info}");
         }
     }
+    // The totals a card asks for, read from its words. any: only whether it still speaks of a missing Attribute.
+    static Dictionary<string,int> Goals(string text,Profile p,bool any=false){
+        var goals=new Dictionary<string,int>();string Key(string name)=>name[..3];
+        void Put(string name,int value){if(any || p.Totals.ContainsKey(Key(name)))goals[Key(name)]=Math.Max(value,goals.GetValueOrDefault(Key(name)));}
+        const string Stat="(Strength|Dexterity|Intelligence)";
+        if(Regex.IsMatch(text,@"does not work either|için de uygun değil|Worn together|Birlikte takılınca|Level \d+(?: and | ve |,| gerek)"))return goals;
+        foreach(Match m in Regex.Matches(text,"once your "+Stat+@" is (\d+)"))Put(m.Groups[1].Value,int.Parse(m.Groups[2].Value));
+        foreach(Match m in Regex.Matches(text,Stat+@" değerin (\d+) olunca tak"))Put(m.Groups[1].Value,int.Parse(m.Groups[2].Value));
+        // "Get 17 Strength and 5 Dexterity elsewhere first."
+        if(Regex.Match(text,@"(?:Get |Önce başka yerden )([^.]*)") is {Success:true} get)
+            foreach(Match m in Regex.Matches(get.Groups[1].Value,@"(\d+) "+Stat))Put(m.Groups[2].Value,p.Totals.GetValueOrDefault(Key(m.Groups[2].Value))+int.Parse(m.Groups[1].Value));
+        if(goals.Count>0 || !Regex.IsMatch(text,"until then|zamana kadar|far off|daha çok var"))return goals;
+        var needs=Regex.Matches(text.Split('.')[0],@"(\d+) "+Stat);
+        if(needs.Count>1)foreach(Match m in needs)Put(m.Groups[2].Value,int.Parse(m.Groups[1].Value));
+        else if(needs.Count==1 && Regex.Match(text,@"you have (\d+)|(\d+) would be left|(\d+) kalıyor|sende (\d+) var") is {Success:true} have)
+            Put(needs[0].Groups[2].Value,p.Totals.GetValueOrDefault(Key(needs[0].Groups[2].Value))+int.Parse(needs[0].Groups[1].Value)-int.Parse(have.Groups.Values.Skip(1).First(g=>g.Success).Value));
+        return goals;
+    }
     internal static Dictionary<string,int> Run(int count,int seed,Action<string,string>? broken=null){
         Load();
         var seen=new Dictionary<string,int>();
@@ -345,6 +363,18 @@ static class DecisionFuzz {
                     if(row.LocalGuard!=null && known && row.Verdict!="KONTROL" && items.Length==1 && !p.Estimated && BuildFit.Matches(p,item) && row.LocalGuard!=Words.MainSkillConflictsWithBuild &&
                         !(p.EffectiveLevel>0 && item.Level>p.EffectiveLevel) && Breaks(p,new(){[row.Slot]=item},true)==null)Bad("refused without a cause",info);
                     if(take && row.LocalGuard!=null)Bad("taken against a guard",info);
+                    // What the card tells the player to wait for has to be enough, and not more than needed.
+                    if(items.Length==1 && known && !p.Estimated && p.SheetLevel>=p.EffectiveLevel && Goals(row.LocalGuard??row.Reason,p) is {Count:>0} goals){
+                        Meet("a value to wait for");Meet("several values to wait for",goals.Count>1);
+                        LootReply? At(int less){
+                            var q=JsonSerializer.Deserialize<Profile>(before)!;foreach(var (key,value) in goals)q.Totals[key]=value-less;q.SheetDerived=false;
+                            var again=new UniversalRequest(q,s,DecisionModel.Id,items);if(both){again.Pairs=new();again.Reverse[0]=back;}
+                            return again.Read(q,s,DecisionModel.Id,text,out _,out _) is [var one] && one.Slot==row.Slot?one:null;
+                        }
+
+                        if(At(0) is {} then && Goals(then.LocalGuard??then.Reason,p,true).Count>0)Bad("the value on the card is not enough",$"{string.Join(" ",goals)} then {then.LocalGuard??then.Reason} {info}");
+                        if(goals.Count==1 && At(1) is {} early && early.Verdict is "TAK" or "BUY" or "TEMP" or "VALUE")Bad("the value on the card is too high",$"{string.Join(" ",goals)} {info}");
+                    }
                     Meet(row.Verdict);Meet("guard",row.LocalGuard!=null);Meet("counted",row.Counted);Meet("upgradable",row.Out?.Upgrade==true);Meet("trade",row.Out?.Trade==true);
                     Meet("both hands note",row.Reason==Words.HandFalls(p.At("Off "+p.Set)?.Name??""));Meet("both hands guard",row.LocalGuard?.StartsWith(Words.HandFalls(p.At("Off "+p.Set)?.Name??""))==true);
                     Meet("no free hand",row.LocalGuard!=null && row.LocalGuard==Words.HandIsTaken(p.At("Main "+p.Set)?.Name??"",item.Name));

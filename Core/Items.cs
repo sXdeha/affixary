@@ -44,6 +44,8 @@ public sealed class Item
     internal string Sent=>Raw.Contains("Note:",StringComparison.OrdinalIgnoreCase)?Regex.Replace(Regex.Replace(Raw,@"\n-{5,}[ \t]*(?:\n[ \t]*Note:[^\n]*)+(?=\n-{5,}|$)","",RegexOptions.IgnoreCase),@"\n[ \t]*Note:[^\n]*","",RegexOptions.IgnoreCase):Raw;
     public int Level, Ilvl, Sockets, Quality, Prefixes, Suffixes;
     public bool Corrupt, Unidentified;
+    // How far a melee weapon hits, 0 when it does not say. No number on the card, but a shorter one is a loss, see Dominance.
+    internal double Reach;
     public Dictionary<string,int> Needs = new();
     // The game marks what the character lacked at the moment of the copy, "Level" or an attribute.
     public HashSet<string> Unmet = new();
@@ -130,6 +132,7 @@ public static class Reader
             if(l=="Unidentified" || Rx(l,@"^Unidentified \(Tier \d{1,2}\)$").Success){i.Unidentified=true;continue;}
             if(l is "Requirements:" or "Requires:" or "Mirrored" or "Sanctified" or "Split" or "Fractured Item")continue;
             if(l.StartsWith("Note:",StringComparison.OrdinalIgnoreCase) || l.StartsWith("Reload Time:",StringComparison.OrdinalIgnoreCase))continue;
+            if(Rx(l,@"^Weapon Range: (\d+(?:\.\d+)?) metres?(?: \(augmented\))?$") is {Success:true} reach){i.Reach=D(reach.Groups[1].Value);continue;}
             if(l.StartsWith("Grants Skill: ")){i.Grants.Add(l);continue;}
             if(l.StartsWith("Sockets:")){ i.Sockets=l[8..].Split([' ','-'],StringSplitOptions.RemoveEmptyEntries).Length;continue; }
             if(l.StartsWith("Requires: ")||l.StartsWith("Requirements: ")){

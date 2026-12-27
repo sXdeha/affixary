@@ -85,6 +85,8 @@ public static class SpiritSense {
         if(item==null)return "";
         int change=(int)Change(p,item,slot);bool en=Words.English;
         if(change>=Buff){
+            if(!p.Estimated && p.Totals.TryGetValue("Spirit",out int none) && none==0 && Held(p).Where(g=>Cost(g.Name)<=change).Select(g=>g.Name).FirstOrDefault() is string again)
+                return en?$"+{change} Spirit, {again} can be on again.":$"+{change} Spirit, {again} yeniden açılabilir.";
             var ready=p.CopiedGems.Where(g=>!g.Support && Cost(g.Name) is >0 and var c && c<=change && !p.Skills.Any(s=>s.Name.Equals(g.Name,StringComparison.OrdinalIgnoreCase))).Select(g=>g.Name).FirstOrDefault();
             if(ready!=null)return en?$"+{change} Spirit makes room for {ready} ({Cost(ready)} Spirit).":$"+{change} Spirit, {ready} için yer açar ({Cost(ready)} Spirit).";
             int buffs=change/Buff,large=change>=100?100:60;
@@ -121,16 +123,22 @@ public static class SpiritSense {
         if(change==0)return "";
         bool en=Prompts.English;int used=Reserved(p);bool active=used>0 && Active(p);
         // Which side of the swap leaves a recorded buff without its Spirit.
-        bool ends=active && known is int now && used<=now && used>now+change,returns=active && known is int low && used>low && used<=low+change;
+        bool ends=active && known is int now && used<=now && used>now+change,returns=used>0 && known is int low && used>low && used<=low+change && (active || low==0);
+        // Without any Spirit no recorded buff is on. What comes back is for them first.
+        bool some=!returns && used>0 && known==0 && Held(p).Any(g=>Cost(g.Name)<=change);
         var b=new System.Text.StringBuilder("Spirit "+slot+": "+change.ToString("+0;-0",CultureInfo.InvariantCulture));
         if(known is int total)b.Append(CultureInfo.InvariantCulture,$" ({total} -> {total+change})");
         b.Append(en?". Spirit keeps permanent buffs and minions active, most buffs reserve 30, some 60 or 100.":". Spirit kalıcı buff'ları ve minion'ları açık tutar, çoğu buff 30, bazıları 60 veya 100 ister.");
-        if(change>=Buff && !returns)b.Append(en?$" Room for {change/Buff} more buff{(change/Buff==1?"":"s")} at 30, but only if further buff gems are added. Spirit that nothing reserves usually gives no benefit.":$" 30'luk {change/Buff} buff'a daha yer açılır, ama yalnız yeni buff gem'i eklenirse. Hiçbir şeyin tutmadığı Spirit genelde fayda sağlamaz.");
-        if(used>0)b.Append(!active?en?" Recorded skills that hold Spirit, not all of them can be active: ":" Spirit tutan kayıtlı skill'ler, hepsi aynı anda açık olamaz: ":
+        if(change>=Buff && !returns && !some)b.Append(en?$" Room for {change/Buff} more buff{(change/Buff==1?"":"s")} at 30, but only if further buff gems are added. Spirit that nothing reserves usually gives no benefit.":$" 30'luk {change/Buff} buff'a daha yer açılır, ama yalnız yeni buff gem'i eklenirse. Hiçbir şeyin tutmadığı Spirit genelde fayda sağlamaz.");
+        if(used>0)b.Append(!active && !returns?en?" Recorded skills that hold Spirit, not all of them can be active: ":" Spirit tutan kayıtlı skill'ler, hepsi aynı anda açık olamaz: ":
             en?$" Tracked skills reserve at least {used}: ":$" Kayıtlı skill'ler en az {used} tutuyor: ").Append(string.Join(", ",Held(p).Select(g=>g.Name))).Append('.');
+        // How much a minion holds depends on their number, which is not recorded. The Spirit that goes may be theirs.
+        bool minion=p.Skills.Any(g=>!g.Support && Cost(g.Name)==0 && (g.Name.StartsWith("Skeletal ",StringComparison.OrdinalIgnoreCase) || g.Tagged("Minion") || g.Tagged("Persistent")));
         if(ends)b.Append(en?" There is not enough left for all of them, so at least one turns off.":" Kalan hepsine yetmez, en az biri kapanır.");
+        else if(some)b.Append(en?" At least one of them can be on with it.":" Bununla en az biri açılabilir.");
         else if(returns)b.Append(en?" They need this Spirit, without it at least one of them is off.":" Bu Spirit'e ihtiyaçları var, olmazsa en az biri kapalı kalır.");
-        else if(active && known is int rest && change<0 && used<=rest+change)b.Append(en?" What is left is enough for all of them.":" Kalan hepsine yeter.");
+        else if(active && known is int rest && change<0 && used<=rest+change)b.Append(en?" What is left is enough for all of them."+(minion?"":" None of them reserves the Spirit that is lost, and Spirit that nothing reserves usually gives no benefit."):
+            " Kalan hepsine yeter."+(minion?"":" Giden Spirit'i hiçbiri tutmuyor, hiçbir şeyin tutmadığı Spirit de genelde bir şey kazandırmaz."));
         return b.ToString();
     }
 }
@@ -168,17 +176,8 @@ public static class HandSwap {
     public static string Guard(Profile p,Item next,string slot){
         if(Taken(p,next,slot) is {Length:>0} taken)return taken;
         if(Falls(p,next,slot) is not Item other || p.ReadSlot(slot) is not Item worn)return "";
-        string why="";var halts=new List<Halt>();
-        foreach(string key in Item.Attr){
-            if(!ResistanceRisk.Known(p,key))continue;
-            int recorded=p.Totals[key],total=ItemFacts.Total(p,next,key,recorded);
-            double own=Rules.Own(p,next,slot,key),after=total+own-Rules.Own(p,worn,slot,key)-other[key];
-            int need=Rules.Asked(p,next,slot).GetValueOrDefault(key);
-            if(after>=total && need<=after-own)continue;
-            if(need>after-own){why=Words.HandNeeds(next.Name,need,ChatDraft.StatName(key),after-own);break;}
-            halts.AddRange(Halt.Of(p,key,total,recorded,after,Rules.InUse(p).Where(s=>s!=slot && s!=Freed(p,next,slot)).Select(s=>p.ReadSlot(s)).OfType<Item>(),next));
-        }
-        if(why=="" && halts.Count>0)why=halts is [{Who.Length:1} only]?Words.HandNeeds(only.Who[0],only.Need,ChatDraft.StatName(only.Key),only.Left):Words.Halted(halts,0);
+        var halts=Halt.Told(Halt.Swap(p,next,slot));
+        string why=halts.Count>0?Words.Halted(halts,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0):"";
         if(why=="" && !p.Estimated)foreach(string key in Item.Res)
             if(p.Totals.TryGetValue(key,out int total) && (int)Math.Floor(total+Rules.Own(p,next,slot,key)-Rules.Own(p,worn,slot,key)-other[key]) is var after && ResistanceRisk.Loses(p,total,after) && !ResistanceRisk.Shifted(p,key,k=>Rules.Own(p,next,slot,k)-Rules.Own(p,worn,slot,k)-other[k])){
                 why=ResistanceRisk.Describe(p,key,total,after);break;
@@ -235,7 +234,9 @@ public static class Dominance {
     public static bool Same(Item next,Item worn)=>Of(next,worn)==-1 && Of(worn,next)==-1;
     static bool Clear(Item? i)=>i is {Unidentified:false} && i.Rarity!="Unique" && i.Effects.Count()==i.Unknown.Count;
     // An effect without a stat is no difference when both items have the very same line.
-    static bool Level(Item a,Item b)=>a.Effects.Order(StringComparer.Ordinal).SequenceEqual(b.Effects.Order(StringComparer.Ordinal)) && a.Grants.Order(StringComparer.Ordinal).SequenceEqual(b.Grants.Order(StringComparer.Ordinal));
+    static bool Level(Item a,Item b)=>a.Effects.Order(StringComparer.Ordinal).SequenceEqual(b.Effects.Order(StringComparer.Ordinal)) && a.Grants.Order(StringComparer.Ordinal).SequenceEqual(b.Grants.Order(StringComparer.Ordinal)) &&
+        // A longer or shorter reach is an advantage no line of numbers weighs.
+        a.Reach==b.Reach;
     internal static string Context(Item next,Item? worn,string slot)=>Of(next,worn) switch{
         1=>$"Line by line {slot}: no line of the candidate is lower, at least one is higher.",
         -1=>Same(next,worn!)?$"Line by line {slot}: both have the same values.":$"Line by line {slot}: no line of the candidate is higher, at least one is lower.",_=>""};
@@ -254,6 +255,51 @@ public static class MoveSense {
 // 1.22.1. What stops working when an attribute falls. All of it, the skills first: with only the first one told, a missing point
 // of Dexterity hid a skill that would have been switched off.
 public sealed record Halt(string[] Who,bool Skill,string Key,int Need,double Left,int Total,int Recorded) {
+    // The new item itself cannot be worn. The others work today and would stop.
+    internal bool Own {get;init;}
+    internal double Lacks=>Need-Left;
+    // The value on the character sheet, with today's gear on, from which it works.
+    internal int Goal=>(int)Math.Ceiling(Total+Lacks);
+    // Everything one swap leaves without its Attributes: the item itself, the skills and the rest of the gear. Every check and every
+    // text asks here, so all of them name the same value. It counts what comes off as well, and Uniques that lift or raise requirements.
+    // firm: an old record is never below what the worn gear proves, see ItemFacts.Total.
+    internal static List<Halt> Swap(Profile p,Item item,string slot,bool firm=true){
+        var list=new List<Halt>();
+        if(item.Unidentified || p.ReadSlot(slot) is not {Unidentified:false} worn)return list;
+        var falls=HandSwap.Falls(p,item,slot);string? freed=falls==null?null:HandSwap.Freed(p,item,slot);
+        var rest=Rules.InUse(p).Where(s=>s!=slot && s!=freed).Select(s=>(Slot:s,Item:p.ReadSlot(s)!)).Where(x=>x.Item!=null).ToArray();
+        bool freeGems=Rules.FreeGems(item) || rest.Any(x=>Rules.FreeGems(x.Item)),freeGear=Rules.FreeGear(item) || rest.Any(x=>Rules.FreeGear(x.Item));
+        // What a Unique lifted until now comes back when it leaves.
+        bool gemsBound=!freeGems && (Rules.FreeGems(worn) || Rules.FreeGems(falls)),gearBound=!freeGear && (Rules.FreeGear(worn) || Rules.FreeGear(falls));
+        double others=rest.Sum(x=>Rules.Raised(x.Item)),more=(1+others+Rules.Raised(item))/(1+others+Rules.Raised(worn)+Rules.Raised(falls));
+        int Asks(int need)=>(int)Math.Ceiling(Math.Round(need*more,6));
+        foreach(string key in Item.Attr){
+            if(!p.Totals.TryGetValue(key,out int recorded) || firm && !ResistanceRisk.Known(p,key))continue;
+            int total=firm?ItemFacts.Total(p,item,key,recorded):recorded;
+            double own=Rules.Own(p,item,slot,key),after=total+own-Rules.Own(p,worn,slot,key)-(falls?[key]??0);
+            bool less=after<total;var here=new List<Halt>();
+            // No more than the worn item asks for is met, also when the record is too old to show it.
+            int need=Rules.Asked(p,item,slot).GetValueOrDefault(key);
+            if(need>after-own && (less || falls!=null || need>Rules.Asked(p,worn,slot).GetValueOrDefault(key)))here.Add(new([item.Name],false,key,need,after-own,total,recorded){Own=true});
+            // Every item whose requirement breaks. The numbers are those of the one that lacks most, without its own bonus.
+            if(!freeGear && (less || more>1 || gearBound) && rest.Where(x=>x.Item.Needs.ContainsKey(key)).Select(x=>(x.Item.Name,Need:Asks(x.Item.Needs[key]),Left:after-Rules.Own(p,x.Item,x.Slot,key)))
+                .Where(x=>x.Need>x.Left).OrderByDescending(x=>x.Need-x.Left).ToArray() is {Length:>0} gear)
+                here.Add(new([..gear.Select(x=>x.Name).Distinct()],false,key,gear[0].Need,gear[0].Left,total,recorded));
+            if(!freeGems && (less || more>1 || gemsBound)){
+                // A gem that does not work today is not broken by the swap, and one that asks for nothing cannot be.
+                Halt? Off(int reached)=>p.Skills.Where(g=>Asks(g.Required(key))>after && (gemsBound || g.Required(key)<=reached)).OrderByDescending(g=>g.Required(key)).ToArray() is {Length:>0} gems?
+                    new([..gems.Select(g=>g.Name).Distinct()],true,key,Asks(gems[0].Required(key)),after,total,recorded):null;
+                var stopped=Off(total);
+                // On the way to the value that is named a skill can start to work that the swap would switch off again. It counts as well.
+                for(int goal=total;here.Append(stopped).Max(h=>h?.Goal??0) is var next && next>goal;)stopped=Off(goal=next);
+                if(stopped!=null)here.Add(stopped);
+            }
+            list.AddRange(here);
+        }
+        return list;
+    }
+    // Where the item itself lacks something, the highest value of that Attribute says it all.
+    internal static List<Halt> Told(List<Halt> all)=>[..all.GroupBy(h=>h.Key).SelectMany(g=>g.Any(h=>h.Own)?[g.OrderByDescending(h=>h.Lacks).ThenByDescending(h=>h.Own).First()]:(IEnumerable<Halt>)g)];
     internal static IEnumerable<Halt> Of(Profile p,string key,int total,int recorded,double after,IEnumerable<Item> rest,Item? next=null){
         // A gem that does not work today is not broken by the swap, and one that asks for nothing cannot be.
         var gems=Rules.FreeGems(next) || rest.Any(Rules.FreeGems)?[]:p.Skills.Where(g=>g.Required(key)>after && g.Required(key)<=total).OrderByDescending(g=>g.Required(key)).ToArray();

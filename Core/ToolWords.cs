@@ -56,14 +56,16 @@ public static partial class Words
         : AttributeShort(who, need, stat, left) + " " + AttributeGoal(stat, goal, now, level);
     // 1.22.1. An item that is better but cannot be worn today: what is missing, and what to do with it until then.
     // Attributes come from a few passives, so a small gap closes by itself. A large one is only worth the room.
-    public static string NotYet((string Key, int Need, int? Have)[] missing, int level, string without, bool wanted = false) {
-        bool one = missing.Length == 1;
+    public static string NotYet((string Key, int Need, int? Have)[] missing, int level, string without, bool wanted = false, Halt? by = null) {
+        bool one = missing.Length == 1; string who = by == null || by.Own ? "" : by.Who[0];
         string all = string.Join(English ? " and " : " ve ", missing.Select(m => m.Key == "Level" ? "Level " + m.Need : m.Need + " " + ChatDraft.StatName(m.Key)));
         string have = !one || missing[0].Have is not int now ? "" : missing[0].Key == "Level" ? English ? $", you are {now}" : $", şu an {now}" :
+            // The bonus of a worn item does not count for its own requirement.
+            by is { Own: false, Skill: false } ? English ? $", {now} would be left without its own bonus" : $", kendi bonusu olmadan {now} kalıyor" :
             without != "" ? English ? $", you have {now} without {without}" : $", {without} çıkınca {now} kalıyor" :
             level > 0 ? English ? $", you had {now} at Level {level}" : $", Level {level} kaydında {now}" : English ? $", you have {now}" : $", sende {now} var";
         bool far = missing.Any(m => m.Have is int h && m.Need - h > (m.Key == "Level" ? 8 : 25));
-        return (English ? $"Needs {all}{have}. " : $"{all} gerekiyor{have}. ") + (wanted
+        return (English ? who == "" ? $"Needs {all}{have}. " : $"{who} needs {all}{have}. " : (who == "" ? "" : who + " için ") + $"{all} gerekiyor{have}. ") + (wanted
             ? English ? "Your guide requires it, so keep it." : "Rehberinde gerekli, sakla." : far
             ? English ? "That is far off, sell it if you need the room." : "Buna daha çok var, yer lazımsa sat."
             : English ? "Keep it until then." : "O zamana kadar sakla.");
@@ -77,8 +79,8 @@ public static partial class Words
             ? "{0} need up to {1} {2}, {3:0} would be left." : "{0} için {1} {2} gerekiyor, {3:0} kalıyor.", Who(h), h.Need, ChatDraft.StatName(h.Key), h.Left);
         string text = string.Join(" ", halts.OrderByDescending(h => h.Skill).ThenByDescending(h => h.Need - h.Left).Select(One));
         if (halts.Count == 1) {
-            var h = halts[0]; int goal = (int)Math.Ceiling(h.Total + h.Need - h.Left);
-            return h.Who.Length == 1 ? AttributeNeed(h.Who[0], h.Need, ChatDraft.StatName(h.Key), h.Left, goal, h.Recorded, level, true) : text + " " + AttributeGoal(ChatDraft.StatName(h.Key), goal, h.Recorded, level);
+            var h = halts[0]; int goal = h.Goal;
+            return h.Who.Length == 1 ? AttributeNeed(h.Who[0], h.Need, ChatDraft.StatName(h.Key), h.Left, goal, h.Recorded, level, !h.Own) : text + " " + AttributeGoal(ChatDraft.StatName(h.Key), goal, h.Recorded, level);
         }
         string get = And(halts.GroupBy(h => h.Key).Select(g => (g.Key, Most: Math.Ceiling(g.Max(h => h.Need - h.Left)))).OrderByDescending(g => g.Most).Select(g => $"{g.Most:0} {ChatDraft.StatName(g.Key)}"));
         return text + (English ? $" Get {get} elsewhere first." : $" Önce başka yerden {get} bul.");
@@ -174,8 +176,6 @@ public static partial class Words
         string names = rows.Length == 3 && rows.All(r => !r.Name.StartsWith("Chaos", StringComparison.Ordinal)) ? "Elemental" : string.Join(English ? " and " : " ve ", rows.Select(r => r.Name.Split(' ')[0])), now = string.Join(", ", rows.Select(r => r.Now).Distinct().Count() == 1 ? [English ? $"{rows[0].Now}%" : $"%{rows[0].Now}"] : rows.Select(r => English ? $"{r.Now}%" : $"%{r.Now}"));
         return English ? $"It keeps your {names} Resistance at 0, now {now}." : $"{names} Resistance değerini 0'da tutar, şu an {now}.";
     }
-    public static string HandNeeds(string name, int need, string stat, double left) => string.Format(Culture, English
-        ? "{0} needs {1} {2}, {3:0} would be left." : "{0} için {1} {2} gerekiyor, {3:0} kalır.", name, need, stat, left);
     // The small panel after a gem was copied.
     public static string GemContext(int level) => level > 0 ? "Skill  ·  Level " + level : "Skill";
     public static string GemUpdatedTitle => English ? "Updated" : "Güncellendi";
