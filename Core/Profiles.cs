@@ -79,8 +79,11 @@ public sealed partial class Profile
         Changes.Insert(0,new(slot,old?.Name,item?.Name,DateTime.Now));
         if(Changes.Count>40)Changes.RemoveAt(40);
         // Life and Energy Shield are estimated while the old gear is still in place.
-        var moved=item!=null && old!=null && Endurance.Pool(this) is {} now?Endurance.Swapped(this,now,item,old):null;
-        var ratings=item!=null && old is {Unidentified:false}?Defence.Carry(this,item,old):new();
+        // "Can't use Body Armour" takes a second item out of use, and one that comes off gives its slot back.
+        var shut=item!=null && old!=null && Rules.Closes(item,slot)!=""?HandSwap.Falls(this,item,slot):null;
+        var open=item!=null && old!=null && Rules.Closes(old,slot) is {Length:>0} was && Rules.Closes(item,slot)!=was?ReadSlot(was):null;
+        var moved=item!=null && old!=null && Endurance.Pool(this) is {} now?Endurance.Swapped(this,now,item,old,shut):null;
+        var ratings=item!=null && old is {Unidentified:false}?Defence.Carry(this,item,old,shut):new();
         if(item==null) Gear.Remove(slot); else Gear[slot]=item.Raw;
         // Baseline sync describes an item already worn. A confirmed swap changes the sheet.
         if((swap || item==null || old!=null || replacesHeld) && (Slots.Shared(slot)||Slots.Set(slot)==Set)){
@@ -91,9 +94,12 @@ public sealed partial class Profile
             if(item==null || old==null || old.Unidentified || item.Unidentified)Totals.Clear();
             else {
                 // Forget only totals that an unreadable line may have changed. Rarity alone proves nothing.
-                var unclear=SheetEffect.Unclear(old);unclear.UnionWith(SheetEffect.Unclear(item));
+                var unclear=SheetEffect.Unclear(old,this);unclear.UnionWith(SheetEffect.Unclear(item,this));
+                if(shut!=null)unclear.UnionWith(SheetEffect.Unclear(shut));
+                // Whether it is worn again is not known until it is copied.
+                if(open!=null)unclear.UnionWith(open.Stats.Keys);
                 foreach(string key in Totals.Keys.ToArray()){
-                    if(!unclear.Contains(key) && (Item.Attr.Contains(key)||Item.Res.Contains(key)))Totals[key]+=(int)(item[key]-old[key]);
+                    if(!unclear.Contains(key) && (Item.Attr.Contains(key)||Item.Res.Contains(key)))Totals[key]+=(int)(Rules.Own(this,item,slot,key)-Rules.Own(this,old,slot,key)-(shut?[key]??0));
                     else Totals.Remove(key);
                 }
             }
@@ -113,19 +119,25 @@ internal static class SheetEffect
         // Maximum Resistance moves the cap, not the uncapped total. Scaling and requirements read an Attribute without changing it.
         Harmless=new(@"^[+-]?\d+% to (?:all )?Maximum .*Resistances?\b|\bper \d+ \w+|\bAttribute Requirements\b",Any),
         Broad=new(@"\b(?:equipped|bonus(?:es)?|modifiers?|doubled?|effects?|passives?|socketed|instead|equal|reflects?|opposite|other)\b",Any),
+        // Words that would leave every total open, in lines about something else: a Critical Damage Bonus, the size of an area, an enemy, another number.
+        Named=new(@"^(?:Enemies|Allies|Minions|Undead Minions|Totems|Your Totems|Companions|Offering Skills|Warcry Skills|Curse Skills)\b.*|\bEnemy Monster .*|\bPenetrates? .*|\bCritical (?:Spell )?Damage Bonus\b|\bDouble Stun Buildup\b|\b(?:Magnitude|Radius|Rating|Threshold|Generation) is Doubled\b|"+
+            @"\bArea of Effect\b|\b(?:Skill|Charm|Charms|Buff) Effect(?: Duration)?\b|\beffect duration\b|\beffect of (?:your Mark Skills|(?:Chill|Shock|Blind) on you)\b|\bEffects? (?:happen|ends|are not removed|constantly)\b|\bRecoup Effects\b|\bequal to (?=\d+%)|"+
+            @"\b(?:Damage|Magnitudes?|Buildup|Chance) instead of\b|\binstead of (?:\w+ )?(?:Damage|Buildup)\b|\bto other (?=Enemies)",Any),
         Resist=new(@"\bResist",Any),Attribute=new(@"\bAttributes?\b",Any);
     static readonly (string Key,System.Text.RegularExpressions.Regex Word)[]
         Elements=[..Item.Res.Select(k=>(k,new System.Text.RegularExpressions.Regex(@"\b"+k.Split(' ')[0]+@"\b",Any)))],
         Stats=[("Str",new(@"\bStrength\b",Any)),("Dex",new(@"\bDexterity\b",Any)),("Int",new(@"\bIntelligence\b",Any))];
-    internal static bool Touches(string line)=>Inherent.Of(line)=="" && Harmless.Replace(line,"") is var rest && (Broad.IsMatch(rest) || Attribute.IsMatch(rest) || Resist.IsMatch(rest) || Stats.Any(x=>x.Word.IsMatch(rest)));
-    internal static HashSet<string> Unclear(Item item){
+    internal static bool Touches(string line)=>Inherent.Of(line)=="" && !Rules.Plain(line) && Rest(line) is var rest && (Broad.IsMatch(rest) || Attribute.IsMatch(rest) || Resist.IsMatch(rest) || Stats.Any(x=>x.Word.IsMatch(rest)));
+    static string Rest(string line)=>Named.Replace(Harmless.Replace(line,""),"");
+    // With the character at hand, a line whose effect is exact leaves nothing open, see Rules.Own.
+    internal static HashSet<string> Unclear(Item item,Profile? p=null){
         var keys=new HashSet<string>();
         // A granted Purity aura raises Resistance while its Spirit is reserved.
         if(item.Grants.Any(g=>g.Contains("Purity",StringComparison.OrdinalIgnoreCase)))keys.UnionWith(Item.Res);
         foreach(string raw in item.Unknown){
             // It ends what an Attribute gives. The Attribute itself and every Resistance stay as they are.
-            if(Inherent.Of(raw)!="")continue;
-            string line=Harmless.Replace(raw,"");
+            if(Inherent.Of(raw)!="" || Reader.Clean(raw) is var plain && (Rules.Plain(plain) || p!=null && Rules.Exact(p,plain)))continue;
+            string line=Rest(raw);
             if(Broad.IsMatch(line)){keys.UnionWith(Item.Attr);keys.UnionWith(Item.Res);return keys;}
             if(Attribute.IsMatch(line))keys.UnionWith(Item.Attr);
             else keys.UnionWith(Stats.Where(x=>x.Word.IsMatch(line)).Select(x=>x.Key));

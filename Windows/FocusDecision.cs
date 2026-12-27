@@ -204,6 +204,12 @@ internal sealed partial class Home
     // Compare only unambiguous parsed keys, without reverse-engineering a baseline from a model delta.
     internal static Row CompareValues(Row row, Item? worn, Item? next)
     {
+        if (Obsidian.Groups.FirstOrDefault(g => g.Name == row.Label).Of is { } of)
+        {
+            var each = of.Select(name => CompareValues(row with { Label = name }, worn, next)).ToArray();
+            string All(Func<Row, string> of) => each.Any(e => of(e) == "") ? "" : each.Select(of).Distinct().Count() == 1 ? of(each[0]) : string.Join("/", each.Select(e => of(e).TrimEnd('%'))) + (of(each[0]).EndsWith('%') ? "%" : "");
+            return row with { Current = All(e => e.Current), Candidate = All(e => e.Candidate) };
+        }
         // null: identified item without this stat. Empty: the value cannot be known.
         string? Value(Item? item, string name)
         {

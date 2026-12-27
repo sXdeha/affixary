@@ -174,6 +174,11 @@ internal static class VerifyTools {
         var no=new UniversalRequest(p,state,DecisionModel.Id,[next]).Read(p,state,DecisionModel.Id,"{\"decision\":{\"choice\":\"KEEP\",\"probabilities\":{\"EQUIP\":0.17,\"KEEP\":0.83}}}").Single() with{Route=app.Route};
         app.TestSuggest([next],[no]);
         check(Obsidian.FromReply(no,3,true) is [{Label:"Critical Hit Chance",Positive:false},{Label:"Added Cold Damage"},{Label:"Attack Speed",Positive:true}],"the card begins with the two losses that decide "+lang);
+        var many=no with{Verdict="TAK",LocalGuard=null,Gains="1 Special Effect, 15 Strength, 15 Dexterity, 15 Intelligence, Immune to Curses",Losses="10% Fire Resistance, 10% Cold Resistance, 10% Lightning Resistance, 2 Special Effects, Cannot use Warcries, Culling Strike"};
+        check(Obsidian.FromReply(many,3,true) is [{Label:"All Attributes",Delta:"+15"},_,{Label:"All Elemental Resistances",Delta:"−10%"}],"three equal numbers are one "+lang);
+        var full=Obsidian.FromReply(many,8,true);
+        check(full.Count==6 && full[^1].Label==Words.OtherEffects && full[^1].Delta=="+1  −2" && full.Where(r=>r.Delta==Words.EffectChange("",true)).Count()==2 && full.Count(r=>r.Delta==Words.EffectChange("",false))==1,"effects without a name are counted once, at the end "+lang+string.Join(" | ",full.Select(r=>r.Delta+" "+r.Label)));
+        check(Obsidian.FromReply(many with{Gains="15 Strength, 14 Dexterity, 15 Intelligence",Losses="-"},8,true).Count==3,"different numbers stay apart "+lang);
         var table=Obsidian.Paired(Obsidian.FromReply(no,8,true));int at=table.FindIndex(r=>r.Label=="Evasion");
         check(at>=0 && Math.Abs(at-table.FindIndex(r=>r.Label=="Armour"))==1,"Armour and Evasion stand side by side "+lang);
         foreach(bool open in new[]{false,true}){
@@ -373,18 +378,30 @@ internal static class VerifyTools {
         // The longest reason there is: a skill and an item stop, and the other slot does not help either.
         string stops=Words.Halted([new(["Dark Curse"],true,"Int",82,71,90,90),new(["Sharp Gloves"],false,"Dex",52,51,58,58)],0)+" "+Words.SecondSlotToo("Ring L");
         var held=Card(boots,"Boots",1) with{Reason=stops,LocalGuard=stops,Waits=true};
-        foreach(var (card,name) in new[]{(soon,"soon"),(held,"held")}){
+        // The longest a rule of a Unique says. No waiting helps, so the headline is final.
+        string forbids=Words.SkillsForbidden(["Lightning Arrow","Tornado Shot","Rain of Arrows","Ice Shot"],"Projectile Attacks")+" "+Words.SpiritGone(["Herald of Ice","Wind Dancer"])+" "+Words.ResistanceGone([("Fire",75),("Cold",68),("Lightning",71)]);
+        var rule=Card(boots,"Boots",1) with{Reason=forbids,LocalGuard=forbids};
+        foreach(var (card,name) in new[]{(soon,"soon"),(held,"held"),(rule,"rule")}){
             app.TestSuggest([boots],[card]);app.TestExplain(card,wrote);
             using var pop=new Popup(app,null,"GPT  /  ",[card]){TestOffscreen=true};
             pop.TestPicture(96).Dispose();pop.TestPicture(120).Dispose();using var shot=pop.Whole(120);
             shot.Save(Path.Combine(folder,$"tools-panel-{name}-{lang}.png"),ImageFormat.Png);
             string why=card.Obstacle!;
-            check(pop.TestPainted.Contains(lang=="en"?"Do not equip yet":"Henüz takma") && pop.TestPainted.Any(t=>why.StartsWith(t[..Math.Min(12,t.Length)],StringComparison.Ordinal)) && !pop.TestPainted.Any(t=>t.StartsWith(wrote[..12],StringComparison.Ordinal)),"the closed card says what stops the item and nothing else "+lang+name+" "+string.Join(" | ",pop.TestPainted));
+            check(pop.TestPainted.Contains(card==rule?lang=="en"?"Do not equip":"Takma":lang=="en"?"Do not equip yet":"Henüz takma") && pop.TestPainted.Any(t=>why.StartsWith(t[..Math.Min(12,t.Length)],StringComparison.Ordinal)) && !pop.TestPainted.Any(t=>t.StartsWith(wrote[..12],StringComparison.Ordinal)),"the closed card says what stops the item and nothing else "+lang+name+" "+string.Join(" | ",pop.TestPainted));
             pop.ToggleDetails();pop.TestPicture(120).Dispose();
             check(pop.TestPainted.Any(t=>t.StartsWith(wrote[..12],StringComparison.Ordinal)) && pop.TestPainted.Count(t=>t.StartsWith(why[..12],StringComparison.Ordinal))==1,"the details add the explanation and say the reason once "+lang+name+" "+string.Join(" | ",pop.TestPainted));
             using var home=new Home(app,0);
             home.PageCheck=(body,_)=>check(body.Painted.Count(t=>t.StartsWith(why[..12],StringComparison.Ordinal))==1,"the window gives the same reason once "+lang+name+" "+string.Join(" | ",body.Painted));
             home.Preview(Path.Combine(folder,$"tools-{name}-{lang}.png"),1010,680,0,0);
+        }
+        // A Unique that another build would wear. The longest name of a build is Endurance Charge.
+        var band=Card(boots,"Boots",1) with{Out=new Disposal("DISENCHANT","Chance Shard",true){Build="Endurance Charge"}};
+        app.TestSuggest([boots],[band]);
+        using(var pop=new Popup(app,null,"GPT  /  ",[band]){TestOffscreen=true}){
+            pop.TestPicture(96).Dispose();pop.TestPicture(120).Dispose();using var shot=pop.Whole(120);
+            shot.Save(Path.Combine(folder,$"tools-panel-build-{lang}.png"),ImageFormat.Png);
+            string painted=string.Join(" ",pop.TestPainted);
+            check(painted.Contains(Words.ForBuild("Endurance Charge")) && !painted.Contains('…'),"the card says which build a Unique is for "+lang+" "+painted);
         }
         app.TestSuggest([helm,coat],[grow,spirit]);
         foreach(var (card,name) in new[]{(grow,"upgrade"),(spirit,"spirit")}){

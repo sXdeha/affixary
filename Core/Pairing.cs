@@ -30,8 +30,8 @@ public static class Pairing {
     // The Resistances that end lower than they count now, and the attributes that no longer carry the gear and the gems.
     static List<string> Harm(Profile p,(Item Item,string Slot)[] swaps){
         var harm=new List<string>();
-        string? falls=swaps.Any(x=>HandSwap.Falls(p,x.Item,x.Slot)!=null)?"Off "+p.Set:null;
-        var after=LiveBuild.SlotsFor(p).Where(s=>s!=falls).Select(s=>(Item:swaps.FirstOrDefault(x=>x.Slot==s).Item??p.ReadSlot(s),New:swaps.Any(x=>x.Slot==s))).Where(x=>x.Item!=null).ToArray();
+        var falls=swaps.Where(x=>HandSwap.Falls(p,x.Item,x.Slot)!=null).Select(x=>HandSwap.Freed(p,x.Item,x.Slot)).ToArray();
+        var after=LiveBuild.SlotsFor(p).Where(s=>!falls.Contains(s)).Select(s=>(Item:swaps.FirstOrDefault(x=>x.Slot==s).Item??p.ReadSlot(s),New:swaps.Any(x=>x.Slot==s))).Where(x=>x.Item!=null).ToArray();
         foreach(string key in Item.Attr){
             if(!p.Totals.TryGetValue(key,out int total))continue;
             double left=total+Change(p,key,swaps);
@@ -58,6 +58,8 @@ public static class Pairing {
             if(Worn(p,slot) is not Item old || item.Unidentified || item.Vendor || item.Raw==old.Raw || p.Gear.ContainsValue(item.Raw) || !BuildFit.Matches(p,item))return false;
             if(item.Level>(p.EffectiveLevel>0?p.EffectiveLevel:old.Level))return false;
             var falls=HandSwap.Falls(p,item,slot);
+            // A rule that reaches into another slot is one swap too many to promise.
+            if(Rules.Closes(item,slot)!="" || Rules.Closes(old,slot)!="" || Rules.Mirrored(p,slot))return false;
             if(falls?.Unidentified==true || SheetEffect.Unclear(item).Count+SheetEffect.Unclear(old).Count+(falls==null?0:SheetEffect.Unclear(falls).Count)>0)return false;
             foreach(string key in Item.Attr)
                 if(item.Needs.GetValueOrDefault(key)>old.Needs.GetValueOrDefault(key) && !p.Totals.ContainsKey(key))return false;

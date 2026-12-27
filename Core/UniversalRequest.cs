@@ -122,7 +122,7 @@ public sealed class UniversalRequest {
     }
     // The item alone stays off. With the other find the hole is closed, and the model agreed to that.
     // A plan, a weapon for both hands and a Unique the guide needs do not change by waiting.
-    static bool Wearable(Profile p,Item item,string slot)=>BuildFit.Matches(p,item) && HandSwap.Taken(p,item,slot) is not {Length:>0} &&
+    static bool Wearable(Profile p,Item item,string slot)=>BuildFit.Matches(p,item) && HandSwap.Taken(p,item,slot) is not {Length:>0} && Rules.Final(p,item,slot)=="" &&
         !(p.ReadSlot(slot) is Item worn && BuildProgress.Needed(p,worn));
     LootReply Joined(Profile p,LootReply row){
         row=row with{Tried=Tried};

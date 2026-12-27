@@ -71,7 +71,7 @@ static class DecisionFuzz {
             }
         }
         if(rarity=="Magic" && count==0)b.Append("+7 to Strength\n");
-        if(rarity=="Unique")b.Append(r.Next(2)==0?"+100 to Spirit\n":"").Append("Gain no inherent bonus from Intelligence\n");
+        if(rarity=="Unique")b.Append(r.Next(2)==0?"+100 to Spirit\n":"").Append(cls=="Body Armours" && r.Next(3)==0?"You have no Spirit\n":"").Append("Gain no inherent bonus from Intelligence\n");
         if(r.Next(25)==0)b.Append("--------\nCorrupted\n");
         return b.ToString().Trim();
     }
@@ -131,6 +131,15 @@ static class DecisionFuzz {
         bool falls=hand!=null && second!=null && (hand.Kind is "Staff" or "Quarterstaff" or "Crossbow" || hand.Kind=="Bow"!=(second.Kind=="Quiver") || hand.Kind=="Great mace" && p.At("Main "+p.Set)!.Kind!="Great mace");
         if(falls && swaps.ContainsKey("Main "+p.Set) && p.At("Main "+p.Set) is {} held && (held.Kind is "Staff" or "Quarterstaff" or "Crossbow" || held.Kind=="Bow"!=(second!.Kind=="Quiver")) && !swaps.ContainsKey(offhand))falls=false;
         if(falls && swaps.ContainsKey(offhand))return "no free hand";
+        // These two need a weapon to fight with, and a wand, a staff, a sceptre or what an off hand holds is none. Known without any total.
+        static bool Fights(Item? i)=>i!=null && i.Kind is not ("Wand" or "Staff" or "Sceptre" or "Shield" or "Buckler" or "Focus" or "Quiver");
+        Item? Held(string s)=>p.Sources.GetValueOrDefault(s)==AutoGear.Drop?null:p.At(s);
+        if(swaps.Keys.Any(s=>s.Contains(" I",StringComparison.Ordinal)) && p.Skills.FirstOrDefault(g=>g.Name is "Herald of Ice" or "Wind Dancer") is Gem buff && (Fights(Held("Main "+p.Set)) || Fights(Held(offhand))) &&
+            !Fights(hand) && !(Fights(second) && !falls) && !Slots.All.Where(s=>!Slots.Shared(s) && Slots.Set(s)!=p.Set).Any(s=>Fights(Held(s))))return buff.Name+" has no weapon to work with";
+        // Without Spirit no buff stays on. One that could not be on before is no loss.
+        static bool Empty(Item? i)=>i!=null && i.Raw.Split('\n').Any(l=>l.Trim()=="You have no Spirit");
+        if(Empty(swaps.GetValueOrDefault("Body")) && Held("Body") is {Unidentified:false} vest && !Empty(vest) && p.Skills.FirstOrDefault(g=>g.Name is "Herald of Ice" or "Wind Dancer" or "Archmage") is Gem aura &&
+            (!p.Totals.TryGetValue("Spirit",out int spirit) || spirit>=(aura.Name=="Archmage"?100:30)))return aura.Name+" has no Spirit";
         // Attributes carried over a swap are counted. Without a sheet, or with a guessed item, nothing is known.
         if(p.SheetAt==null || p.EffectiveLevel<p.SheetLevel || p.EffectiveLevel-p.SheetLevel>5 || LiveBuild.SlotsFor(p).Any(s=>p.Sources.GetValueOrDefault(s)==AutoGear.Drop))return null;
         double Lost(string k)=>falls && swaps.ContainsKey("Main "+p.Set)?p.At(offhand)?[k]??0:0;

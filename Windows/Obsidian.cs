@@ -312,6 +312,9 @@ internal static class Obsidian
     {
         var gains = ParseSide(reply.Gains, true);
         var losses = ParseSide(reply.Losses, false);
+        // A count of effects tells the least, so it comes once and last.
+        var counts = Counted(gains).Concat(Counted(losses)).ToArray();
+        gains = Tidy(gains); losses = Tidy(losses);
         var rows = new List<DeltaRow>(maxRows);
         // What speaks against an item that is turned down comes first and gets the larger half.
         bool against = LossesFirst(reply);
@@ -322,13 +325,41 @@ internal static class Obsidian
             int take = Math.Min(gains.Count, Math.Max(maxRows - maxRows / 2, maxRows - losses.Count));
             for (int i = 0; i < take; i++) rows.Add(gains[i]);
             for (int i = 0; i < losses.Count && rows.Count < maxRows; i++) rows.Add(losses[i]);
-            return rows;
+            return Close();
         }
         foreach (var g in gains) { if (rows.Count >= maxRows) break; rows.Add(g); }
         foreach (var l in losses) { if (rows.Count >= maxRows) break; rows.Add(l); }
-        return rows;
+        return Close();
+        List<DeltaRow> Close()
+        {
+            if (counts.Length > 0 && (rows.Count == 0 || maxRows > 3 && rows.Count < maxRows || maxRows >= 8))
+                rows.Add(new(Words.OtherEffects, "", "", string.Join("  ", counts.Select(c => c.Delta)), counts.Length == 1 ? counts[0].Positive : null, StatCategoryColor("")));
+            return rows;
+        }
     }
 
+    internal const string AllElements = "All Elemental Resistances", AllAttributes = "All Attributes";
+    internal static readonly (string Name, string[] Of)[] Groups = [(AllAttributes, ["Strength", "Dexterity", "Intelligence"]), (AllElements, ["Fire Resistance", "Cold Resistance", "Lightning Resistance"])];
+    static DeltaRow[] Counted(List<DeltaRow> rows) => [.. rows.Where(r => r.Label is "Special Effect" or "Special Effects")];
+    // The same number three times is one line, as the game writes it.
+    static List<DeltaRow> Tidy(List<DeltaRow> rows)
+    {
+        rows.RemoveAll(r => r.Label is "Special Effect" or "Special Effects");
+        foreach (var (name, of) in Groups)
+        {
+            var parts = rows.Where(r => of.Contains(r.Label)).ToArray();
+            if (parts.Length != 3 || parts.Any(r => r.Delta != parts[0].Delta)) continue;
+            rows[rows.IndexOf(parts[0])] = parts[0] with { Label = name };
+            rows.Remove(parts[1]); rows.Remove(parts[2]);
+        }
+        return rows;
+    }
+    // Names a player knows in fewer words. Only what is drawn changes, the record keeps the name of the game.
+    internal static string Neat(string label) => label switch
+    {
+        "Life Regeneration per second" => "Life per second", "Rarity of Items found" => "Item Rarity", "maximum Life" => "Maximum Life", "maximum Mana" => "Maximum Mana", AllElements => "Elemental Resistances",
+        _ => label.Replace(" per Enemy killed", " per Kill").Replace(" per Enemy hit", " per Hit"),
+    };
     internal static bool LossesFirst(LootReply r) => r.Verdict is "KORU" or "PASS" && r.LocalGuard is not { Length: > 0 } && r.Out is not { Upgrade: true } && r.With == null;
     // Armour that comes for Evasion is read together. seen are the rows above the table, the other half of a pair follows them at once.
     internal static List<DeltaRow> Paired(List<DeltaRow> rows, IReadOnlyList<DeltaRow>? seen = null)
@@ -372,6 +403,7 @@ internal static class Obsidian
                     delta = (positive ? "+" : "−") + num;
                 }
             }
+            if (delta.Length == 1) delta = Words.EffectChange(label, positive);
             // These stats exist only as percentages. A reply may leave the sign out.
             if (!delta.Contains('%') && delta.Length > 1 && AlwaysPercent.IsMatch(label)) delta += "%";
             list.Add(new DeltaRow(label, "", "", delta, positive, StatCategoryColor(label)));

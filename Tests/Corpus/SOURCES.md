@@ -10,11 +10,15 @@ Items from old development copies of the project. They were cleaned: no characte
 
 From the parser tests of [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2), `renderer/specs/Parser/items.ts`. MIT License, Copyright (c) 2020 Alexander Drozdov. Trade notes and flavour text were removed.
 
+## uniques.data
+
+Every unique item as a player would copy it, written by `scripts/BuildUniques.py` from the data of [Path of Building for PoE 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2). MIT License, Copyright (c) 2016 David Gowor. Item data (c) Grinding Gear Games. Rolls are the middle of their range.
+
 ## sidekick-*
 
 From the PoE2 parser tests of [Sidekick](https://github.com/Sidekick-Poe/Sidekick), `WeaponParsing.cs`. Two gem texts in `Tests/CastingTests.cs` come from `GemParsing.cs` of the same project. MIT License, Copyright (c) 2020 Dominique Alexandre.
 
-Both projects use this permission notice:
+All of these projects use this permission notice:
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 

@@ -115,6 +115,7 @@ static class GuardTests {
         check(many.StartsWith("A One, B Two and 2 more need up to 82 Intelligence"),"a long list is counted: "+many);
         string alone=Why();
         check(alone.StartsWith("Sharp Gloves needs 52 Dexterity, 51 would be left. Equip it once your Dexterity is 59, it was 58 at Level 47."),"one obstacle keeps its goal: "+alone);
+        check(Words.AttributeNeed("Old Coat",116,"Strength",60,116,60,0)=="Old Coat needs 116 Strength, you have 60." && Words.AttributeNeed("Old Coat",116,"Strength",90,130,104,0)=="Old Coat needs 116 Strength, 90 would be left. Equip it once your Strength is 130, it is 104 now.","what is there and what is needed fit into one sentence");
         check(!Why(Skill("Dead Curse","95 Int")).Contains("Dead Curse"),"a skill that does not work today is not blamed on the ring");
         Words.Apply(new State{UiLanguage="tr",ReplyLanguage="tr"});
         string turkish=Words.Halted([new Halt(["Sharp Gloves"],false,"Dex",52,51,58,58),new Halt(["Dark Curse"],true,"Int",82,71,90,90)],0);

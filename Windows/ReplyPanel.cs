@@ -663,7 +663,7 @@ internal sealed partial class Popup
         // The first card of the sample is a weapon, the second a body armour, the third an amulet.
         orbSlot = Demo && card.Slot == "" ? index switch { 0 => "Main Hand", 1 => "Body", _ => "Amulet" } : slot != "" ? slot : candidate != null && Slots.For(candidate.Kind) is [var first, ..] ? first : "";
         string context = card.Doctor ? "Set " + app.P.Set : card.Vendor ? (slot == "" ? "" : slot + "   ·   ") + card.PriceLabel : slot == "" ? "" : Words.WearingNow(slot, worn);
-        if (worn != null && !card.Vendor && candidate != null && HandSwap.Falls(app.P, candidate, slot) is { } falls && Words.WearingBoth(worn, falls.Name) is var both && s.Measure(both, 13) <= w) context = both;
+        if (worn != null && !card.Vendor && candidate != null && HandSwap.Falls(app.P, candidate, slot) is { } falls && Words.WearingBoth(candidate, slot, worn, falls.Name) is var both && s.Measure(both, 13) <= w) context = both;
         int y = Hero(s, context, card.Doctor ? app.P.Name : card.Name, cue.Text, cue.Ink, candidate, card.Doctor);
         void Block(string value, int x, int size, bool bold, Color color, int gap = 6, IReadOnlyList<string>? itemNames = null)
         {
@@ -703,14 +703,16 @@ internal sealed partial class Popup
         foreach (var line in Expanded ? says : says.Take(stop == "" && says.Count > 0 && says[0].Warns ? 2 : 1)) Block(line.Text, 0, line.Size, line.Bold, line.Ink, 8, line.Names);
         // Where the Resistances stand after the swap is written under the number it belongs to.
         var totals = review ? SwapTotal.For(app.P, candidate, slot, card.With) : [];
-        SwapTotal? Total(Obsidian.DeltaRow row) => totals.FirstOrDefault(t => row.Label.StartsWith(t.Name + " ", StringComparison.Ordinal) && row.Label.Contains("Resist", StringComparison.Ordinal));
+        SwapTotal? Total(Obsidian.DeltaRow row) => row.Label == Obsidian.AllElements ? totals.Where(t => t.Key != "Chaos res").MinBy(t => t.After) : totals.FirstOrDefault(t => row.Label.StartsWith(t.Name + " ", StringComparison.Ordinal) && row.Label.Contains("Resist", StringComparison.Ordinal));
         var defences = review ? Defence.For(app.P, candidate, slot, card.With) : [];
         Defence? Shield(Obsidian.DeltaRow row) => defences.FirstOrDefault(d => row.Label == d.Key);
-        Under? Below(Obsidian.DeltaRow row) => Total(row) is { } t ? new(t.Text, t.Hurts ? Bad : t.Better ? Good : Obsidian.InkMuted) : Shield(row) is { } d ? new(d.Text, d.Better ? Good : Bad) : null;
+        // One number for three elements stands for all of them only when they end at the same place.
+        bool Alike(SwapTotal t) => totals.Count(o => o.Key != "Chaos res" && o.Before == t.Before && o.After == t.After) == 3;
+        Under? Below(Obsidian.DeltaRow row) => Total(row) is { } t ? new((row.Label == Obsidian.AllElements && !Alike(t) ? t.Name + " " : "") + t.Text, t.Hurts ? Bad : t.Better ? Good : Obsidian.InkMuted) : Shield(row) is { } d ? new(d.Text, d.Better ? Good : Bad) : null;
         if (summary.Count > 0) { y += 4; y = Deltas(s, summary, y, [.. summary.Select(Below)]); }
         // The closed card only explains the numbers it shows.
         defences = Expanded ? [.. defences.Where(d => !summary.Any(row => Shield(row) == d))] : [];
-        totals = [.. totals.Where(t => !summary.Any(row => Total(row) == t))];
+        totals = [.. totals.Where(t => !summary.Any(row => Total(row) is { } told && (told == t || row.Label == Obsidian.AllElements && t.Key != "Chaos res" && Alike(told))))];
         // Only for an item that was just judged. An old record may belong to other gear.
         // One line at most on the closed card. The hit already contains the Resistances, so they wait in the details.
         var hits = review ? Endurance.For(app.P, candidate, slot, card.With) : [];

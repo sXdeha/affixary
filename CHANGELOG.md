@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.23.0
+
+- **It reads every Unique in the game.** All 470 of them and about 1,800 base types were run through the reader. Flails, bases without defences and dozens of lines it used to skip now count.
+- **It understands Uniques that change the rules.** "Can't use Body Armour" means your chest piece comes off too, so its stats count as lost. "You have no Spirit" turns off your buffs, and the card names them. The same goes for lines that forbid a kind of skill or keep a Resistance at 0.
+- **Stats that depend on your character become numbers.** "2% increased Spell Damage per 10 Intelligence" shows up as the bonus you would really get from your recorded totals.
+- **It knows who a Unique is for.** If you leave one behind that another build would want, the card says so, for example "Fits Rage builds."
+- **No weapon your skills cannot use.** If a recorded skill only works with a Quarterstaff, you are no longer told to equip a Bow.
+- **Weapon DPS counts the penalty.** Quill Rain's "40% less Attack Damage" is now part of its DPS.
+- **A calmer card.** Three equal attributes or Elemental Resistances are one line, long names are shorter, and nothing is said twice. "Other effects" stands once at the end, and the reason you cannot wear something is one short sentence.
+
 ## 1.22.1
 
 - **"Do not equip yet" tells you what is missing.** An item that is better but cannot be worn today now says why, and what to do with it, for example "Needs 72 Dexterity, you have 58. Keep it until then." The reason used to be hidden behind another text.

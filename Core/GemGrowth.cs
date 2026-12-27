@@ -34,7 +34,7 @@ public static class GemGrowth {
         foreach(string key in Item.Attr){
             if(!ResistanceRisk.Known(p,key))continue;
             int total=p.Totals[key];
-            double after=total+item[key]-worn[key]-(falls?[key]??0);
+            double after=total+Rules.Own(p,item,slot,key)-Rules.Own(p,worn,slot,key)-(falls?[key]??0);
             if(after>=total)continue;
             foreach(var gem in p.Skills){
                 if(gem.Support || p.GemSeen.GetValueOrDefault(gem.Name)>=p.EffectiveLevel || gem.Required(key)>after)continue;

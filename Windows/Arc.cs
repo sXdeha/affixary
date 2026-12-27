@@ -250,7 +250,7 @@ internal sealed partial class Sheet
             {
                 var row = rows[rIdx];
                 StatMark(row.Label, x, curY + iconY);
-                Txt(row.Label, x + 26, curY + textY, cStat - 32, 14, Soft, false, 22);
+                Txt(Obsidian.Neat(row.Label), x + 26, curY + textY, cStat - 32, 14, Soft, false, 22);
                 Txt(row.Current == "" ? "—" : row.Current, x + cStat, curY + textY, cCur, 14, row.Current == "?" ? Dim : Muted, false, 22, true, true);
                 Txt(row.Candidate == "" ? "—" : row.Candidate, x + cStat + cCur, curY + textY, cCand, 14, White, false, 22, true, true);
                 Color dInk = row.Positive == true ? Good : row.Positive == false ? Bad : Dim;
@@ -267,7 +267,7 @@ internal sealed partial class Sheet
             {
                 var row = rows[rIdx];
                 StatMark(row.Label, x, curY + 7);
-                Txt(row.Label, x + 26, curY + 4, cStat - 26, 14, Soft, false, 22);
+                Txt(Obsidian.Neat(row.Label), x + 26, curY + 4, cStat - 26, 14, Soft, false, 22);
                 Color dInk = row.Positive == true ? Good : row.Positive == false ? Bad : Dim;
                 Txt(row.Delta, x + w - cDelta, curY + 3, cDelta, 15, dInk, true, 22, true, true);
                 curY += 32;

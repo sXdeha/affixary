@@ -26,19 +26,20 @@ public sealed record Defence(string Key,double Before,double After,double Was,do
     internal static readonly string[] Keys=["Evasion","Armour"];
     // An unread line that may change a rating or how it works. Breaking the Armour of an enemy is no defence.
     static readonly Regex Unsure=new(@"\b(?:Evasion|Armour|Deflect\w*|Evade\w*|equipped|bonus(?:es)?|modifiers?|doubled?|effects?|passives?|socketed|instead|converted?)\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
-    static bool Clear(Item i)=>!i.Unidentified && !i.Unknown.Any(l=>Unsure.IsMatch(l) && !Regex.IsMatch(l,@"\bBreaks?\b|\bBroken\b",RegexOptions.IgnoreCase) && Inherent.Of(l)=="");
+    static bool Clear(Item i)=>!i.Unidentified && !i.Unknown.Any(l=>!Rules.Plain(Reader.Clean(l)) && Unsure.IsMatch(l) && !Regex.IsMatch(l,@"\bBreaks?\b|\bBroken\b",RegexOptions.IgnoreCase) && Inherent.Of(l)=="");
 
     // What the gear gives before any passive. Null when a slot is not known.
     static (double Flat,double More)? Gear(Profile p,string key){
         double flat=key=="Evasion"?7:0,more=0;
         foreach(string slot in LiveBuild.SlotsFor(p)){
+            if(Rules.ClosedBy(p,slot)!=null)continue;
             if(p.Sources.GetValueOrDefault(slot)==AutoGear.Drop || p.Held.Any(h=>h.Slot==slot))return null;
             if(p.ReadSlot(slot) is Item item){if(!Clear(item))return null;flat+=item[key];more+=item[key+" %"];}
             else if(!slot.StartsWith("Off ",StringComparison.Ordinal))return null;
         }
         return (flat,more);
     }
-    static double? Recorded(Profile p,string key)=>p.Totals.TryGetValue(key,out int sheet)?sheet:p.Carried.TryGetValue(key,out int carried)?carried:null;
+    internal static double? Recorded(Profile p,string key)=>p.Totals.TryGetValue(key,out int sheet)?sheet:p.Carried.TryGetValue(key,out int carried)?carried:null;
     // The rating before and after, and passives as the share that every point of the gear is raised by. Without a recorded total
     // the gear alone is counted, which is the least the character has.
     internal static (double Before,double After)? Rating(Profile p,string key,Item? next,params Item?[] off){
@@ -80,7 +81,7 @@ public sealed record Defence(string Key,double Before,double After,double Was,do
     static double Share(string key,double rating,int level)=>key=="Evasion"?Evades(rating,level):Absorbs(rating,Hit(level));
     static IEnumerable<Defence> All(Profile p,Item? next,string slot){
         int level=p.EffectiveLevel;
-        if(level<=0 || !SwapTotal.Swaps(p,next,slot,out var worn))yield break;
+        if(level<=0 || Rules.Mirrored(p,slot) || !SwapTotal.Swaps(p,next,slot,out var worn))yield break;
         var other=HandSwap.Falls(p,next!,slot);
         foreach(string key in Keys)
             if(Rating(p,key,next,worn,other) is {} r)yield return new(key,r.Before,r.After,Share(key,r.Before,level),Share(key,r.After,level));

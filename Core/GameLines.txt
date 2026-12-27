@@ -3,13 +3,13 @@
 # Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 # The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 # THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-Abiding Hex|curse
+Abiding Hex|curse|||power
 Abundant Remnants I|remnant
 Abundant Remnants II|remnant
-Abyssal Apparition|spell
+Abyssal Apparition|spell|||power
 Abyssal Pact|spell,minion,physical
 Accelerated Growth|attack,spell,physical
-Acidic Concoction|attack,projectile,physical
+Acidic Concoction|attack,projectile,physical|Unarmed|poison
 Acrimony|
 Acute Affliction|
 Adhesive Grenades I|grenade
@@ -22,7 +22,7 @@ Aftershock II|attack,melee,slam
 Aftershock III|attack,melee,slam
 Ahn's Citadel|
 Ahuana's Aid|attack,melee
-Ailith's Chimes|
+Ailith's Chimes|||power|combo
 Alchemist's Boon|
 Align Fate|
 Alignment I|attack,projectile
@@ -39,39 +39,39 @@ Ancestral Aid|attack,melee
 Ancestral Call I|attack,melee
 Ancestral Call II|attack,melee
 Ancestral Crescendo|attack,melee
-Ancestral Cry|attack,projectile,melee,slam,warcry,fire
+Ancestral Cry|attack,projectile,melee,slam,warcry,fire|Axe,Claw,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Unarmed||endurance
 Ancestral Inferno|spell,fire
 Ancestral Spirits|minion
-Ancestral Warrior Totem|attack,melee,totem
-Anchor Drop|attack,melee,slam
+Ancestral Warrior Totem|attack,melee,totem|Great mace,Mace||endurance
+Anchor Drop|attack,melee,slam|Great mace,Mace
 Animus Exchange|spell
 Animus Splinters|
 Apocalypse|spell,fire,cold,lightning
 Arakaali's Lust|
 Arbiter's Ignition|spell,fire
 Arbiter's Reach|
-Arc|spell,projectile,lightning
-Arcane Parry|attack,melee,physical
+Arc|spell,projectile,lightning|||infusion
+Arcane Parry|attack,melee,physical||leech
 Arcane Surge|spell
 Archmage|lightning
-Archon of Chayula|attack,chaos,physical
+Archon of Chayula|attack,chaos,physical|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap
 Arctic Armour|spell,cold
-Arctic Cyclone|attack,melee
-Arctic Howl|warcry,shapeshift,cold
+Arctic Cyclone|attack,melee|Great sword|bleeding
+Arctic Howl|warcry,shapeshift,cold|Talisman||endurance
 Arctic Tomb|spell,cold
 Arjun's Medal|projectile
-Armour Break|physical
-Armour Break II|physical
-Armour Break III|physical
-Armour Breaker|attack,melee,physical
+Armour Break|physical||endurance
+Armour Break II|physical||endurance
+Armour Break III|physical||endurance
+Armour Breaker|attack,melee,physical|Great mace,Mace
 Armour Demolisher I|
 Armour Demolisher II|
 Armour Explosion|attack,warcry,fire
 Armour Implosion|attack,warcry
-Armour Piercing Rounds|attack,projectile,physical
+Armour Piercing Rounds|attack,projectile,physical|Crossbow
 Arms Length|
-Arohongui's Bloodmoon|spell,projectile,cold,physical
-Artillery Ballista|attack,projectile,totem
+Arohongui's Bloodmoon|spell,projectile,cold,physical||bleeding|infusion
+Artillery Ballista|attack,projectile,totem|Crossbow
 Assassin's Mark|mark
 Astral Projection|
 Atalui's Bloodletting|physical
@@ -83,25 +83,25 @@ Atziri's Communion|
 Atziri's Impatience|
 Auto Reload|projectile
 Avowed Inexorable Critical|
-Axe Slash|attack,melee
+Axe Slash|attack,melee|Axe,Great axe
 Azmerian Swarms|minion,fire,cold,lightning,physical
-Azmerian Wolf|minion,companion,physical
-Ball Lightning|spell,projectile,lightning
+Azmerian Wolf|minion,companion,physical||bleeding
+Ball Lightning|spell,projectile,lightning|||infusion
 Ballistics|projectile
 Barbs I|attack,melee
 Barbs II|attack,melee
 Barbs III|attack,melee
 Barkskin|
-Barrage|spell
+Barrage|spell|Bow,Spear||frenzy
 Barrier Invocation|invocation
 Bastion of Light|
 Battershout|warcry,physical
-Batwing Brume|attack,melee,physical
+Batwing Brume|attack,melee,physical|Dagger
 Beetle Swarm|minion
 Beguiling Shades|
 Behead I|attack,melee
 Behead II|attack,melee
-Berserk|
+Berserk||||rage
 Bhatair's Vengeance|attack,warcry,cold
 Bidding I|minion
 Bidding II|minion
@@ -110,59 +110,59 @@ Biting Frost I|cold
 Biting Frost II|cold
 Bitter Dead|spell,cold
 Black Powder Blitz|fire,physical
-Blade Conduit|attack,lightning
+Blade Conduit|attack,lightning|Great sword,Sword
 Blade Eruption|attack,melee
-Blade Plunge|attack,melee,physical
-Blade Vortex|attack,physical
-Blade of Night|attack,melee,remnant
-Blades of the Blackguard|attack,melee
+Blade Plunge|attack,melee,physical|Great sword|bleeding
+Blade Vortex|attack,physical|Dagger
+Blade of Night|attack,melee,remnant|Dagger
+Blades of the Blackguard|attack,melee|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap,Unarmed
 Blasphemy|
 Blazing Critical|attack,fire
 Blazing Glare|spell,fire
-Blazing Vortex|attack,projectile,physical
-Bleed I|physical
-Bleed II|physical
-Bleed III|physical
-Bleed IV|physical
-Bleeding Concoction|attack,projectile,physical
+Blazing Vortex|attack,projectile,physical|Bow
+Bleed I|physical||bleeding
+Bleed II|physical||bleeding
+Bleed III|physical||bleeding
+Bleed IV|physical||bleeding
+Bleeding Concoction|attack,projectile,physical|Unarmed|bleeding
 Blessing of Lunaris|spell,cold
 Blinding Potency|
 Blindside|
 Blink|spell
 Blood Boil|physical
-Blood Hunt|attack,melee,physical
+Blood Hunt|attack,melee,physical|Spear||bleeding
 Blood Nova|attack,physical
 Blood Pool|physical
-Blood Rage|
-Blood Reave|attack,melee,physical
+Blood Rage|||frenzy|rage
+Blood Reave|attack,melee,physical||bleeding
 Blood Reservoir|physical
-Blood Sacrifice|
-Blood of the Arena|physical
-Bloodhound's Mark|attack,mark,physical
-Bloodied Blade|attack,melee,physical
-Bloodlust|attack,melee,physical
-Bloodmoon Crystals|spell,projectile,physical
-Bloodstalker|attack,spell,projectile
-Bloodthirst|attack,melee
+Blood Sacrifice|||bleeding
+Blood of the Arena|physical||leech
+Bloodhound's Mark|attack,mark,physical||bleeding
+Bloodied Blade|attack,melee,physical|Great sword,Sword|bleeding|frenzy,parry
+Bloodlust|attack,melee,physical||bleeding
+Bloodmoon Crystals|spell,projectile,physical||bleeding
+Bloodstalker|attack,spell,projectile|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap,Unarmed
+Bloodthirst|attack,melee||rage
 Bolstered Bulwark|
-Bone Blast|spell,physical
+Bone Blast|spell,physical||bleeding
 Bone Cage|spell,physical
 Bone Offering|minion,physical
 Bone Shrapnel|spell,physical
-Boneshatter|attack,melee
-Bonespear Field|attack,melee,physical
-Bonestorm|spell,projectile,physical
+Boneshatter|attack,melee|Great mace,Mace|endurance
+Bonespear Field|attack,melee,physical|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap,Unarmed|hazard
+Bonestorm|spell,projectile,physical|||power
 Boundless Energy I|
 Boundless Energy II|
 Bounty|
 Bounty II|
-Bow Shot|attack,projectile
-Brambleslam|attack,melee,slam,physical
+Bow Shot|attack,projectile|Bow
+Brambleslam|attack,melee,slam,physical||hazard
 Branching Fissures I|
 Branching Fissures II|
 Breachlord's Amalgam|projectile,cold,lightning
 Breachlord's Rift|cold,lightning
-Break Endurance|
+Break Endurance|||endurance
 Break Posture|attack
 Breaking Pin|physical
 Briarpatch|spell,physical
@@ -175,19 +175,19 @@ Brutus' Brain|minion
 Bunkerbuster|spell,fire,physical
 Burgeon I|
 Burgeon II|
-Buried Blade|attack,melee
+Buried Blade|attack,melee|Axe,Claw,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman
 Burning Effigy|spell,projectile,totem,fire
 Burning Inscription|fire
 Burst Nova|projectile
-Bursting Fen Toad|attack,chaos,physical
+Bursting Fen Toad|attack,chaos,physical||poison
 Bursting Plague|chaos,physical
 Cackling Companions|minion,companion,physical
 Cadence|attack
 Cadigan's Masterwork|
 Calculated Traps|trap
 Called Shots|
-Caltrops|attack,projectile
-Candlemaker's Incinerate|spell,fire
+Caltrops|attack,projectile||hazard
+Candlemaker's Incinerate|spell,fire|||infusion
 Cannibalism I|
 Cannibalism II|
 Cast on Block|
@@ -221,39 +221,39 @@ Chaotic Surge|attack,chaos
 Charge Inhibitor|spell
 Charge Profusion I|
 Charge Profusion II|
-Charge Regulation|
+Charge Regulation||||endurance,frenzy
 Charged Mark|spell,mark
 Charged Shots I|attack,projectile
 Charged Shots II|attack,projectile
-Charged Slash|attack,projectile,melee,lightning
+Charged Slash|attack,projectile,melee,lightning|Great sword,Sword
 Charged Sparks|projectile,lightning
-Charged Staff|attack,spell,lightning
+Charged Staff|attack,spell,lightning|Quarterstaff||power
 Chargedflame|attack,fire,lightning
 Charm Bounty|
-Chayula's Grasp|spell,chaos,physical
+Chayula's Grasp|spell,chaos,physical||hazard
 Cirel's Cultivation|totem
 Clarity I|
 Clarity II|
 Clash|attack,melee
-Claw Stab|attack,melee
+Claw Stab|attack,melee|Claw
 Cleaving Stance|
 Cloak of Darkness|
 Close Combat I|attack
 Close Combat II|attack
 Cloud Of Vipers|attack,spell,physical
-Cluster Grenade|attack,projectile,grenade,fire
-Cluster Trap|attack,projectile,trap,physical
-Cobra Lash|attack,projectile,chaos
+Cluster Grenade|attack,projectile,grenade,fire|Crossbow
+Cluster Trap|attack,projectile,trap,physical|Trap|hazard
+Cobra Lash|attack,projectile,chaos|Dagger|poison
 Coiling Bolts|spell,projectile,chaos,physical
 Cold Attunement|cold
 Cold Exposure|cold
 Cold Inhibitor|cold
 Cold Mastery|cold
-Combat Frenzy|
+Combat Frenzy|||frenzy
 Combo Finisher I|attack,melee
 Combo Finisher II|attack,melee
 Combustion|fire
-Comet|spell,cold
+Comet|spell,cold|||infusion
 Coming Soon|
 Commandment|minion
 Commiserate|
@@ -267,15 +267,15 @@ Concoct I|
 Concoct II|
 Concussive Runes|attack,melee,slam
 Concussive Spells|spell,physical
-Concussive Trap|attack,projectile,trap
-Conductive Runes|attack,lightning
+Concussive Trap|attack,projectile,trap|Trap|hazard|freeze
+Conductive Runes|attack,lightning||hazard
 Conductivity|spell,curse,lightning
 Conduit|attack,lightning
-Conduit of the Stormy Seas|attack,projectile,melee,lightning
+Conduit of the Stormy Seas|attack,projectile,melee,lightning|Axe,Claw,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword
 Consecrate|spell
 Considered Casting|spell
 Contagion|spell,chaos
-Contingency Plan|trap
+Contingency Plan|trap|Trap
 Controlled Destruction|spell
 Controlled Hazard|
 Convalescence|spell
@@ -291,27 +291,27 @@ Covenant of Beidat|spell,physical
 Covenant of Ghorr|spell,minion
 Covenant of K'Tash|spell
 Crackling Barrier|lightning
-Crackling Palm|attack,lightning
-Crater|attack,melee,fire
+Crackling Palm|attack,lightning|Unarmed
+Crater|attack,melee,fire|||endurance
 Crazed Minions|minion
-Creeping Chill|cold
+Creeping Chill|cold|||power
 Crescendo I|attack,melee
 Crescendo II|attack,melee
-Cross Slash|attack,melee,shapeshift
-Crossbow Shot|attack,projectile
+Cross Slash|attack,melee,shapeshift|Talisman
+Crossbow Shot|attack,projectile|Crossbow
 Crushing Earth|spell,projectile,physical
-Crushing Fear|attack,melee,chaos,physical
+Crushing Fear|attack,melee,chaos,physical|Quarterstaff
 Crystalline Shards|
-Cull The Weak|attack,melee
+Cull The Weak|attack,melee|Spear|frenzy
 Culling Strike I|attack
 Culling Strike II|attack
-Culmination I|attack,melee
-Culmination II|attack,melee
+Culmination I|attack,melee||combo|combo
+Culmination II|attack,melee||combo|combo
 Curse on Block|
 Cursed Ground|curse
 Curtain Call|spell
-Cyclone|attack,melee
-Dagger Stab|attack,melee
+Cyclone|attack,melee|Great sword,Sword|bleeding
+Dagger Stab|attack,melee|Dagger
 Dancing Mirages|spell
 Danse Macabre|
 Daresso's Passion|banner
@@ -319,7 +319,7 @@ Dark Effigy|spell,projectile,totem,chaos
 Dark Pact|spell,minion,chaos
 Dark Torture|attack,melee
 Darktongue's Reproach|spell,physical
-Dart Traps|attack,projectile
+Dart Traps|attack,projectile||poison
 Dauntless|
 Daze|attack,physical
 Dazing Cry|warcry
@@ -333,7 +333,7 @@ Deatheater|
 Deathmarch|minion
 Decay|
 Decaying Hex|spell,curse,chaos
-Decompose|spell,fire,chaos
+Decompose|spell,fire,chaos||poison
 Deep Cuts I|physical
 Deep Cuts II|physical
 Deep Freeze|cold
@@ -349,18 +349,18 @@ Demon Magus|minion,companion
 Derange|spell
 Despair|spell,curse,chaos
 Desperation|attack,melee
-Detonate|spell,trap
+Detonate|spell,trap|Trap
 Detonate Dead|spell,fire,physical
 Detonate Living|spell,physical
 Detonate Minion|attack,fire
-Detonating Arrow|attack,projectile,fire
+Detonating Arrow|attack,projectile,fire|Bow
 Devastate|
-Devour|attack,melee,slam,shapeshift
+Devour|attack,melee,slam,shapeshift|Talisman|power
 Dialla's Desire|
 Direstrike I|
 Direstrike II|
 Discipline|
-Disengage|attack,melee
+Disengage|attack,melee|Spear|frenzy|parry
 Dismember I|attack,projectile,physical
 Dismember II|attack,projectile,physical
 Doedre's Undoing|spell,curse,chaos
@@ -373,21 +373,21 @@ Drain Ailments|spell
 Dread Banner|banner
 Dreamer's Knell|attack,melee
 Dreamer's Path|spell,chaos
-Duplicity|attack,melee,remnant
+Duplicity|attack,melee,remnant|Buckler,Dagger,Shield
 Durability I|
 Durability II|
-Earthquake|attack,melee,slam
-Earthrend|attack,melee
-Earthshatter|attack,melee,slam
+Earthquake|attack,melee,slam|Great mace,Mace
+Earthrend|attack,melee|Great sword,Sword
+Earthshatter|attack,melee,slam|Great mace,Mace
 Echoing Cry|warcry
-Echoing Strikes|spell
-Eclipse|spell
+Echoing Strikes|spell|Great sword,Sword||frenzy
+Eclipse|spell|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap,Unarmed
 Efficiency I|
 Efficiency II|
 Einhar's Beastrite|attack,melee
 Electrocute|lightning
-Electrocuting Arrow|attack,projectile,lightning
-Electrocution Trap|attack,trap,lightning
+Electrocuting Arrow|attack,projectile,lightning|Bow
+Electrocution Trap|attack,trap,lightning|Trap|hazard
 Electromagnetism|attack,spell,lightning
 Elemental Armament I|attack
 Elemental Armament II|attack
@@ -399,19 +399,19 @@ Elemental Expression|attack,projectile,fire,cold,lightning
 Elemental Focus|
 Elemental Invocation|invocation,fire,cold,lightning
 Elemental Penetration|fire,cold,lightning
-Elemental Siphon|attack,melee,fire,cold,lightning
+Elemental Siphon|attack,melee,fire,cold,lightning|Spear
 Elemental Storm|spell,fire,cold,lightning
-Elemental Sundering|attack,melee,fire,cold,lightning
+Elemental Sundering|attack,melee,fire,cold,lightning|Spear||freeze,ignite,shock
 Elemental Surge|attack,fire,cold,lightning
 Elemental Weakness|spell,curse,fire,cold,lightning
-Ember Fusillade|spell,projectile,fire
+Ember Fusillade|spell,projectile,fire|||infusion
 Embitter|cold
-Emergency Reload|
+Emergency Reload||Crossbow
 Empower Medallion|spell
 Encase in Jade|spell,physical
 Encroaching Ground|
-Enduring Impact I|
-Enduring Impact II|
+Enduring Impact I|||endurance
+Enduring Impact II|||endurance
 Enduring Legacy|
 Energy Barrier|
 Energy Capacitor|
@@ -419,16 +419,16 @@ Energy Retention|
 Enervating Nova|spell,lightning
 Enervation|
 Enfeeble|spell,curse
-Engage|attack,melee
-Engulf in Darkness|attack,remnant
-Enraged Warcry I|warcry
-Enraged Warcry II|warcry
+Engage|attack,melee|Great sword,Sword|frenzy|parry
+Engulf in Darkness|attack,remnant|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap,Unarmed
+Enraged Warcry I|warcry|||rage
+Enraged Warcry II|warcry|||rage
 Entangle|spell,physical
 Eonyr's Thunder|spell,lightning
 Eroding Sands|physical
 Escalating Poison|chaos
 Escalating Totems|totem
-Escape Shot|attack,projectile,cold
+Escape Shot|attack,projectile,cold|Bow
 Esh's Prowess|lightning
 Esh's Radiance|lightning,chaos
 Essence Drain|spell,projectile,chaos
@@ -437,10 +437,10 @@ Eternal Flame I|fire
 Eternal Flame II|fire
 Eternal March|spell,minion
 Eternal Mark|mark
-Eternal Rage|
+Eternal Rage|||rage
 Eternal Screams|spell,physical
-Ethereal Knives|attack,projectile,chaos,physical
-Eviscerate|attack,melee,physical
+Ethereal Knives|attack,projectile,chaos,physical|Dagger
+Eviscerate|attack,melee,physical|Great sword,Sword||frenzy
 Excise|
 Excision|attack,physical
 Excoriate|attack,melee
@@ -451,29 +451,29 @@ Execute III|
 Expand|spell
 Expanse|
 Exploit Weakness|
-Explosive Concoction|attack,projectile,fire
-Explosive Grenade|attack,projectile,grenade,fire
+Explosive Concoction|attack,projectile,fire|Unarmed
+Explosive Grenade|attack,projectile,grenade,fire|Crossbow
 Explosive Retreat|attack,projectile,fire,physical
-Explosive Shot|attack,projectile,fire
-Explosive Spear|attack,projectile,fire
+Explosive Shot|attack,projectile,fire|Crossbow
+Explosive Spear|attack,projectile,fire|Spear||frenzy
 Explosive Transmutation|spell,fire,cold,lightning,chaos,physical
 Exposing Cry|warcry
 Exsanguinate|spell,physical
 Extraction|spell,chaos
 Eye of Winter|spell,projectile,cold
 Ezomyte Standard|
-Falling Thunder|attack,projectile,melee,slam,lightning
+Falling Thunder|attack,projectile,melee,slam,lightning|Quarterstaff||power
 Fan The Flames I|attack,spell,fire
 Fan The Flames II|attack,spell,fire
-Fangs of Agnar|attack,melee,slam,cold
-Fangs of Frost|attack,melee,cold
+Fangs of Agnar|attack,melee,slam,cold|Great sword
+Fangs of Frost|attack,melee,cold|Spear||parry
 Feast of Flesh|spell
 Feasting Blade|physical
 Feeding Frenzy I|minion
 Feeding Frenzy II|minion
-Feral Invocation|invocation
-Ferocious Roar|warcry,shapeshift
-Ferocity|
+Feral Invocation|invocation|Talisman
+Ferocious Roar|warcry,shapeshift|Talisman|rage|endurance
+Ferocity||||frenzy
 Fervent Cry|warcry
 Fiery Death|spell,fire
 Find Weakness|
@@ -483,105 +483,105 @@ Fire Inhibitor|fire
 Fire Mastery|fire
 Fire Penetration II|fire
 Fire Spell on Hit|fire
-Fire Trap|attack,trap,fire
-Fireball|spell,projectile,fire
+Fire Trap|attack,trap,fire|Trap|hazard
+Fireball|spell,projectile,fire|||infusion
 Firebolt|spell,projectile,fire
-Firestorm|spell,fire
-First Blood|attack,physical
+Firestorm|spell,fire|||infusion
+First Blood|attack,physical||bleeding
 Fist Of Kalguur|attack,melee,slam,physical
 Fist of War I|attack,melee,slam
 Fist of War II|attack,melee,slam
 Fist of War III|attack,melee,slam
-Flail Strike|attack,melee
-Flame Breath|attack,shapeshift,fire
+Flail Strike|attack,melee|Flail
+Flame Breath|attack,shapeshift,fire|Talisman||power,rage
 Flame Pillar|fire
-Flame Wall|spell,fire
+Flame Wall|spell,fire|||infusion
 Flameblast|spell,fire
 Flamewalker|fire
 Flammability|spell,curse,fire
-Flash Grenade|attack,projectile,grenade
+Flash Grenade|attack,projectile,grenade|Crossbow
 Flesh Chunks|attack,projectile,physical
-Flicker Strike|attack,melee
+Flicker Strike|attack,melee|Quarterstaff||power
 Flow|
 Fluke|
 Focused Curse|curse
 Font of Anger|totem
-Font of Blood|totem
-Font of Mana|totem
+Font of Blood|totem||leech
+Font of Mana|totem||leech
 Font of Rage|totem
-Forge Hammer|attack,melee,slam,fire
-Forge of the Molten One|attack,melee,fire
+Forge Hammer|attack,melee,slam,fire|Great mace,Mace
+Forge of the Molten One|attack,melee,fire|Axe,Claw,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword
 Fork|projectile
-Fortifying Cry|attack,melee,warcry,physical
+Fortifying Cry|attack,melee,warcry,physical|Shield||endurance
 Fortress I|
 Fortress II|
-Fragmentation Rounds|attack,projectile
-Fragments Of The Past|attack,projectile,cold
+Fragmentation Rounds|attack,projectile|Crossbow||freeze
+Fragments Of The Past|attack,projectile,cold|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap,Unarmed
 Frantic Rapid Attacks|attack
 Freeze|cold
 Freezing Mark|mark,cold
-Freezing Salvo|attack,projectile,cold
+Freezing Salvo|attack,projectile,cold|Bow
 Freezing Shards|spell,projectile,cold
-Freezing Trap|attack,projectile,trap,cold
-Frenzied Riposte|attack
-Frenzied Slicing|attack,melee,physical
+Freezing Trap|attack,projectile,trap,cold|Trap|hazard
+Frenzied Riposte|attack||frenzy
+Frenzied Slicing|attack,melee,physical||frenzy
 Fresh Clip|
 From the Icy Brink|minion
-Frost Bomb|spell,remnant,cold
-Frost Darts|spell,projectile,cold
+Frost Bomb|spell,remnant,cold||infusion
+Frost Darts|spell,projectile,cold|||infusion
 Frost Nexus|cold
-Frost Wall|spell,cold
+Frost Wall|spell,cold|||infusion
 Frostbolt|spell,projectile,cold
 Frostfire|fire,cold
 Frostflame|spell,fire,cold
 Frostflame Nova|spell,fire,cold
-Frozen Locus|attack,melee,cold
+Frozen Locus|attack,melee,cold|Quarterstaff
 Frozen Spite|projectile,cold
 Frozen Vortex|cold
-Fulminating Concoction|attack,projectile,lightning
+Fulminating Concoction|attack,projectile,lightning|Unarmed
 Fulmination|lightning
-Fungal Terrain|spell,physical
-Furious Slam|attack,melee,slam,shapeshift
-Fury of the Mountain|attack,melee,slam,shapeshift,fire
+Fungal Terrain|spell,physical||hazard
+Furious Slam|attack,melee,slam,shapeshift|Talisman||rage
+Fury of the Mountain|attack,melee,slam,shapeshift,fire|Talisman|rage|rage
 Fusillade|attack,projectile
 Future-Past|
 Galvanic Field|spell,lightning
-Galvanic Rounds|attack,projectile,lightning
+Galvanic Rounds|attack,projectile,lightning|Crossbow
 Galvanising Blades I|
 Galvanising Blades II|
 Gambleshot|projectile
 Garukhan's Resolve|attack
-Gas Arrow|attack,projectile,fire,chaos
-Gas Grenade|attack,projectile,grenade,fire,chaos
-Gathering Storm|attack,melee,lightning
-Gelid Palm|attack,cold
+Gas Arrow|attack,projectile,fire,chaos|Bow|poison
+Gas Grenade|attack,projectile,grenade,fire,chaos|Crossbow|poison
+Gathering Storm|attack,melee,lightning|Quarterstaff
+Gelid Palm|attack,cold|Unarmed
 Gemini Surge|attack,fire,cold
 Geyser|spell,cold
 Ghost Dance|
-Glacial Bolt|attack,projectile,cold
-Glacial Cascade|attack,melee,cold
-Glacial Lance|attack,projectile,cold
+Glacial Bolt|attack,projectile,cold|Crossbow
+Glacial Cascade|attack,melee,cold|Quarterstaff||freeze
+Glacial Lance|attack,projectile,cold|Spear||frenzy
 Glacier|
-Gladiator's Prowess|attack,melee,physical
+Gladiator's Prowess|attack,melee,physical|Great sword,Sword|bleeding|frenzy,parry
 Glorious Carnage|
 Gorge|
-Gouge|attack,projectile,physical
-Graven Stakes|attack,projectile,physical
+Gouge|attack,projectile,physical||bleeding
+Graven Stakes|attack,projectile,physical|Crossbow
 Greatwolf's Bane|attack,physical
 Greatwood II|totem
-Grenade|attack,projectile,grenade,physical
+Grenade|attack,projectile,grenade,physical|Crossbow
 Grim Bargain|
 Grim Feast|spell,minion,remnant
 Grim Pillars|spell,cold
 Grounding Rod|attack,lightning
 Growing Storm|
-Guatelitzi's Ablation|
-Guillotine|attack,melee,slam,physical
-Haemocrystals|attack,projectile,physical
-Haemorrhage|attack,melee,physical
-Hailstorm Rounds|attack,projectile,cold
-Hammer of the Gods|attack,melee,slam
-Hand of Chayula|attack,melee,chaos
+Guatelitzi's Ablation|||power
+Guillotine|attack,melee,slam,physical|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap|bleeding
+Haemocrystals|attack,projectile,physical||bleeding
+Haemorrhage|attack,melee,physical|Great sword,Sword|bleeding
+Hailstorm Rounds|attack,projectile,cold|Crossbow
+Hammer of the Gods|attack,melee,slam|Great mace,Mace
+Hand of Chayula|attack,melee,chaos|Quarterstaff
 Harbinger of Madness|physical
 Hardy Totems I|totem
 Hardy Totems II|totem
@@ -600,31 +600,31 @@ Heightened Charges|
 Heightened Curse|curse
 Helbrym's Hide|shapeshift
 Her Declaration|
-Herald of Ash|attack,herald,fire
-Herald of Blood|attack,herald,physical
-Herald of Chayula|attack,herald,chaos
-Herald of Ice|attack,herald,cold
-Herald of Plague|herald,chaos
-Herald of Thunder|attack,herald,lightning
-Herald of the Royal Queen|attack,herald,physical
+Herald of Ash|attack,herald,fire|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap
+Herald of Blood|attack,herald,physical|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap||bleeding
+Herald of Chayula|attack,herald,chaos|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap
+Herald of Ice|attack,herald,cold|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap
+Herald of Plague|herald,chaos|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap
+Herald of Thunder|attack,herald,lightning|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap
+Herald of the Royal Queen|attack,herald,physical|||bleeding
 Herbalism I|
 Herbalism II|
 Hex Bloom|curse
 Hexblast|spell,chaos
-High Velocity Rounds|attack,projectile,physical
+High Velocity Rounds|attack,projectile,physical|Crossbow
 Hinder|spell,chaos
 His Dark Horizon|spell,cold
 His Foul Emergence|spell,chaos,physical
 His Grave Command|minion,companion
 His Scattering Calamity|spell,projectile,lightning
 His Vile Intrusion|spell,physical
-His Winnowing Flame|spell,fire
+His Winnowing Flame|spell,fire|||ignite
 Hit and Run|attack
 Hoarfrost|spell,cold
 Hobble|physical
-Hollow Focus|attack
-Hollow Form|attack,melee
-Hollow Resonance|attack
+Hollow Focus|attack|Axe,Claw,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman
+Hollow Form|attack,melee|Axe,Claw,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman||power
+Hollow Resonance|attack|Axe,Claw,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword
 Hollow Shell|spell
 Holy Descent|
 Holyflame Link|spell,fire
@@ -637,12 +637,12 @@ Hyrri's Draw|projectile
 Ice Bite I|warcry,cold
 Ice Bite II|warcry,cold
 Ice Fragments|attack,projectile,cold
-Ice Nova|spell,cold
-Ice Shards|attack,projectile,cold
-Ice Shot|attack,projectile,cold
-Ice Strike|attack,melee,cold
-Ice-Tipped Arrows|attack,spell,projectile,cold
-Icestorm|spell,cold
+Ice Nova|spell,cold|||infusion
+Ice Shards|attack,projectile,cold|Crossbow|hazard
+Ice Shot|attack,projectile,cold|Bow
+Ice Strike|attack,melee,cold|Quarterstaff
+Ice-Tipped Arrows|attack,spell,projectile,cold|Bow,Spear||frenzy
+Icestorm|spell,cold|||freeze
 Icicle|
 Idle Hands|
 Ignite I|fire
@@ -658,34 +658,34 @@ Impaling Blade II|attack,melee
 Impaling Blade III|attack,melee
 Impending Doom|spell,chaos
 Impurity|chaos
-Incendiary Shot|attack,projectile,fire
-Incinerate|spell,fire
+Incendiary Shot|attack,projectile,fire|Crossbow
+Incinerate|spell,fire|||infusion
 Incision|attack,physical
 Inevitable Agony|spell
 Inexorable Critical|
-Infernal Cry|attack,warcry,fire
+Infernal Cry|attack,warcry,fire|||endurance
 Infernal Empowerment|attack,fire
 Infernal Legion I|minion,fire
 Infernal Legion II|minion,fire
 Infernal Legion III|minion,fire
-Infernal Step|attack,melee,fire
+Infernal Step|attack,melee,fire|Great sword
 Inferno|fire
 Infusion|
 Infusion Inhibitor|
-Inner Rage|
+Inner Rage|||rage
 Innervate|lightning
 Innocence's Ambition|projectile,fire
 Intense Agony|spell
-Intimidate|attack,melee,warcry
+Intimidate|attack,melee,warcry|||endurance
 Into The Shadows|spell
 Into the Breach|remnant
 Invocation|spell
 Iron Ward|physical
 Ixchel's Torment|
 Izaro's Prototype|totem
-Jagged Edge|
-Jagged Ground|attack,melee,slam
-Kalguuran Standard|attack,lightning
+Jagged Edge||Axe,Claw,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman
+Jagged Ground|attack,melee,slam|||endurance
+Kalguuran Standard|attack,lightning||hazard
 Kalisa's Crescendo|
 Kaom's Madness|attack,melee
 Karui Standard|attack,melee,slam
@@ -695,38 +695,38 @@ Kelari's Judgement|physical
 Kelari's Malediction|minion
 Kelari, the Tainted Sands|minion,physical
 Khatal's Rejuvenation|remnant
-Killing Palm|attack,melee,physical
-Kinetic Overload|attack,melee,physical
+Killing Palm|attack,melee,physical|Quarterstaff|power
+Kinetic Overload|attack,melee,physical|Crossbow|block
 Knockback|
 Kulemak's Dominion|
 Kurgal's Leash|minion,chaos
 Last Gasp|minion
 Lasting Ground|
 Lasting Shock|lightning
-Leap Slam|attack,melee,slam
+Leap Slam|attack,melee,slam|Great mace,Mace
 Leverage|
 Leylines|
 Liberator's Chariot|attack,melee,banner,physical
 Life Bounty|
 Life Drain|
-Life Leech I|attack,physical
-Life Leech II|attack,physical
-Life Leech III|attack,physical
+Life Leech I|attack,physical||leech
+Life Leech II|attack,physical||leech
+Life Leech III|attack,physical||leech
 Life Remnants|remnant
 Lifetap|
 Lightless Stalker|spell,minion
-Lightning Arrow|attack,projectile,lightning
+Lightning Arrow|attack,projectile,lightning|Bow
 Lightning Attunement|lightning
 Lightning Bolt|spell,lightning
 Lightning Conduit|spell,lightning
 Lightning Exposure|lightning
 Lightning Inhibitor|lightning
 Lightning Mastery|lightning
-Lightning Rod|attack,projectile,lightning
-Lightning Spear|attack,projectile,lightning
-Lightning Warp|spell,remnant,lightning
-Lingering Illusion|remnant
-Living Bomb|spell,remnant,fire
+Lightning Rod|attack,projectile,lightning|Bow
+Lightning Spear|attack,projectile,lightning|Spear||frenzy
+Lightning Warp|spell,remnant,lightning||infusion
+Lingering Illusion|remnant||power
+Living Bomb|spell,remnant,fire||infusion
 Living Lightning I|attack,spell,melee,lightning
 Living Lightning II|attack,spell,melee,lightning
 Lockdown|
@@ -735,43 +735,43 @@ Long Fuse II|
 Longshot I|attack
 Longshot II|attack
 Loyalty|minion
-Lunar Assault|attack,melee,shapeshift,cold
-Lunar Blessing|attack,warcry,shapeshift,cold
+Lunar Assault|attack,melee,shapeshift,cold|Talisman
+Lunar Blessing|attack,warcry,shapeshift,cold|Talisman||rage
 Lunar Bombardment|attack,cold
 Lundara's Gale|spell,projectile,physical
-Mace Strike|attack,melee
-Magma Barrier|attack,melee,fire
+Mace Strike|attack,melee|Great mace,Mace
+Magma Barrier|attack,melee,fire|Buckler,Shield|endurance
 Magnetic Remnants|
-Magnetic Salvo|attack,projectile,lightning
+Magnetic Salvo|attack,projectile,lightning|Bow
 Magnified Area I|
 Magnified Area II|
 Maim|attack
-Malady|
+Malady|||bleeding,poison
 Malice|
-Maligaro's Extraction|attack,projectile,physical
+Maligaro's Extraction|attack,projectile,physical|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap
 Malignant Growth|attack,spell,physical
 Mana Battery|spell,lightning
 Mana Bounty|
 Mana Burst|attack,spell,fire
-Mana Drain|spell
+Mana Drain|spell||leech
 Mana Flare|attack,spell,fire
-Mana Leech|attack,physical
+Mana Leech|attack,physical||leech
 Mana Remnants|remnant
 Mana Tempest|spell,lightning
-Manifest Weapon|minion,companion
-Mantra of Destruction|spell,chaos
+Manifest Weapon|minion,companion|Axe,Claw,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman
+Mantra of Destruction|spell,chaos|Quarterstaff|combo|combo
 Maraketh Standard|attack
 Mark for Death I|mark,physical
 Mark for Death II|mark,physical
-Mark of Siphoning I|mark
-Mark of Siphoning II|mark
+Mark of Siphoning I|mark||leech
+Mark of Siphoning II|mark||leech
 Master's Will|minion
-Maul|attack,melee,shapeshift
+Maul|attack,melee,shapeshift|Talisman|rage
 Measured Ammo Conservation|projectile
 Meat Shield I|minion
 Meat Shield II|minion
 Meditate|spell
-Medved's Felling|attack,melee
+Medved's Felling|attack,melee|||rage
 Meginord's Pride|attack,melee
 Midnight Zenith|cold
 Minion Instability|minion,fire
@@ -780,19 +780,19 @@ Minion Pact I|minion
 Minion Pact II|minion
 Minion Splash I|attack,minion,melee
 Minion Splash II|attack,minion,melee
-Mirage Deadeye|
+Mirage Deadeye||Bow,Crossbow,Spear
 Mirror of Refraction|
-Mist Raven|minion,companion,chaos,physical
+Mist Raven|minion,companion,chaos,physical||frenzy
 Mobility|
-Molten Blast|attack,projectile,fire
-Molten Crash|attack,melee,slam,shapeshift,fire
-Molten Forge|attack,melee,slam,fire
+Molten Blast|attack,projectile,fire|Great mace,Mace
+Molten Crash|attack,melee,slam,shapeshift,fire|Talisman||rage
+Molten Forge|attack,melee,slam,fire|Great mace,Mace
 Molten Shower|attack,projectile,fire
 Moment of Vulnerability|spell
 Momentum|
-Moonbeams|attack,cold
+Moonbeams|attack,cold|||power
 Morgana's Tempest|
-Mortar Cannon|totem,grenade
+Mortar Cannon|totem,grenade|Crossbow
 Mountain's Wake|attack,melee,slam,physical
 Multishot I|projectile
 Multishot II|projectile
@@ -808,21 +808,21 @@ Navira's Oasis|
 Navira's Well|
 Navira, the Last Mirage|minion,cold
 Neural Overload|lightning
-Ngamahu's Fire|spell,fire
-Nightmare|attack,melee
+Ngamahu's Fire|spell,fire|||endurance
+Nightmare|attack,melee|Dagger
 Nimble Reload|projectile
 Nova Projectiles|projectile
-Null Trap|attack,remnant,trap,chaos
+Null Trap|attack,remnant,trap,chaos|Trap|hazard
 Oaksworn Flame|fire
-Oil Barrage|attack,projectile,shapeshift
-Oil Grenade|attack,projectile,grenade,fire
+Oil Barrage|attack,projectile,shapeshift|Talisman||power
+Oil Grenade|attack,projectile,grenade,fire|Crossbow
 Oisín's Oath|
 Olroth's Conviction|
 Olroth's Hubris|
 Open Wound|physical
 Open Wound II|physical
 Opening Move|
-Orb of Storms|spell,remnant,lightning
+Orb of Storms|spell,remnant,lightning||infusion
 Outmaneuver|physical
 Overabundance I|
 Overabundance II|
@@ -835,22 +835,22 @@ Overreach|attack
 Overwhelming Presence|
 Pain Offering|minion
 Paquate's Pact|warcry
-Parry|attack,melee,physical
+Parry|attack,melee,physical|Buckler,Dagger,Great sword,Quarterstaff,Shield,Sword|block,parry
 Payload|grenade
-Perfect Draw|attack,melee,chaos
-Perfect Squall|attack,projectile
-Perfect Strike|attack,melee,fire
-Perfected Endurance|
+Perfect Draw|attack,melee,chaos|Great sword,Sword
+Perfect Squall|attack,projectile|Bow
+Perfect Strike|attack,melee,fire|Great mace,Mace
+Perfected Endurance|||endurance
 Perfection|
-Perforate|attack,melee,physical
-Permafrost Bolts|attack,projectile,cold
+Perforate|attack,melee,physical|Great sword,Sword|bleeding
+Permafrost Bolts|attack,projectile,cold|Crossbow
 Perpetual Charge|
 Persistent Ground I|
 Persistent Ground II|
 Persistent Ground III|
 Pervasive Profanity|chaos
-Pestilent Volley|attack,projectile,chaos
-Phantasmal Arrow|attack,projectile,fire
+Pestilent Volley|attack,projectile,chaos|Dagger
+Phantasmal Arrow|attack,projectile,fire|Bow
 Phasing|projectile
 Physical Mastery|physical
 Pierce I|projectile
@@ -859,46 +859,46 @@ Pierce III|projectile
 Pin|physical
 Pin II|physical
 Pin III|physical
-Pinnacle of Power|spell,fire,cold,lightning
+Pinnacle of Power|spell,fire,cold,lightning|||power
 Pinned|physical
 Pinpoint Critical|
-Plague Bearer|chaos,physical
+Plague Bearer|chaos,physical||poison
 Planned Fuse|grenade
-Plasma Blast|attack,projectile,lightning
-Playtest Attack|attack,melee
-Playtest Slam|attack,melee,slam
+Plasma Blast|attack,projectile,lightning|Crossbow
+Playtest Attack|attack,melee|Axe,Claw,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Unarmed
+Playtest Slam|attack,melee,slam|Axe,Great axe,Great mace,Great sword,Mace,Sword
 Playtest Spell|spell,projectile,fire
-Poison I|chaos
-Poison II|chaos
-Poison III|chaos
-Poison Spores|attack,chaos,physical
-Poison Trap|attack,trap,fire,chaos
-Poisonburst Arrow|attack,projectile,chaos
+Poison I|chaos||poison
+Poison II|chaos||poison
+Poison III|chaos||poison
+Poison Spores|attack,chaos,physical||poison
+Poison Trap|attack,trap,fire,chaos|Trap|hazard,poison
+Poisonburst Arrow|attack,projectile,chaos|Bow|poison
 Polar Sparks|projectile,cold
 Potent Exposure|spell
-Potential|
-Pounce|attack,minion,melee,slam,mark,shapeshift
-Power Leylines|
-Power Siphon|spell,physical
-Powered by Verisium|spell
+Potential||||power
+Pounce|attack,minion,melee,slam,mark,shapeshift|Talisman
+Power Leylines|||power
+Power Siphon|spell,physical||power
+Powered by Verisium|spell||infusion
 Practical Magic|spell
 Practical Magic II|spell
-Practiced Combo|attack,melee
+Practiced Combo|attack,melee||combo
 Precision I|
 Precision II|
 Premeditation|
 Primal Avatar|
 Primal Bounty|
-Primal Strikes|attack,melee,lightning
-Profane Ritual|spell,chaos
+Primal Strikes|attack,melee,lightning|Spear||shock
+Profane Ritual|spell,chaos||power
 Profanity|chaos
-Projected Mirage|
+Projected Mirage||Bow,Crossbow,Spear
 Projectile Acceleration|projectile
 Prolonged Duration I|
 Prolonged Duration II|
 Prolonged Duration III|
 Prolonged Electrocution|lightning
-Prototype Seventeen|
+Prototype Seventeen||||rage
 Punch|attack,melee
 Punch Through|attack,melee
 Puppet Master I|
@@ -911,66 +911,66 @@ Pursuit I|attack,melee
 Pursuit II|attack,melee
 Pursuit III|attack,melee
 Pyromantic Pact|fire
-Quarterstaff Strike|attack,melee
+Quarterstaff Strike|attack,melee|Quarterstaff
 Queen's Procession|attack,physical
-Quench|cold
+Quench|cold||frenzy|frenzy
 Quill Burst|attack,melee,physical
 Radiance|fire
-Rage I|attack,melee
-Rage II|attack,melee
-Rage III|attack,melee
-Rageforged I|
-Rageforged II|
-Raging Cry|warcry
+Rage I|attack,melee||rage
+Rage II|attack,melee||rage
+Rage III|attack,melee||rage
+Rageforged I||||rage
+Rageforged II||||rage
+Raging Cry|warcry||rage
 Raging Spirits|minion,fire
-Rain of Arrows|attack,projectile
-Rain of Blades|attack
-Rain of Steel|attack,projectile,melee
+Rain of Arrows|attack,projectile|Bow||frenzy
+Rain of Blades|attack|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap
+Rain of Steel|attack,projectile,melee|Great sword,Sword
 Raise Husk|minion,physical
-Raise Shield|attack,melee,physical
-Raise Zombie|minion,physical
-Rake|attack,melee,physical
+Raise Shield|attack,melee,physical|Shield|block
+Raise Zombie|minion,physical|||power
+Rake|attack,melee,physical|Spear|bleeding
 Rakiata's Flow|
-Rally|attack,melee
-Rampage|attack,melee,slam,shapeshift
-Rapid Assault|attack,melee,physical
+Rally|attack,melee|||endurance
+Rampage|attack,melee,slam,shapeshift|Talisman||rage
+Rapid Assault|attack,melee,physical|Spear|bleeding
 Rapid Attacks I|attack
 Rapid Attacks II|attack
 Rapid Casting I|spell
 Rapid Casting II|spell
 Rapid Clip|
 Rapid Reposition|
-Rapid Shot|attack,projectile,fire
+Rapid Shot|attack,projectile,fire|Crossbow
 Ratha's Assault|projectile
 Ravenous Swarm|minion,chaos,physical
 Reap|spell,physical
 Reaper's Invocation|invocation
 Rearm I|
 Rearm II|
-Redirection|attack,melee,physical
-Reflection|spell
+Redirection|attack,melee,physical|Quarterstaff|block,parry
+Reflection|spell|Great sword,Sword
 Refraction I|
 Refraction II|
-Refutation|spell
+Refutation|spell||parry
 Reinforced Totems I|totem
 Reinforced Totems II|totem
-Release Toxins|attack,fire,chaos
-Relentless Rage|
+Release Toxins|attack,fire,chaos||poison
+Relentless Rage|||rage|rage
 Relentless Stun|
 Remnant Potency|remnant
 Remnant Potency III|remnant
 Remnant Resonance|remnant
 Remnants of Kalguur|remnant
 Removed Skill|
-Rend|attack,melee,shapeshift
+Rend|attack,melee,shapeshift|Talisman||power
 Rending Apex|attack,melee
-Rending Dash|attack,melee,physical
+Rending Dash|attack,melee,physical|Great sword,Sword|frenzy
 Reprieve|
 Repulsion|attack,spell,curse,physical
-Requiem|attack,projectile,cold
+Requiem|attack,projectile,cold|Crossbow
 Resilient Shades I|
 Resilient Shades II|
-Resonating Shield|attack,melee,physical
+Resonating Shield|attack,melee,physical|Shield|block
 Retaliate I|attack,melee
 Retaliate II|attack,melee
 Retreat I|projectile
@@ -989,13 +989,13 @@ Rising Tempest|
 Rite of Restoration|spell
 Ritual Sacrifice|
 Ritualistic Curse|curse
-Rolling Magma|attack,projectile,shapeshift,fire
-Rolling Slam|attack,melee,slam
+Rolling Magma|attack,projectile,shapeshift,fire|Talisman
+Rolling Slam|attack,melee,slam|Great mace,Mace
 Romira's Requital|minion
 Runeforged Blades|attack,projectile
 Runic Extraction|remnant
 Runic Infusion|attack,physical
-Runic Reprieve|spell
+Runic Reprieve|spell||block
 Runic Tempering|
 Rusted Spikes|
 Ruthless|
@@ -1009,12 +1009,12 @@ Sacrificial Lamb II|minion
 Sacrificial Offering|
 Salvo|attack,projectile
 Sand Blink|spell
-Sand Scour|attack,melee
+Sand Scour|attack,melee|Great sword,Sword||frenzy
 Sand and Death|attack,melee,physical
 Sand of the Dunes|attack
-Sandblast|attack,melee,physical
+Sandblast|attack,melee,physical|Great sword,Sword
 Sandstorm|lightning
-Sanguine Revelry|remnant
+Sanguine Revelry|remnant||rage|rage
 Savage Fury|
 Scapegoat|
 Scattered Fragments|projectile
@@ -1027,55 +1027,55 @@ Searing Flame III|fire
 Second Wind I|
 Second Wind II|
 Second Wind III|
-See Red|attack,physical
-Seething Metal|attack,projectile
-Seismic Cry|warcry,physical
+See Red|attack,physical||bleeding
+Seething Metal|attack,projectile|Great sword,Sword
+Seismic Cry|warcry,physical|||endurance
 Seismic Upheaval|
 Self Sacrifice|
 Selfless Remnants|remnant
 Seraph's Heart|
-Serpent Bearer|chaos,physical
+Serpent Bearer|chaos,physical||poison
 Sevira's Devotion|attack,physical
 Sevira's Malice|
-Shadow Assault|attack,melee
-Shadow Extraction|attack,melee
-Shadow Illusion|attack
+Shadow Assault|attack,melee|Dagger
+Shadow Extraction|attack,melee|Dagger
+Shadow Illusion|attack|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap,Unarmed
 Shadowstep|spell
-Shard Scavenger|fire,cold,lightning,physical
-Shard of Winter|spell,projectile,cold
+Shard Scavenger|fire,cold,lightning,physical|Crossbow
+Shard of Winter|spell,projectile,cold|||infusion
 Sharpened Blades|attack,melee,physical
-Shattering Concoction|attack,projectile,cold
-Shattering Palm|attack,melee,cold
+Shattering Concoction|attack,projectile,cold|Unarmed
+Shattering Palm|attack,melee,cold|Quarterstaff
 Shattering Parry|physical
-Shattering Spite|attack,fire,lightning,physical
-Shield Charge|attack,melee,physical
-Shield Throw|attack,projectile
-Shield Wall|attack,melee,physical
+Shattering Spite|attack,fire,lightning,physical|Spear|leech
+Shield Charge|attack,melee,physical|Shield|block
+Shield Throw|attack,projectile|Buckler,Shield
+Shield Wall|attack,melee,physical|Shield
 Shifting Rapid Casting|spell
 Shock|lightning
 Shock Conduction I|lightning
 Shock Conduction II|lightning
 Shock Siphon|lightning
-Shock and Awe|attack,spell,projectile,lightning
-Shockburst Shards|attack,projectile,lightning
-Shockchain Arrow|attack,projectile,lightning
+Shock and Awe|attack,spell,projectile,lightning|Great sword,Sword
+Shockburst Shards|attack,projectile,lightning|Crossbow
+Shockchain Arrow|attack,projectile,lightning|Bow||shock
 Shocking Leap|
-Shockwave Totem|attack,melee,slam,totem
+Shockwave Totem|attack,melee,slam,totem|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap
 Short Fuse I|
 Short Fuse II|
-Shrapnel Trap|attack,trap
-Shred|attack,projectile,melee,shapeshift,cold
-Shroud|attack,melee
-Siege Ballista|attack,projectile,totem,fire
-Siege Cascade|attack,projectile
-Siege of Sands|attack,melee
-Siege of Time|attack,spell,melee
+Shrapnel Trap|attack,trap|Trap|hazard
+Shred|attack,projectile,melee,shapeshift,cold|Talisman
+Shroud|attack,melee|Dagger
+Siege Ballista|attack,projectile,totem,fire|Crossbow
+Siege Cascade|attack,projectile|Crossbow
+Siege of Sands|attack,melee|Great sword,Sword
+Siege of Time|attack,spell,melee|Great sword,Sword
 Sigil of Power|spell
 Silas' Hunger|attack,melee
 Sin's Lament|projectile,cold
 Sione's Temper|spell,projectile
-Siphon Elements|remnant,fire,cold,lightning
-Siphoning Strike|attack,melee,lightning
+Siphon Elements|remnant,fire,cold,lightning||infusion
+Siphoning Strike|attack,melee,lightning|Quarterstaff|power|shock
 Siren's Scales|cold,physical
 Sitting Duck|physical
 Skeletal Arsonist|minion,fire
@@ -1086,44 +1086,44 @@ Skeletal Reaver|minion,physical
 Skeletal Sniper|minion,fire,chaos,physical
 Skeletal Storm Mage|minion,lightning
 Skeletal Warrior|minion,physical
-Skewer|attack,melee,physical
+Skewer|attack,melee,physical|Great sword,Sword
 Skitterbots|trap
 Skittering Stone|minion
 Skittering Stone I|minion,physical
 Skittering Stone II|minion,physical
-Skyfall|spell,minion,cold,physical
-Slicing Winds|attack,spell,physical
+Skyfall|spell,minion,cold,physical|||infusion
+Slicing Winds|attack,spell,physical|Great sword,Sword||frenzy
 Slow Potency|spell
-Smash to Smithereens|attack,fire
-Snap|spell,remnant,fire,cold,lightning
-Snipe|attack,projectile,cold
-Sniper's Mark|mark
-Soaring Midnight|attack,projectile,melee,slam,cold,physical
+Smash to Smithereens|attack,fire|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap,Unarmed
+Snap|spell,remnant,fire,cold,lightning||infusion|freeze,ignite,shock
+Snipe|attack,projectile,cold|Bow||freeze
+Sniper's Mark|mark||frenzy
+Soaring Midnight|attack,projectile,melee,slam,cold,physical|Buckler,Shield
 Solar Orb|spell,fire
 Solerai's Spite|spell,fire
 Sorcery Ward|spell,fire,cold,lightning
-Soul Crystal: {0}|minion,companion
+Soul Crystal: {0}|minion,companion|Staff
 Soul Drain|
 Soul Extraction|spell,chaos
 Soul Offering|minion
 Soulbreaker|chaos
 Soulrend|spell,projectile,chaos
 Spar|attack,melee
-Spark|spell,projectile,cold,lightning
-Spear Stab|attack,melee
-Spear Throw|attack,projectile
-Spear of Solaris|attack,projectile,fire
-Spearfield|attack,melee
+Spark|spell,projectile,cold,lightning|||infusion
+Spear Stab|attack,melee|Spear
+Spear Throw|attack,projectile|Spear||frenzy
+Spear of Solaris|attack,projectile,fire|Spear
+Spearfield|attack,melee|Spear|hazard
 Spectral Staggershot|attack,projectile
 Spectral Twinshot|attack,projectile
 Spectral Volley|attack,projectile
 Spectre: {0}|minion
 Spell Cascade|
 Spell Echo|spell
-Spell Totem|spell,totem
+Spell Totem|spell,totem|||endurance,power
 Spellslinger|invocation
-Spinning Inferno|attack,melee,fire
-Spiral Volley|attack,projectile
+Spinning Inferno|attack,melee,fire|Great mace,Mace
+Spiral Volley|attack,projectile|Bow||frenzy
 Spiralling Conspiracy|minion,chaos,physical
 Spirit Vessel|minion,companion
 Spirit of Ngamahu|spell,fire
@@ -1132,9 +1132,9 @@ Splinter Totem I|totem
 Splinter Totem II|totem
 Splintering Ice|attack,spell,projectile,cold
 Spreading Frost|cold
-Staggering Palm|attack,projectile,melee,physical
-Stampede|attack,melee,slam
-Starborn Onslaught|attack,melee,slam,cold,physical
+Staggering Palm|attack,projectile,melee,physical|Quarterstaff
+Stampede|attack,melee,slam|Great mace,Mace
+Starborn Onslaught|attack,melee,slam,cold,physical|Great mace
 Static Shocks|attack,spell,lightning
 Steadfast I|
 Steadfast II|
@@ -1143,13 +1143,13 @@ Stoicism II|
 Stomping Ground|attack
 Stone Ward|
 Storm Caster|spell,cold,lightning
-Storm Lance|attack,projectile,lightning
-Storm Wave|attack,melee,lightning
-Stormblast Bolts|attack,projectile,lightning
-Stormcaller Arrow|attack,projectile,lightning
+Storm Lance|attack,projectile,lightning|Spear||frenzy
+Storm Wave|attack,melee,lightning|Quarterstaff
+Stormblast Bolts|attack,projectile,lightning|Crossbow
+Stormcaller Arrow|attack,projectile,lightning|Bow
 Stormchain|projectile,lightning
 Stormfire|fire,lightning
-Stormhunt|attack,melee,lightning
+Stormhunt|attack,melee,lightning|Talisman
 Streamlined Rounds|projectile
 Strong Hearted|
 Stun I|
@@ -1159,38 +1159,38 @@ Styrn's Anthem|
 Styrn's Ferocity|physical
 Styrn's Mountain|
 Subjugation|
-Sulphite Grenade|attack,projectile,grenade,lightning
+Sulphite Grenade|attack,projectile,grenade,lightning|Crossbow
 Summon Companion|attack,minion,companion
 Summon Infernal Hound|minion,fire
 Summon Squire|minion,companion
-Sunder|attack,melee,slam
-Supercharged Slam|attack,melee,slam
+Sunder|attack,melee,slam|Great mace,Mace
+Supercharged Slam|attack,melee,slam|Great mace
 Supercritical|
 Supporting Fire|minion
 Surprise Attack|
 Suspend in Time|
 Swift Affliction I|
 Swift Affliction II|
-Sword Slash|attack,melee
+Sword Slash|attack,melee|Great sword,Sword|bleeding
 Syzygy|attack,melee,slam,fire
-Tacati's Ire|chaos
+Tacati's Ire|chaos|||rage
 Tame Beast|minion,companion
 Tangmazu's Thurible|minion
-Tasalio's Charge|attack,melee,cold,physical
+Tasalio's Charge|attack,melee,cold,physical|Spear||freeze
 Tasalio's Rhythm|
 Tawhoa's Tending|totem,physical
 Tear|attack,melee,physical
-Tear Through Reality|attack,melee,fire,chaos
+Tear Through Reality|attack,melee,fire,chaos|Great sword,Sword
 Tecrod's Revenge|minion
 Tectonic Ground|attack,melee,slam
 Tectonic Slams|attack,melee,slam
-Temper Weapon|attack,melee,fire
-Tempest Bell|attack,melee
-Tempest Flurry|attack,melee,lightning
-Tempest of the Snowy Peaks|attack,melee,cold
+Temper Weapon|attack,melee,fire|Axe,Claw,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword
+Tempest Bell|attack,melee|Quarterstaff|combo|combo
+Tempest Flurry|attack,melee,lightning|Quarterstaff
+Tempest of the Snowy Peaks|attack,melee,cold|Axe,Claw,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword
 Temporal Chains|spell,curse
 Temporal Rift|spell
-The Stars Answer|spell,cold,physical
+The Stars Answer|spell,cold,physical|Wand
 Thornskin I|
 Thornskin II|
 Thrashing Vines|spell,physical
@@ -1198,19 +1198,19 @@ Thrill of the Kill I|lightning
 Thrill of the Kill II|lightning
 Thundergod's Wrath|lightning
 Thunderous Impact|attack,melee,slam,lightning
-Thunderous Leap|attack,melee,slam,lightning
+Thunderous Leap|attack,melee,slam,lightning|Spear
 Thunderstorm|spell,lightning
 Time Freeze|spell
 Time Snap|spell
 Time of Need|
 Tireless|
 Tornado|spell,fire,cold,lightning,physical
-Tornado Shot|attack,projectile,physical
-Toxic Domain|attack,chaos,physical
-Toxic Growth|attack,projectile,chaos
-Toxic Pustules|attack,chaos,physical
+Tornado Shot|attack,projectile,physical|Bow
+Toxic Domain|attack,chaos,physical|Bow,Crossbow,Spear|poison
+Toxic Growth|attack,projectile,chaos|Bow|poison
+Toxic Pustules|attack,chaos,physical||poison
 Toxic Residue|projectile,chaos
-Trail of Caltrops|attack,projectile,physical
+Trail of Caltrops|attack,projectile,physical||hazard
 Transience|
 Tremors|attack,melee,slam
 Trickster's Shard|spell
@@ -1218,8 +1218,8 @@ Trinity|fire,cold,lightning
 Triskelion Cascade|spell
 Tul's Avalanche|spell
 Tul's Stillness|cold,chaos
-Tumult|physical
-Twister|attack,projectile
+Tumult|physical|||frenzy
+Twister|attack,projectile|Spear
 Uhtred's Augury|
 Uhtred's Constellation|
 Uhtred's Exodus|
@@ -1252,66 +1252,66 @@ Vampirism|attack,melee
 Vanguard I|
 Vanguard II|
 Varashta's Blessing|
-Vaulting Impact|attack,melee,slam,physical
+Vaulting Impact|attack,melee,slam,physical|Quarterstaff
 Verglas|cold
 Verisium Manifestations|minion
 Vilenta's Propulsion|spell,projectile
-Vine Arrow|attack,projectile,chaos
-Viper Strike|attack,melee,chaos
-Viper's Bite|attack,melee,chaos
+Vine Arrow|attack,projectile,chaos|Bow
+Viper Strike|attack,melee,chaos|Dagger|poison
+Viper's Bite|attack,melee,chaos|Dagger|poison
 Viridi's Lead|
 Virtuous Barrier|
 Vitality I|
 Vitality II|
-Vivid Stampede|attack,lightning
-Void Illusion|attack
+Vivid Stampede|attack,lightning|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap,Unarmed
+Void Illusion|attack|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap,Unarmed
 Volatile Dead|spell,fire
 Volatile Power|chaos,physical
 Volatile Shades|attack,physical
 Volatility|chaos,physical
 Volcanic Eruption|attack,projectile,melee,fire
-Volcanic Fissure|attack,melee,slam,fire
+Volcanic Fissure|attack,melee,slam,fire|Great mace,Mace
 Volcano|spell,projectile,fire
 Volt|attack,projectile,lightning
-Voltaic Barrier|attack,lightning
-Voltaic Grenade|attack,projectile,grenade,lightning
+Voltaic Barrier|attack,lightning|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Trap
+Voltaic Grenade|attack,projectile,grenade,lightning|Crossbow
 Voltaic Mark|mark,lightning
 Vorana's Siege|
 Vruun's Aftermath|warcry
-Vruun's Inevitability|attack,melee
+Vruun's Inevitability|attack,melee||combo|combo
 Vulnerability|spell,curse,physical
-Walking Calamity|attack,shapeshift,fire
+Walking Calamity|attack,shapeshift,fire|Talisman|rage
 War Banner|banner
 Wardbound Minions|spell,minion,cold
 Warm Blooded|
 Warmth|
 Wasting Hex|spell,curse,chaos
-Wave of Frost|attack,melee,cold
-Weaver's Trap|attack,trap
+Wave of Frost|attack,melee,cold|Quarterstaff
+Weaver's Trap|attack,trap|Trap|hazard
 Werewolf Pack|minion,companion,physical
-Whirling Assault|attack,melee
-Whirling Blades|attack,projectile,physical
-Whirling Slash|attack,melee
-Whirlwind Lance|attack,projectile
+Whirling Assault|attack,melee|Quarterstaff
+Whirling Blades|attack,projectile,physical|Dagger
+Whirling Slash|attack,melee|Spear
+Whirlwind Lance|attack,projectile|Spear||frenzy
 Whispers of the Damned|warcry,chaos
-Wild Protector|minion,companion,physical
+Wild Protector|minion,companion,physical||leech
 Wildfire|fire
 Wildshards I|spell,projectile
 Wildshards II|spell,projectile
 Wildwood's Gifts|remnant
 Wind Blades|attack,melee,physical
-Wind Blast|attack,melee
-Wind Dancer|attack
-Wind Serpent's Fury|attack,melee
+Wind Blast|attack,melee|Quarterstaff
+Wind Dancer|attack|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap
+Wind Serpent's Fury|attack,melee|Spear||frenzy
 Wind Wave|
 Window of Opportunity I|
 Window of Opportunity II|
-Wing Blast|attack,melee,shapeshift
+Wing Blast|attack,melee,shapeshift|Talisman|power
 Wither|spell,chaos
 Withering Presence|chaos
 Withering Touch|chaos
 Wolf Pack|minion,companion,physical
-Worldcutter|attack,melee
+Worldcutter|attack,melee|Great sword
 Xibaqua's Rending|fire
 Xoph's Pyre|fire,chaos
 Zarokh's Refrain|spell
@@ -1319,65 +1319,65 @@ Zarokh's Revolt|spell
 Zenith I|spell
 Zenith II|spell
 Zerphi's Infamy|warcry
-[DNT-UNUSED] Arcane Archery|
-[DNT-UNUSED] Axe Chop|attack,melee
-[DNT-UNUSED] Axe Execute|attack,melee
-[DNT-UNUSED] Axe Heavy Cleave|attack,melee
-[DNT-UNUSED] Axe Leaping Chop|attack,melee
-[DNT-UNUSED] Axe Raised Chop|attack,melee,slam
-[DNT-UNUSED] Axe Slash|attack,melee
-[DNT-UNUSED] Axe Whirling Slash|attack,melee
+[DNT-UNUSED] Arcane Archery||Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap,Unarmed
+[DNT-UNUSED] Axe Chop|attack,melee|Axe,Great axe|bleeding
+[DNT-UNUSED] Axe Execute|attack,melee|Axe,Great axe
+[DNT-UNUSED] Axe Heavy Cleave|attack,melee|Axe,Great axe
+[DNT-UNUSED] Axe Leaping Chop|attack,melee|Axe,Great axe
+[DNT-UNUSED] Axe Raised Chop|attack,melee,slam|Axe,Great axe
+[DNT-UNUSED] Axe Slash|attack,melee|Axe,Great axe
+[DNT-UNUSED] Axe Whirling Slash|attack,melee|Axe,Great axe,Great sword,Sword
 [DNT-UNUSED] BallisticFleshChunk|attack,projectile,cold
-[DNT-UNUSED] Blade Dance|attack,melee
+[DNT-UNUSED] Blade Dance|attack,melee|Great sword,Sword
 [DNT-UNUSED] Blade Nova|spell,projectile,physical
 [DNT-UNUSED] ChargedBladeBolts|attack,projectile,lightning
-[DNT-UNUSED] Claw Rake|attack,melee,slam
+[DNT-UNUSED] Claw Rake|attack,melee,slam|Claw
 [DNT-UNUSED] Combo Knife Throw|spell,projectile,physical
 [DNT-UNUSED] Detonation|
 [DNT-UNUSED] Dodge Roll|
 [DNT-UNUSED] Dominating Aura|spell,minion
-[DNT-UNUSED] Evasive Strike|attack,melee,slam
-[DNT-UNUSED] Flame Slice|attack,melee
+[DNT-UNUSED] Evasive Strike|attack,melee,slam|Claw
+[DNT-UNUSED] Flame Slice|attack,melee|Great sword,Sword
 [DNT-UNUSED] From the Grave|minion,projectile,cold
 [DNT-UNUSED] Gas Cloud|
-[DNT-UNUSED] Howl|spell,shapeshift
-[DNT-UNUSED] Hyper Slash|attack,melee
+[DNT-UNUSED] Howl|spell,shapeshift|Talisman
+[DNT-UNUSED] Hyper Slash|attack,melee|Claw
 [DNT-UNUSED] Iron Grip|attack,projectile,melee
 [DNT-UNUSED] Iron Will|spell,melee
 [DNT-UNUSED] Knife Flip|spell,projectile,physical
-[DNT-UNUSED] Knife in the Dark|attack,melee
-[DNT-UNUSED] Landslide|attack,melee,slam,shapeshift
+[DNT-UNUSED] Knife in the Dark|attack,melee|Dagger
+[DNT-UNUSED] Landslide|attack,melee,slam,shapeshift|Talisman
 [DNT-UNUSED] Leaping Axe Catch|attack,melee
 [DNT-UNUSED] Maelstrom Of Blades Support|spell
-[DNT-UNUSED] Meta Bow Totem|totem
-[DNT-UNUSED] Meta Ranged Attack on Freeze|cold
-[DNT-UNUSED] Meta Ranged Attack on Ignite|fire
-[DNT-UNUSED] Meta Ranged Attack on Shock|lightning
+[DNT-UNUSED] Meta Bow Totem|totem|Crossbow
+[DNT-UNUSED] Meta Ranged Attack on Freeze|cold|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap,Unarmed
+[DNT-UNUSED] Meta Ranged Attack on Ignite|fire|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap,Unarmed
+[DNT-UNUSED] Meta Ranged Attack on Shock|lightning|Axe,Bow,Claw,Crossbow,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman,Trap,Unarmed
 [DNT-UNUSED] MistRavenCompanionSwoop|attack,lightning,physical
-[DNT-UNUSED] Primal Quadrilla Slam|attack,melee,slam,shapeshift,physical
-[DNT-UNUSED] RingOfBlades|spell,projectile
-[DNT-UNUSED] Shadow Ambush|attack,melee
-[DNT-UNUSED] Shadow Thief Slash|attack,melee
-[DNT-UNUSED] Spear Vortex|attack,melee
+[DNT-UNUSED] Primal Quadrilla Slam|attack,melee,slam,shapeshift,physical|Talisman
+[DNT-UNUSED] RingOfBlades|spell,projectile|Dagger
+[DNT-UNUSED] Shadow Ambush|attack,melee|Dagger
+[DNT-UNUSED] Shadow Thief Slash|attack,melee|Dagger
+[DNT-UNUSED] Spear Vortex|attack,melee|Spear
 [DNT-UNUSED] Spectral Palm|
-[DNT-UNUSED] Spinning Flail|attack,melee
-[DNT-UNUSED] Spinning Throw|attack,projectile
+[DNT-UNUSED] Spinning Flail|attack,melee|Flail
+[DNT-UNUSED] Spinning Throw|attack,projectile|Axe,Great axe
 [DNT-UNUSED] Spiral Projectiles I|projectile
-[DNT-UNUSED] Spiral Throw|attack,projectile
+[DNT-UNUSED] Spiral Throw|attack,projectile|Axe,Great axe
 [DNT-UNUSED] Spirit of the Fox|
 [DNT-UNUSED] Stone Slam Aegis|
-[DNT-UNUSED] Storm Blade|attack,melee,cold
-[DNT-UNUSED] Sword Leap Slash|attack,melee
-[DNT-UNUSED] Sword Lunge|attack,melee
-[DNT-UNUSED] The Flawed Edict|attack
+[DNT-UNUSED] Storm Blade|attack,melee,cold|Great sword
+[DNT-UNUSED] Sword Leap Slash|attack,melee|Great sword,Sword
+[DNT-UNUSED] Sword Lunge|attack,melee|Great sword,Sword
+[DNT-UNUSED] The Flawed Edict|attack|Axe,Claw,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword,Talisman
 [DNT-UNUSED] Timerot|
 [DNT-UNUSED] Titanic Arrows|physical
 [DNT-UNUSED] Totemic Aegis|attack,melee,physical
-[DNT-UNUSED] Triple Slash Combo|attack,melee
+[DNT-UNUSED] Triple Slash Combo|attack,melee|Great sword,Sword
 [DNT-UNUSED] UNUSED|mark,remnant
 [DNT-UNUSED] Wendigos Authority|
-[DNT-UNUSED] Whip|attack,melee,shapeshift
-[DNT-UNUSED] WindBladeAttack|attack,melee,physical
+[DNT-UNUSED] Whip|attack,melee,shapeshift|Talisman
+[DNT-UNUSED] WindBladeAttack|attack,melee,physical|Great sword,Sword
 [DNT] Additional Maximum Stage Support|
 [DNT] Ancestral Warrior|minion,physical
 [DNT] Arbiters Calling|
@@ -1387,20 +1387,20 @@ Zerphi's Infamy|warcry
 [DNT] Dark Invocation|invocation
 [DNT] Death Blast|spell,projectile,chaos
 [DNT] Empower For Blades Support|
-[DNT] Execute|attack,melee
+[DNT] Execute|attack,melee|Great sword,Sword
 [DNT] Greybeard's Fuse|
-[DNT] Hammer of Ngamahu|attack,melee,slam
+[DNT] Hammer of Ngamahu|attack,melee,slam|Great mace,Mace
 [DNT] Imbued Attacks|spell,fire,cold,lightning
 [DNT] Internecine Draw|
-[DNT] Lightning Tendrils|spell,projectile,lightning
+[DNT] Lightning Tendrils|spell,projectile,lightning|||infusion
 [DNT] Manaforged Invocation|invocation
-[DNT] Mechanical Limits|
+[DNT] Mechanical Limits||Crossbow
 [DNT] Mhacha's Guidance|
-[DNT] Poison Coating|
+[DNT] Poison Coating||Axe,Claw,Dagger,Flail,Great axe,Great mace,Great sword,Mace,Quarterstaff,Spear,Sword|poison
 [DNT] Red Queen's Visage|spell,projectile,lightning
 [DNT] Soul Link|spell
 [DNT] SoulfourgedArrows|attack,cold
-[DNT] Spiritrealm Infusions|remnant,fire,cold,lightning
+[DNT] Spiritrealm Infusions|remnant,fire,cold,lightning||infusion
 [DNT] Stealth|
 [DNT] Summon Bloodbound Courtesan|minion,physical
 [DNT] SummonBloodboundCleric|
@@ -1410,7 +1410,7 @@ Zerphi's Infamy|warcry
 [DNT] Tangmazu Lineage|
 [DNT] Tekaru's Snare|attack,mark,physical
 [DNT] Viridi's Fang|attack
-[DNT] Viridi's Wrath|attack,melee,physical
+[DNT] Viridi's Wrath|attack,melee,physical|Bow||frenzy
 [DNT] Vorana's Touch|
 [DNT] Wendigo's Pareidolia|
 =

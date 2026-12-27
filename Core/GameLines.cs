@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Lens;
 
-// 1.22.0. Every modifier line equipment can have and every skill gem with its kinds, from the game data of GameLines.txt.
+// 1.22.0. Every modifier line equipment can have and every skill gem with its kinds, its weapons and what it gives or uses, from the game data of GameLines.txt.
 // It tells a line the game knows from one that was copied wrong, reads plain increases as stats, and finds what an item gives to the recorded skills.
 public static class GameLines {
     const RegexOptions Plain=RegexOptions.CultureInvariant;
@@ -11,17 +11,21 @@ public static class GameLines {
         // "#% increased X" and "+# to Maximum X" say all there is to say. Anything with a condition, a price or a total behind it stays an effect.
         Simple=new(@"^(?:#% increased ([A-Z][A-Za-z' ]{3,31})|\+# to (Maximum [A-Z][A-Za-z ]{3,23}))$",Plain),
         Tricky=new(@"\b(?:if|while|when|per|during|against|on|with|from|for|to|as|also|every|each|you|your|taken|cost|requirements?|penalty|strength|dexterity|intelligence|attributes?|resistances?|life|energy shield|mana|spirit|armour|evasion|defences|block|effects?|bonus(?:es)?|equipped|modifiers?|enem(?:y|ies)|allies|monsters?|reservation|consumed|delay|sockets?|gems?|quality|charges used|size|fish|fishing|amount|runic|rating|beam|ailments|cooldown)\b",Plain|RegexOptions.IgnoreCase);
-    sealed record Data(Dictionary<string,string[]> Skills,HashSet<string> Lines,Dictionary<string,string> Stats);
+    sealed record Skill(string[] Kinds,string[] Weapons,string[] Gives,string[] Uses);
+    sealed record Data(Dictionary<string,Skill> Skills,HashSet<string> Lines,Dictionary<string,string> Stats);
     static readonly Lazy<Data> data=new(Load);
     static Data Load(){
         using var reader=new StreamReader(typeof(GameLines).Assembly.GetManifestResourceStream("Affixary.GameLines.txt")!);
-        var skills=new Dictionary<string,string[]>(StringComparer.OrdinalIgnoreCase);
+        var skills=new Dictionary<string,Skill>(StringComparer.OrdinalIgnoreCase);
         var lines=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var stats=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         bool gems=true;
         while(reader.ReadLine() is string line){
             if(gems && line.StartsWith("# ",StringComparison.Ordinal))continue;
             if(line=="="){gems=false;continue;}
-            if(gems){int cut=line.IndexOf('|');skills[line[..cut]]=line[(cut+1)..].Split(',',StringSplitOptions.RemoveEmptyEntries);continue;}
+            if(gems){
+                string[] parts=line.Split('|');string[] Part(int at)=>at<parts.Length?parts[at].Split(',',StringSplitOptions.RemoveEmptyEntries):[];
+                skills[parts[0]]=new(Part(1),Part(2),Part(3),Part(4));continue;
+            }
             lines.Add(line);
             if(Simple.Match(line) is {Success:true} m && !Tricky.IsMatch(m.Groups[1].Success?m.Groups[1].Value:""))
                 stats[line]=m.Groups[1].Success?CultureInfo.InvariantCulture.TextInfo.ToTitleCase(m.Groups[1].Value).Replace(" Of "," of ")+" %":m.Groups[2].Value;
@@ -30,13 +34,20 @@ public static class GameLines {
     }
     internal static string Shape(string line)=>Number.Replace(line,"#");
     // A line of the game, whatever its numbers are.
-    public static bool Knows(string line)=>data.Value.Lines.Contains(Shape(line));
+    public static bool Knows(string line)=>data.Value.Lines.Contains(Shape(line)) || Legacy.IsMatch(line);
+    // The data holds a placeholder where the item names one of its flasks.
+    static readonly Regex Legacy=new(@"^Legacy of (?:Amethyst|Aquamarine|Basalt|Bismuth|Diamond|Gold|Granite|Jade|Quartz|Quicksilver|Ruby|Sapphire|Silver|Stibnite|Sulphur|Topaz)$",Plain);
     // The stat of a plain line, or null.
     internal static string? Stat(string shape)=>data.Value.Stats.GetValueOrDefault(shape);
     static readonly Lazy<HashSet<string>> names=new(()=>[..data.Value.Stats.Values]);
     public static IEnumerable<string> StatNames=>names.Value;
     internal static bool Names(string key)=>names.Value.Contains(key);
-    internal static string[]? Kinds(string skill)=>data.Value.Skills.GetValueOrDefault(skill);
+    internal static string[]? Kinds(string skill)=>data.Value.Skills.GetValueOrDefault(skill)?.Kinds;
+    // The weapons a skill can be used with. Empty when it works with any, or nobody knows.
+    public static string[] Weapons(string skill)=>data.Value.Skills.GetValueOrDefault(skill)?.Weapons??[];
+    // What a skill builds up and what it spends: "power", "rage", "poison".
+    public static string[] Gives(string skill)=>data.Value.Skills.GetValueOrDefault(skill)?.Gives??[];
+    public static string[] Uses(string skill)=>data.Value.Skills.GetValueOrDefault(skill)?.Uses??[];
 }
 
 // What a modifier line needs to do anything, held against the recorded skills. A line for grenades is worth nothing without one.
@@ -80,6 +91,7 @@ public static class SkillUse {
             if(Granted.Match(grant) is {Success:true} m)list.Add((m.Groups[1].Value,GameLines.Kinds(m.Groups[1].Value)??[]));
         return [..list];
     }
+    internal static (string Name,string[] Kinds)[]? Recorded(Profile p,Item[] gear)=>Skills(p,gear);
     static bool Has(Profile p,(string Name,string[] Kinds)[] skills,string[] needs)=>
         skills.Any(s=>needs.All(s.Kinds.Contains)) || needs is [string one] && (one switch{"attack"=>!p.Casting,"spell"=>p.Caster,"minion"=>p.Summoner,"projectile"=>p.Bow,_=>false}) ||
         // A weapon hit can be of any element, whatever the gem says.
@@ -94,7 +106,7 @@ public static class SkillUse {
             if(!kept.Contains(GameLines.Shape(line)) && Needs(line) is {Length:>0} needs && !Has(p,skills,needs))return (line,Kind(needs));
         return null;
     }
-    static string Kind(string[] needs)=>string.Join(" ",needs.Reverse().Select(k=>char.ToUpperInvariant(k[0])+k[1..]));
+    internal static string Kind(string[] needs)=>string.Join(" ",needs.Reverse().Select(k=>char.ToUpperInvariant(k[0])+k[1..]));
     public static string Context(Profile p,Item item,string slot){
         if(item.Unidentified || p.ReadSlot(slot) is not {Unidentified:false} worn || Skills(p,item) is not {} skills)return "";
         var other=HandSwap.Falls(p,item,slot);

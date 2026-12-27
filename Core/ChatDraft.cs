@@ -22,7 +22,7 @@ public static class ChatDraft
         "Physical %"=>"Physical Damage %","Elemental %"=>"Elemental Damage %",
         "Lightning %"=>"Lightning Damage %","Chaos %"=>"Chaos Damage %",
         "Projectile %"=>"Projectile Damage %","Melee %"=>"Melee Damage %","Damage %"=>"Damage %",
-        "Life/s"=>"Life Regeneration per second","Life %"=>"maximum Life %","Mana regen %"=>"Mana Regeneration Rate %","Item rarity %"=>"Rarity of Items found %",
+        "Life/s"=>"Life Regeneration per second","Life %"=>"maximum Life %","Maximum Life per second %"=>"maximum Life per second %","Mana regen %"=>"Mana Regeneration Rate %","Item rarity %"=>"Rarity of Items found %",
         "Base crit"=>"Base Critical Hit Chance","Block %"=>"Block Chance %","APS"=>"Attacks per Second","Charm slots"=>"Charm Slots","Stun threshold"=>"Stun Threshold",
         "Life flask %" or "Mana flask %"=>key[..4]+" Recovery from Flasks %","Light radius %"=>"Light Radius %","Extra chaos %"=>"Damage as Extra Chaos Damage %",
         "Life on kill" or "Mana on kill"=>key[..4]+" per Enemy killed","Life on hit" or "Mana on hit"=>key[..4]+" per Enemy hit","Life leech %" or "Mana leech %"=>key[..4]+" Leech %",

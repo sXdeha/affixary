@@ -165,7 +165,17 @@ internal static class CasterMods
         ["#% increased Skill Effect Duration"]="Skill Effect Duration %",
         ["#% increased Cooldown Recovery Rate"]="Cooldown Recovery %",
         ["#% increased effect of Arcane Surge on you"]="Arcane Surge effect %",
-        ["#% increased amount of Life Leeched"]="Life Leeched amount %"
+        ["#% increased amount of Life Leeched"]="Life Leeched amount %",
+        // 1.23.0. Plain lines of unique items.
+        ["#% increased Area of Effect"]="Area of Effect %",
+        ["#% increased Area of Effect for Attacks"]="Attack Area of Effect %",
+        ["#% increased Accuracy Rating"]="Accuracy Rating %",
+        ["+# to Ailment Threshold"]="Ailment Threshold",
+        ["#% increased Mana Cost Efficiency"]="Mana Cost Efficiency %",
+        ["#% increased Life Recovery rate"]="Life Recovery Rate %",
+        ["#% increased Projectile Speed with this Weapon"]="Projectile Speed %",
+        ["Regenerate #% of maximum Life per second"]="Maximum Life per second %",
+        ["#% increased Spirit Reservation Efficiency"]="Spirit Reservation Efficiency %"
     };
     // "An additional" is one.
     static readonly Dictionary<string,string> One=new(StringComparer.OrdinalIgnoreCase) {
@@ -195,7 +205,9 @@ internal static class CasterMods
             i.Add(key,double.Parse(number.Value,System.Globalization.CultureInfo.InvariantCulture));return true;
         }
         // "20% reduced Spell Damage" takes away what the increase gives.
-        if(shape.StartsWith("#% reduced ",StringComparison.OrdinalIgnoreCase) && Lines.TryGetValue("#% increased "+shape[11..],out key)){
+        string other=shape.StartsWith("#% reduced ",StringComparison.OrdinalIgnoreCase)?"#% increased "+shape[11..]:shape.StartsWith("Lose #% ",StringComparison.OrdinalIgnoreCase)?"Regenerate"+shape[4..]:
+            shape.EndsWith("% slower",StringComparison.OrdinalIgnoreCase)?shape[..^6]+"faster":shape.Contains(" have #% reduced ",StringComparison.OrdinalIgnoreCase)?shape.Replace("#% reduced","#% increased",StringComparison.OrdinalIgnoreCase):"";
+        if(other!="" && (Lines.TryGetValue(other,out key) || Other.TryGetValue(other,out key) || (key=GameLines.Stat(other))!=null)){
             i.Add(key,-double.Parse(number.Value,System.Globalization.CultureInfo.InvariantCulture));return true;
         }
         var range=Range.Match(line);

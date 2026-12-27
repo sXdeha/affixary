@@ -428,7 +428,7 @@ internal class ActionButton : Button
         // Without a sentence the line says what the item gives and takes. Only what fits as a whole is written.
         for (int i = 0, from = text; i < Deltas.Count; i++)
         {
-            string change = Deltas[i].Delta + " " + Deltas[i].Label; int wide = Wide(change, plain);
+            string change = Deltas[i].Delta + " " + Obsidian.Neat(Deltas[i].Label); int wide = Wide(change, plain);
             if (from + wide > text + room) { if (i > 0) continue; wide = room; }
             Draw(g, change, plain, new(from, low, wide, D(20)), Mix(Deltas[i].Positive == false ? Theme.Bad : Deltas[i].Positive == true ? Theme.Good : Obsidian.InkSoft, White, near * .3f));
             from += wide + D(14);
@@ -822,7 +822,8 @@ internal sealed partial class Sheet : Panel
                     continue;
                 }
                 int wStart = pos;
-                while (pos < seg.Length && !char.IsWhiteSpace(seg[pos])) pos++;
+                // "90% → 73%" is one word, a line never ends inside it.
+                while (pos < seg.Length && (!char.IsWhiteSpace(seg[pos]) || seg[pos] == ' ' && pos > wStart && (seg[pos - 1] == '→' || pos + 1 < seg.Length && seg[pos + 1] == '→'))) pos++;
                 tokens.Add((seg[wStart..pos], span.Highlight, false, false));
             }
         }

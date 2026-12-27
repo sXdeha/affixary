@@ -5,6 +5,7 @@ CultureInfo.CurrentCulture=new CultureInfo("tr-TR");
 // Rewrites the expected readings after an intended parser change. Review the diff before committing.
 if(args.Length==2 && args[0]=="--corpus"){File.WriteAllText(Path.Combine(args[1],"expected.txt"),CorpusTests.Dump(args[1]));return;}
 if(args.Length==2 && args[0]=="--pool"){PoolTests.Report(args[1]);return;}
+if(args.Length==2 && args[0]=="--uniques"){UniqueTests.Report(args[1]);return;}
 if(args.Length==2 && args[0]=="--replay"){EnduranceTests.Replay(args[1]);return;}
 if(args.Length>=1 && args[0]=="--fuzz"){
     int cases=args.Length>1?int.Parse(args[1]):4000,seed=args.Length>2?int.Parse(args[2]):1;string only=args.Length>3?args[3]:"";
@@ -955,7 +956,8 @@ DecisionTests.Run(Check);
 DecisionGuardTests.Run(Check);
 ResilienceTests.Run(Check);
 CorpusTests.Run(Check);
-PoolTests.Run(Check);
+if(args.Length==1 && args[0]=="--rules"){RuleTests.Report();return;}
+PoolTests.Run(Check);UniqueTests.Run(Check);RuleTests.Run(Check);FitTests.Run(Check);
 CastingTests.Run(Check);
 BuildIntelligenceTests.Run(Check);
 UpdateTests.Run(Check);

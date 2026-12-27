@@ -144,12 +144,13 @@ public sealed record SwapProjection(SheetChange[] Changes,string[] Unknown,strin
         // An unread line hides a resistance only when it speaks of resistances.
         bool hidden=old.Unknown.Concat(next.Unknown).Any(l=>l.Contains("Resist",StringComparison.OrdinalIgnoreCase));
         bool stale=p.Estimated;
+        double Swap(string key)=>Rules.Own(p,next,slot,key)-Rules.Own(p,old,slot,key);
         if(partial && !hidden && !stale)
             foreach(string key in Item.Res)
-                if(p.Totals.TryGetValue(key,out int now) && next[key]<old[key] && (int)Math.Floor(now+next[key]-old[key]) is var left && ResistanceRisk.Loses(p,now,left) && !ResistanceRisk.Shifted(p,key,k=>next[k]-old[k]))
+                if(p.Totals.TryGetValue(key,out int now) && Swap(key)<0 && (int)Math.Floor(now+Swap(key)) is var left && ResistanceRisk.Loses(p,now,left) && !ResistanceRisk.Shifted(p,key,Swap))
                     return new([],[key],ResistanceRisk.Describe(p,key,now,left));
         foreach(string key in Item.Attr.Concat(Item.Res)){
-            double delta=next[key]-old[key];
+            double delta=Swap(key);
             if(delta==0)continue;
             if(partial && delta<0 && guard=="")guard=Words.English?$"Verify {ChatDraft.StatName(key)} before swapping. Some modifiers are unreadable.":$"Bazı modlar okunamadı. Takmadan önce {ChatDraft.StatName(key)} değerini doğrula.";
             if(stale||partial||!p.Totals.TryGetValue(key,out int total)||delta!=Math.Truncate(delta)){
@@ -157,7 +158,7 @@ public sealed record SwapProjection(SheetChange[] Changes,string[] Unknown,strin
             }
             int after=total+(int)delta;
             changes.Add(new(key,total,after));
-            if(guard=="" && Item.Res.Contains(key) && ResistanceRisk.Loses(p,total,after) && !ResistanceRisk.Shifted(p,key,k=>next[k]-old[k]))
+            if(guard=="" && Item.Res.Contains(key) && ResistanceRisk.Loses(p,total,after) && !ResistanceRisk.Shifted(p,key,Swap))
                 guard=ResistanceRisk.Describe(p,key,total,after);
         }
         return new(changes.ToArray(),unknown.ToArray(),guard){Unsure=partial};
@@ -166,11 +167,11 @@ public sealed record SwapProjection(SheetChange[] Changes,string[] Unknown,strin
     internal static string Context(Profile p,string slot,Item next){
         if(For(p,slot,next).Unknown.Contains("slot"))return "slot unknown";
         var old=p.ReadSlot(slot)!;var falls=HandSwap.Falls(p,next,slot);
-        var unclear=SheetEffect.Unclear(next);unclear.UnionWith(SheetEffect.Unclear(old));
+        var unclear=SheetEffect.Unclear(next,p);unclear.UnionWith(SheetEffect.Unclear(old,p));
         if(falls!=null)unclear.UnionWith(SheetEffect.Unclear(falls));
         var parts=new List<string>();
         foreach(string key in Item.Attr.Concat(Item.Res)){
-            double delta=next[key]-old[key]-(falls?[key]??0);
+            double delta=Rules.Own(p,next,slot,key)-Rules.Own(p,old,slot,key)-(falls?[key]??0);
             if(delta==0)continue;
             bool known=!unclear.Contains(key) && falls?.Unidentified!=true && ResistanceRisk.Known(p,key) && delta==Math.Truncate(delta);
             parts.Add(ChatDraft.StatName(key)+(known?$" {p.Totals[key]}->{p.Totals[key]+(int)delta}":" ?"));

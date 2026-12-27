@@ -297,7 +297,7 @@ internal sealed partial class Home
         return y;
     }
     static List<(string, string, Color)> Cells(IEnumerable<Obsidian.DeltaRow> rows) =>
-        [.. rows.Select(r => (r.Delta, r.Label, r.Positive == true ? Good : r.Positive == false ? Bad : Muted))];
+        [.. rows.Select(r => (r.Delta, Obsidian.Neat(r.Label), r.Positive == true ? Good : r.Positive == false ? Bad : Muted))];
 
     void ReadBox(string content, string title, int x, int y, int w, int h, int size, Color? bg = null, bool mono = false)
     {

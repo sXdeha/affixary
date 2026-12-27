@@ -308,7 +308,7 @@ internal sealed partial class Popup : Form
     sealed record Under(string Text, Color Ink);
     int Deltas(Sheet s, IReadOnlyList<Obsidian.DeltaRow> rows, int y, IReadOnlyList<Under?>? after = null)
     {
-        var cells = rows.Select(r => (r.Delta, r.Label, r.Positive == true ? Good : r.Positive == false ? Bad : Obsidian.InkMuted)).ToList();
+        var cells = rows.Select(r => (r.Delta, Obsidian.Neat(r.Label), r.Positive == true ? Good : r.Positive == false ? Bad : Obsidian.InkMuted)).ToList();
         var edges = s.Columns(cells, s.W / 2, y, s.W, DeltaSize, after == null ? null : [.. after.Select(t => t == null ? 0 : s.Measure(t.Text, 12, true) + 14)]).Select(x => s.Pad + s.Px(x)).Prepend(0).Append(s.Px(PanelWidth)).ToArray();
         columnParts = [.. Enumerable.Range(0, edges.Length - 1).Select(i => new Rectangle(edges[i], s.Px(y), edges[i + 1] - edges[i], s.Px(56)))];
         columnCells = [.. cells.Select(cell => (cell.Delta, cell.Item3))];

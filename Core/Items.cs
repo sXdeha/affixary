@@ -13,7 +13,7 @@ public static class Slots
         ["One Hand Maces"]="Mace", ["Two Hand Maces"]="Great mace", ["Sceptres"]="Sceptre",
         ["One Hand Swords"]="Sword", ["Two Hand Swords"]="Great sword", ["Claws"]="Claw",
         ["One Hand Axes"]="Axe", ["Two Hand Axes"]="Great axe", ["Talismans"]="Talisman",
-        ["Traps"]="Trap",
+        ["Traps"]="Trap", ["Flails"]="Flail",
         ["Shields"]="Shield", ["Targes"]="Shield", ["Tower Shields"]="Shield", ["Crest Shields"]="Shield", ["Foci"]="Focus", ["Bucklers"]="Buckler",
         ["Rings"]="Ring", ["Amulets"]="Amulet", ["Belts"]="Belt", ["Boots"]="Boots", ["Gloves"]="Gloves",
         ["Body Armours"]="Body", ["Helmets"]="Helmet"
@@ -25,7 +25,7 @@ public static class Slots
     public static string[] For(string k) => k switch {
         "Ring"=>["Ring L","Ring R"],
         "Quiver" or "Shield" or "Focus" or "Buckler"=>["Off I","Off II"],
-        "Dagger" or "Mace" or "Sword" or "Axe" or "Claw" or "Sceptre" or "Wand"=>["Main I","Off I","Main II","Off II"],
+        "Dagger" or "Mace" or "Sword" or "Axe" or "Claw" or "Flail" or "Sceptre" or "Wand"=>["Main I","Off I","Main II","Off II"],
         _ when All.Contains(k)=>[k],
         _=>["Main I","Main II"]
     };
@@ -64,7 +64,12 @@ public sealed class Item
     public bool Weapon => Slots.For(Kind)[0]=="Main I";
     public bool Armour => Kind is "Helmet" or "Body" or "Boots" or "Gloves" or "Shield" or "Focus" or "Buckler";
     public double Hit => Types.Sum(t=>this[t]);
-    public double Rate => Hit*this["APS"];
+    public double Rate => Hit*this["APS"]*(1-Weaker/100.0);
+    // "40% less Attack Damage" on the weapon itself. The damage printed on it does not have this in it.
+    internal int Weaker {get{
+        foreach(string line in Unknown)if(line.EndsWith("% less Attack Damage",StringComparison.OrdinalIgnoreCase) && int.TryParse(line[..line.IndexOf('%')],NumberStyles.None,CultureInfo.InvariantCulture,out int less) && less<100)return less;
+        return 0;
+    }}
     public static readonly string[] Types=["Physical","Lightning","Cold","Fire","Chaos","Elemental"];
     public static readonly string[] Res=["Fire res","Cold res","Lightning res","Chaos res"];
     public static readonly string[] Attr=["Str","Dex","Int"];
@@ -166,11 +171,14 @@ public static class Reader
             if(!Mod(i,l)) i.Unknown.Add(line);
         }
         if(i.Ilvl is <1 or >100 || i.Level>100 || i["APS"]>20 || i.Sockets>12 || i.Quality>100)throw Bad();
-        if(i.Armour && i["Armour"]+i["Evasion"]+i["ES"]+i["Runic Ward"]+i["Block %"]==0)i.Unknown.Add("Missing base defences");
+        if(i.Armour && i["Armour"]+i["Evasion"]+i["ES"]+i["Runic Ward"]+i["Block %"]==0 && !Bare(i.Base))i.Unknown.Add("Missing base defences");
         if(i.Weapon && i.Kind is not ("Wand" or "Staff" or "Sceptre") && (i["APS"]<=0 || i.Hit<=0)) i.Unknown.Add("Incomplete attack values");
         if(i.Rarity is "Magic" or "Rare" && !i.Unidentified && raw.Split("Item Level:").Last().Split('\n').Skip(1).All(l=>l.Trim().Length==0||l.StartsWith("----"))) i.Unknown.Add("Missing modifiers");
         return i;
     }
+    // These bases have no defences of their own, so nothing is missing from the copy.
+    static bool Bare(string name)=>name.EndsWith("Garment",StringComparison.Ordinal) || name.EndsWith("Featherweight Boots",StringComparison.Ordinal) || name.EndsWith("Fists of Stone",StringComparison.Ordinal) ||
+        Rx(name,@"\bGolden (?:Plate|Caligae|Greaves|Bracers|Wreath|Visage)\b").Success;
     internal static string Clean(string line){
         string l=Regex.Replace(line,@"\((?:augmented|implicit|rune|enchant|crafted|corrupted|fractured|desecrated|sanctified|mirrored|unmet|fire|cold|lightning|chaos|physical|\d+(?:\.\d+)?\s*[-–]\s*\d+(?:\.\d+)?)\)","",RegexOptions.IgnoreCase).Trim();
         // A removed marker leaves two spaces, as in "36 (augmented) Dex".
@@ -197,6 +205,7 @@ public static class Reader
         foreach(string line in text.Split(" / "))Mod(i,line);
         return i.Stats;
     }
+    static int Sign(Match m)=>m.Groups[2].Value.Equals("reduced",StringComparison.OrdinalIgnoreCase)?-1:1;
     static bool Mod(Item i,string l)
     {
         var m=Rx(l,@"^([+-]?\d{1,4})% to (all Elemental|Fire|Cold|Lightning|Chaos)(?: and (Fire|Cold|Lightning|Chaos))? Resistances?$");
@@ -225,8 +234,8 @@ public static class Reader
             if(i.Armour && inc is "Armour %" or "Evasion %" or "ES %")return true;
             i.Add(inc,m.Groups[2].Value.Equals("reduced",StringComparison.OrdinalIgnoreCase)?-N(m.Groups[1].Value):N(m.Groups[1].Value));return true;
         }
-        m=Rx(l,@"^(\d{1,4})% increased Attack and Cast Speed$");
-        if(m.Success && !i.Weapon){i.Add("Attack %",N(m.Groups[1].Value));i.Add("Cast %",N(m.Groups[1].Value));return true;}
+        m=Rx(l,@"^(\d{1,4})% (increased|reduced) Attack and Cast Speed$");
+        if(m.Success && !i.Weapon){int n=Sign(m)*N(m.Groups[1].Value);i.Add("Attack %",n);i.Add("Cast %",n);return true;}
         // Critical and bow lines limited to attacks. They keep their own keys, because spells do not benefit.
         m=Rx(l,@"^(\d{1,4})% increased (Critical Hit Chance for Attacks|Critical Damage Bonus for Attack Damage|Damage with Bow Skills)$");
         if(m.Success){
@@ -239,10 +248,18 @@ public static class Reader
             foreach(int part in new[]{2,3})i.Add(m.Groups[part].Value.Contains(' ')?"ES %":m.Groups[part].Value.Equals("Armour",StringComparison.OrdinalIgnoreCase)?"Armour %":"Evasion %",N(m.Groups[1].Value));
             return true;
         }
-        // The displayed requirements already include this line.
-        if(i.Needs.Count>0 && Rx(l,@"^\d{1,3}% (?:reduced|increased) Attribute Requirements$").Success)return true;
+        // The displayed requirements already include these lines.
+        if(i.Needs.Count>0 && Rx(l,@"^(?:\d{1,3}% (?:reduced|increased) (?:Attribute Requirements|(?:Strength|Dexterity|Intelligence) Requirement)|[+-]\d{1,4} (?:Strength|Dexterity|Intelligence) Requirement)$").Success)return true;
+        if(l.Equals("Has no Attribute Requirements",StringComparison.OrdinalIgnoreCase))return true;
         // The displayed Spirit of a sceptre already includes its own increase.
-        if(i.Kind=="Sceptre" && i["Spirit"]>0 && Rx(l,@"^\d{1,4}% increased Spirit$").Success)return true;
+        if(i.Kind=="Sceptre" && i["Spirit"]>0 && Rx(l,@"^\d{1,4}% (?:increased|reduced) Spirit$").Success)return true;
+        // The displayed Critical Hit Chance and Physical Damage of a weapon already include these.
+        if(i.Weapon && i["Base crit"]>0 && Rx(l,@"^[+-]\d{1,2}(?:\.\d{1,2})?% to Critical Hit Chance$").Success)return true;
+        if(i.Weapon && i.Hit>0 && l.Equals("No Physical Damage",StringComparison.OrdinalIgnoreCase))return true;
+        m=Rx(l,@"^\+(\d{1,4}) to maximum Runic Ward$");
+        if(m.Success){if(!i.Armour || i["Runic Ward"]==0)i.Add("Runic Ward",N(m.Groups[1].Value));return true;}
+        m=Rx(l,@"^([+-]\d{1,4}) to (Armour|Evasion Rating) and (Evasion Rating|Energy Shield)$");
+        if(m.Success){if(!i.Armour)foreach(int part in new[]{2,3})i.Add(Flat[m.Groups[part].Value],N(m.Groups[1].Value));return true;}
         m=Rx(l,@"^Adds (\d{1,5}) to (\d{1,5}) (Physical|Cold|Fire|Lightning|Chaos) Damage( to Attacks)?$");
         if(m.Success){
             if(!i.Weapon || m.Groups[4].Success)i.Add("Added "+m.Groups[3].Value,(D(m.Groups[1].Value)+D(m.Groups[2].Value))/2);
@@ -267,9 +284,9 @@ public static class Reader
         }
         m=Rx(l,@"^(\d{1,3})% increased (?:(?:Physical|Fire|Cold|Lightning|Chaos) )?Thorns Damage$");
         if(m.Success){i.Add("Thorns %",N(m.Groups[1].Value));return true;}
-        m=Rx(l,@"^(\d{1,3})% (?:increased (Stun Recovery|Stun Threshold|Ailment Threshold)|reduced (Freeze|Shock|Ignite|Chill|Bleeding|Poison) Duration on you)$");
+        m=Rx(l,@"^(\d{1,3})% (increased|reduced) (?:(Stun Recovery|Stun Threshold|Ailment Threshold)|(Freeze|Shock|Ignite|Chill|Bleeding|Poison) Duration on you)$");
         if(m.Success){
-            i.Add((m.Groups[2].Success?m.Groups[2].Value:m.Groups[3].Value+" duration reduction").ToLowerInvariant()+" %",N(m.Groups[1].Value));return true;
+            i.Add((m.Groups[3].Success?m.Groups[3].Value:m.Groups[4].Value+" duration reduction").ToLowerInvariant()+" %",(m.Groups[3].Success?1:-1)*Sign(m)*N(m.Groups[1].Value));return true;
         }
         m=Rx(l,@"^(\d{1,3})% reduced Duration of Bleeding on You$");
         if(m.Success){i.Add("bleeding duration reduction %",N(m.Groups[1].Value));return true;}
@@ -287,9 +304,10 @@ public static class Reader
         if(m.Success){
             i.Add((m.Groups[2].Value.Equals("Mana",StringComparison.OrdinalIgnoreCase)?"Mana":"Life")+" on hit",N(m.Groups[1].Value));return true;
         }
-        m=Rx(l,@"^(\d{1,3})% (?:increased (Flask Charges gained|Charm Charges gained|Flask Effect Duration|Charm Effect Duration|Flask Life Recovery rate|Flask Mana Recovery rate)|reduced (Flask Charges used|Charm Charges used))$");
+        // Using fewer charges is the good side, so the two directions swap there.
+        m=Rx(l,@"^(\d{1,3})% (increased|reduced) (?:((?:Flask|Charm) Charges gained|(?:Flask|Charm) Effect Duration|Flask (?:Life|Mana) Recovery rate)|((?:Flask|Charm) Charges used))$");
         if(m.Success){
-            i.Add((m.Groups[2].Success?m.Groups[2]:m.Groups[3]).Value.ToLowerInvariant()+" %",N(m.Groups[1].Value));return true;
+            i.Add((m.Groups[3].Success?m.Groups[3]:m.Groups[4]).Value.ToLowerInvariant()+" %",(m.Groups[3].Success?1:-1)*Sign(m)*N(m.Groups[1].Value));return true;
         }
         m=Rx(l,@"^Has (\d) Charm Slots?$");
         if(m.Success){i.Add("Charm slots",N(m.Groups[1].Value));return true;}

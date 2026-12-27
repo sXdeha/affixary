@@ -38,6 +38,11 @@ public static partial class Words
     public static string AttributeGoal(string stat, int goal, int now, int level) => English
         ? $"Equip it once your {stat} is {goal}, " + (level > 0 ? $"it was {now} at Level {level}." : $"it is {now} now.")
         : $"{stat} değerin {goal} olunca tak, " + (level > 0 ? $"Level {level} kaydında {now}." : $"şu an {now}.");
+    // When the swap takes nothing away, what it needs and what is there say everything.
+    public static string AttributeNeed(string who, int need, string stat, double left, int goal, int now, int level, bool more = false) => level == 0 && left == now && need > now
+        // more: it works today, and the new item is what asks for more.
+        ? English ? $"{who} {(more ? "would need" : "needs")} {need} {stat}, you have {now}." : $"{who} için {need} {stat} {(more ? "gerekecek" : "gerekiyor")}, sende {now} var."
+        : AttributeShort(who, need, stat, left) + " " + AttributeGoal(stat, goal, now, level);
     // 1.22.1. An item that is better but cannot be worn today: what is missing, and what to do with it until then.
     // Attributes come from a few passives, so a small gap closes by itself. A large one is only worth the room.
     public static string NotYet((string Key, int Need, int? Have)[] missing, int level, string without) {
@@ -58,7 +63,10 @@ public static partial class Words
         string One(Halt h) => h.Who.Length == 1 ? AttributeShort(h.Who[0], h.Need, ChatDraft.StatName(h.Key), h.Left) : string.Format(Culture, English
             ? "{0} need up to {1} {2}, {3:0} would be left." : "{0} için {1} {2} gerekiyor, {3:0} kalıyor.", Who(h), h.Need, ChatDraft.StatName(h.Key), h.Left);
         string text = string.Join(" ", halts.OrderByDescending(h => h.Skill).ThenByDescending(h => h.Need - h.Left).Select(One));
-        if (halts.Count == 1) return text + " " + AttributeGoal(ChatDraft.StatName(halts[0].Key), (int)Math.Ceiling(halts[0].Total + halts[0].Need - halts[0].Left), halts[0].Recorded, level);
+        if (halts.Count == 1) {
+            var h = halts[0]; int goal = (int)Math.Ceiling(h.Total + h.Need - h.Left);
+            return h.Who.Length == 1 ? AttributeNeed(h.Who[0], h.Need, ChatDraft.StatName(h.Key), h.Left, goal, h.Recorded, level, true) : text + " " + AttributeGoal(ChatDraft.StatName(h.Key), goal, h.Recorded, level);
+        }
         string get = And(halts.GroupBy(h => h.Key).Select(g => (g.Key, Most: Math.Ceiling(g.Max(h => h.Need - h.Left)))).OrderByDescending(g => g.Most).Select(g => $"{g.Most:0} {ChatDraft.StatName(g.Key)}"));
         return text + (English ? $" Get {get} elsewhere first." : $" Önce başka yerden {get} bul.");
     }
@@ -114,6 +122,45 @@ public static partial class Words
     public static string WrongCallTitle(int n) => (English ? "Verdicts you marked as wrong" : "Yanlış dediğin kararlar") + (n > 0 ? "  ·  " + n : "");
     public static string WrongCallNote => English ? "The record stays on this computer and is never sent." : "Kayıt bu bilgisayarda kalır, hiçbir yere gönderilmez.";
     public static string HandFalls(string name) => English ? $"It needs both hands, so {name} comes off too." : $"İki elle tutuluyor, Off Hand'deki {name} çıkar.";
+    // Why another item goes with this swap: a weapon for both hands, or a rule that closes a slot.
+    public static string Falls(Profile p, Item next, string slot, string name) => Rules.Closes(next, slot) switch {
+        "" => HandFalls(name),
+        _ => English ? $"{name} cannot be worn with it." : $"{name} bununla takılamaz." };
+    // What the headline of the card names when two items come off for one.
+    public static string WearingBoth(Item next, string slot, string main, string off) => WearingNow(Rules.Closes(next, slot) switch {
+        "" => English ? "Both hands" : "İki el", "Body" => slot, _ => English ? "Both rings" : "İki yüzük" }, main + ", " + off);
+    // Effects that are no number. A line that forbids something arrives with the item, so it is new on the side of the losses as well.
+    public static string OtherEffects => English ? "Other effects" : "Diğer etkiler";
+    public static string EffectChange(string line, bool gain) => gain || Rules.Costs(line) ? English ? "New" : "Yeni" : English ? "Lost" : "Gider";
+    public static string SlotIsClosed(string owner, string slot, string next) => English
+        ? $"{owner} allows no {(slot == "Body" ? "Body Armour" : "second ring")}. Take it off first to wear {next}."
+        : $"{owner} takılıyken {(slot == "Body" ? "Body Armour" : "ikinci yüzük")} kullanılamıyor. {next} için önce onu çıkar.";
+    // Rules of an item that no other gear and no waiting can make up for.
+    public static string SkillsForbidden(string[] skills, string what) {
+        string names = string.Join(", ", skills.Take(3)) + (skills.Length > 3 ? English ? $" and {skills.Length - 3} more" : $" ve {skills.Length - 3} skill daha" : "");
+        string kind = what switch { "Warcries" => "Warcry", "Shield Skills" => "Shield Skill", _ => "Projectile Attack" };
+        return English ? $"It forbids {what}, so {names} would stop working." : $"{kind} kullanımını kapatır, {names} çalışmaz.";
+    }
+    public static string SpiritGone(string[] skills) {
+        string names = string.Join(", ", skills.Take(3)) + (skills.Length > 3 ? English ? $" and {skills.Length - 3} more" : $" ve {skills.Length - 3} skill daha" : "");
+        return English ? $"It takes all your Spirit, so {names} would turn off." : $"Bütün Spirit'i götürür, {names} kapanır.";
+    }
+    // Skills that only work with other weapons than the new one.
+    public static string WrongWeapon((string Skill, string[] Weapons)[] skills, string kind) {
+        static string Name(string k) => k switch { "Great mace" => "Mace", "Great sword" => "Sword", "Great axe" => "Axe", "Buckler" => "Shield", _ => k };
+        string names = string.Join(", ", skills.Take(3).Select(s => s.Skill)) + (skills.Length > 3 ? English ? $" and {skills.Length - 3} more" : $" ve {skills.Length - 3} skill daha" : "");
+        string[][] of = skills.Select(s => s.Weapons.Select(Name).Distinct().ToArray()).ToArray();
+        // One weapon is named, a long list is not. The great and the small mace have one name here, so the new kind must not be among them.
+        if (of.All(w => w.Length == 1 && w[0] == of[0][0]) && Name(kind) != of[0][0])
+            return English ? $"{names} {(skills.Length == 1 ? "only works" : "only work")} with a {of[0][0]}." : $"{names} yalnız {of[0][0]} ile çalışır.";
+        string with = kind switch { "Great mace" => "Two Hand Mace", "Great sword" => "Two Hand Sword", "Great axe" => "Two Hand Axe", "Mace" or "Sword" or "Axe" => "One Hand " + kind, _ => kind };
+        return English ? $"{names} {(skills.Length == 1 ? "does" : "do")} not work with a {with}." : $"{names}, {with} ile çalışmaz.";
+    }
+    public static string ForBuild(string kind) => English ? $"Fits {kind} builds." : $"{kind} build'lerine yarar.";
+    public static string ResistanceGone((string Name, int Now)[] rows) {
+        string names = rows.Length == 3 && rows.All(r => !r.Name.StartsWith("Chaos", StringComparison.Ordinal)) ? "Elemental" : string.Join(English ? " and " : " ve ", rows.Select(r => r.Name.Split(' ')[0])), now = string.Join(", ", rows.Select(r => r.Now).Distinct().Count() == 1 ? [English ? $"{rows[0].Now}%" : $"%{rows[0].Now}"] : rows.Select(r => English ? $"{r.Now}%" : $"%{r.Now}"));
+        return English ? $"It keeps your {names} Resistance at 0, now {now}." : $"{names} Resistance değerini 0'da tutar, şu an {now}.";
+    }
     public static string HandNeeds(string name, int need, string stat, double left) => string.Format(Culture, English
         ? "{0} needs {1} {2}, {3:0} would be left." : "{0} için {1} {2} gerekiyor, {3:0} kalır.", name, need, stat, left);
     // The small panel after a gem was copied.

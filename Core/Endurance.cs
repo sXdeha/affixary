@@ -14,7 +14,7 @@ public sealed record Endurance(string Key,double Before,double After) {
     const System.Text.RegularExpressions.RegexOptions Any=System.Text.RegularExpressions.RegexOptions.IgnoreCase|System.Text.RegularExpressions.RegexOptions.CultureInvariant;
     // An unread line with one of these words may move the result in a way nobody can calculate.
     static readonly System.Text.RegularExpressions.Regex Unsure=new(@"\b(?:Life|Energy Shield|damage taken|converted|equipped|bonus(?:es)?|modifiers?|doubled?|effects?|passives?|socketed|instead|equal|reflects?)\b",Any);
-    static bool Clear(Item i)=>!i.Unidentified && i.Grants.Count==0 && !i.Unknown.Any(l=>Unsure.IsMatch(l) && Inherent.Of(l) is "" or "Str");
+    static bool Clear(Item i)=>!i.Unidentified && i.Grants.Count==0 && !i.Unknown.Any(l=>!Rules.Plain(Reader.Clean(l)) && Unsure.IsMatch(l) && Inherent.Of(l) is "" or "Str");
 
     // Life and Energy Shield now. A confirmed swap drops them from the sheet, the carried values are an estimate since then.
     public static (double Life,double Shield)? Pool(Profile p){
@@ -28,6 +28,7 @@ public sealed record Endurance(string Key,double Before,double After) {
     internal static double? Scale(Profile p,double shield){
         double gear=0;
         foreach(string slot in LiveBuild.SlotsFor(p)){
+            if(Rules.ClosedBy(p,slot)!=null)continue;
             if(p.Sources.GetValueOrDefault(slot)==AutoGear.Drop || p.Held.Any(h=>h.Slot==slot))return null;
             if(p.ReadSlot(slot) is Item item){if(item.Unidentified)return null;gear+=item["ES"];}
             else if(!slot.StartsWith("Off ",StringComparison.Ordinal))return null;
@@ -72,7 +73,7 @@ public sealed record Endurance(string Key,double Before,double After) {
         Item? worn=same?next:null;
         if(!same && !SwapTotal.Swaps(p,next,slot,out worn) || worn==null || Pool(p) is not {} now)return [];
         // Old numbers say too little about a character that has grown since.
-        if(p.SheetAt==null || p.EffectiveLevel-p.SheetLevel is <0 or >5)return [];
+        if(p.SheetAt==null || p.EffectiveLevel-p.SheetLevel is <0 or >5 || !same && Rules.Mirrored(p,slot))return [];
         var other=same?null:HandSwap.Falls(p,next!,slot);
         if(Swapped(p,now,next!,worn!,other) is not {} then)return [];
         var unclear=SheetEffect.Unclear(next!);unclear.UnionWith(SheetEffect.Unclear(worn!));

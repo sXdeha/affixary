@@ -33,8 +33,11 @@ internal static class Loadout {
                     var projected=SwapProjection.For(p,row.Slot,next);
                     // A hand that is not free is the first thing to say.
                     if(HandSwap.Taken(p,next,row.Slot) is {Length:>0} taken)blocker=taken;
+                    // What nothing makes up for comes before a hole that other gear can close, or the card would send the player to fill it for nothing.
+                    else if(Rules.Final(p,next,row.Slot) is {Length:>0} final)blocker=final;
                     else if(projected.Guard!="" && !(projected.Unsure && row.Certainty!=null))blocker=projected.Guard;
-                    else blocker=HandSwap.Guard(p,next,row.Slot);
+                    else if(HandSwap.Guard(p,next,row.Slot) is {Length:>0} hands)blocker=hands;
+                    else blocker=Rules.Guard(p,next,row.Slot);
                 }
             }
             if(blocker!="")rows[n]=row with{Verdict="KONTROL",Evidence=Evidence.Missing,Reason=blocker,LocalGuard=blocker,ProtectFromSale=row.Verdict is "SAT" or "PARÇALA",TopPick=false};
@@ -55,18 +58,22 @@ internal static class Loadout {
         bool firm=rows.All(r=>r.Certainty!=null);
         var next=rows.ToDictionary(r=>r.Slot,r=>items[r.Candidate-1]);
         // A new weapon for both hands empties the other one, also when that hand was to get something new.
-        string main="Main "+p.Set,off="Off "+p.Set;Item? falls=null;
+        string main="Main "+p.Set,off="Off "+p.Set;var gone=new Dictionary<string,Item>();
         if(next.TryGetValue(main,out var weapon)){
-            falls=HandSwap.Falls(p,weapon,main);
             if(next.TryGetValue(off,out var second) && !HandSwap.Together(weapon.Kind,second.Kind))return Words.HandIsTaken(weapon.Name,second.Name);
-            if(next.ContainsKey(off))falls=null;
         }
-        double Change(string key)=>next.Sum(pair=>pair.Value[key]-p.ReadSlot(pair.Key)![key])-(falls?[key]??0);
-        var planned=LiveBuild.SlotsFor(p).Where(s=>falls==null || s!=off).Select(s=>next.GetValueOrDefault(s)??p.ReadSlot(s)).OfType<Item>().ToArray();
+        foreach(var (slot,item) in next){
+            // Two finds can close a slot for each other as well.
+            if(Rules.Closes(item,slot) is {Length:>0} closed && next.TryGetValue(closed,out var shut))return Words.SlotIsClosed(item.Name,closed,shut.Name);
+            if(HandSwap.Falls(p,item,slot) is Item other && HandSwap.Freed(p,item,slot) is var freed && !next.ContainsKey(freed))gone[freed]=other;
+        }
+        if(Fit.Stops(p,next,gone.Keys) is {Length:>0} idle)return Words.WrongWeapon(idle,(next.GetValueOrDefault(main)??next.GetValueOrDefault(off))!.Kind);
+        double Change(string key)=>next.Sum(pair=>Rules.Own(p,pair.Value,pair.Key,key)-Rules.Own(p,p.ReadSlot(pair.Key),pair.Key,key))-gone.Values.Sum(i=>i[key]);
+        var planned=LiveBuild.SlotsFor(p).Where(s=>!gone.ContainsKey(s) && Rules.ClosedBy(p,s)==null).Select(s=>next.GetValueOrDefault(s)??p.ReadSlot(s)).OfType<Item>().ToArray();
         var halts=new List<Halt>();
         foreach(var key in Item.Attr){
             double difference=Change(key);
-            bool changed=falls?[key]>0 || next.Any(pair=>pair.Value[key]!=p.ReadSlot(pair.Key)![key] ||
+            bool changed=gone.Values.Any(i=>i[key]>0) || difference!=0 || next.Any(pair=>pair.Value[key]!=p.ReadSlot(pair.Key)![key] ||
                 pair.Value.Needs.GetValueOrDefault(key)!=p.ReadSlot(pair.Key)!.Needs.GetValueOrDefault(key));
             if(!changed)continue;
             string stat=ChatDraft.StatName(key);

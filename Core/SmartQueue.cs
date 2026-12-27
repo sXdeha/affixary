@@ -184,6 +184,8 @@ public static class BatchPrompt {
         var slot=slots[0];
         if(p.At(slot) is not Item current || current.Unidentified || p.Sources.GetValueOrDefault(slot)==AutoGear.Drop)
             return Check(Words.CopyEquippedGearToVerify(slot));
+        // A slot that nothing fits into is the first thing to say.
+        if(HandSwap.Taken(p,item,slot) is {Length:>0} taken)return Check(taken);
         // Without a recorded level the requirement is written on the card, it does not turn a two sided verdict around.
         if(item.Level>(p.EffectiveLevel>0?p.EffectiveLevel:current.Level) && !(p.EffectiveLevel==0 && row.Certainty!=null))
             return Check(Words.RequiresLevelVerifyCharacterLevel(item.Name,item.Level));
@@ -195,7 +197,7 @@ public static class BatchPrompt {
         if(firm && attrUnverified && Item.Attr.Any(k=>ResistanceRisk.Known(p,k)))attrUnverified=false;
         var halts=new List<Halt>();
         foreach(string key in Item.Attr){
-            var delta=item[key]-current[key];
+            double own=Rules.Own(p,current,slot,key),delta=Rules.Own(p,item,slot,key)-own;
             int need=item.Needs.GetValueOrDefault(key);
             if(delta>=0 && need<=current.Needs.GetValueOrDefault(key))continue;
             string name=ChatDraft.StatName(key);
@@ -206,23 +208,22 @@ public static class BatchPrompt {
             int recorded=total;
             if(firm)total=ItemFacts.Total(p,item,key,recorded);
             // The value on the character sheet from which the swap works, while the worn item is still on.
-            string Short(string who,int wants,double left)=>Words.AttributeShort(who,wants,name,left)+" "+
-                Words.AttributeGoal(name,(int)Math.Ceiling(total+wants-left),recorded,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0);
-            if(need>total-current[key])return Check(Short(item.Name,need,total-current[key]));
+            string Short(string who,int wants,double left)=>Words.AttributeNeed(who,wants,name,left,(int)Math.Ceiling(total+wants-left),recorded,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0);
+            if(need>total-own)return Check(Short(item.Name,need,total-own));
             if(delta>=0)continue;
-            string? emptied=HandSwap.Falls(p,item,slot)!=null?p.Partner(slot):null;
-            halts.AddRange(Halt.Of(p,key,total,recorded,total+delta,LiveBuild.SlotsFor(p).Where(s=>s!=slot && s!=emptied).Select(s=>p.ReadSlot(s)).OfType<Item>()));
+            string? emptied=HandSwap.Falls(p,item,slot)!=null?HandSwap.Freed(p,item,slot):null;
+            halts.AddRange(Halt.Of(p,key,total,recorded,total+delta,LiveBuild.SlotsFor(p).Where(s=>s!=slot && s!=emptied && Rules.ClosedBy(p,s)==null).Select(s=>p.ReadSlot(s)).OfType<Item>(),item));
         }
         if(halts.Count>0)return Check(Words.Halted(halts,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0));
         foreach(string key in Item.Res)
-            if(item[key]<current[key]){
+            if(Rules.Own(p,item,slot,key)-Rules.Own(p,current,slot,key) is <0 and var less){
                 if(!ResistanceRisk.Known(p,key)){
                     if(firm)continue;
                     return Check(Words.ConfirmUncappedBeforeChanging(slot,ChatDraft.StatName(key)));
                 }
                 // A confirmed sheet is judged in SwapProjection, after requirements.
-                int total=p.Totals[key],after=(int)Math.Floor(total+item[key]-current[key]);
-                if(p.Estimated && ResistanceRisk.Loses(p,total,after,!firm) && !ResistanceRisk.Shifted(p,key,k=>item[k]-current[k]))return Check(ResistanceRisk.Describe(p,key,total,after,reserve:!firm));
+                int total=p.Totals[key],after=(int)Math.Floor(total+less);
+                if(p.Estimated && ResistanceRisk.Loses(p,total,after,!firm) && !ResistanceRisk.Shifted(p,key,k=>Rules.Own(p,item,slot,k)-Rules.Own(p,current,slot,k)))return Check(ResistanceRisk.Describe(p,key,total,after,reserve:!firm));
             }
         if(row.Gains=="?" || row.Losses=="?")return Check(Words.UnverifiedGainsOrLossesFor(slot));
         target=slot;
