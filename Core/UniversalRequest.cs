@@ -122,8 +122,7 @@ public sealed class UniversalRequest {
     }
     // The item alone stays off. With the other find the hole is closed, and the model agreed to that.
     // A plan, a weapon for both hands and a Unique the guide needs do not change by waiting.
-    static bool Wearable(Profile p,Item item,string slot)=>BuildFit.Matches(p,item) && HandSwap.Taken(p,item,slot) is not {Length:>0} && Rules.Final(p,item,slot)=="" &&
-        !(p.ReadSlot(slot) is Item worn && BuildProgress.Needed(p,worn));
+    static bool Wearable(Profile p,Item item,string slot)=>BuildFit.Matches(p,item) && Loadout.Lasting(p,item,slot)=="";
     LootReply Joined(Profile p,LootReply row){
         row=row with{Tried=Tried};
         if(row is {Verdict:"TAK",LocalGuard:null})return row with{With=Later};
@@ -242,7 +241,7 @@ public sealed class UniversalRequest {
                 if(conflict==null && code!="KONTROL" && (item.Unidentified || condition=="?" ||
                     (code is "TAK" or "KORU" or "SAT" or "BUY" or "TEMP" or "VALUE" && lacking) ||
                     (code=="SAT" && (gains=="?" || losses=="?")) ||
-                    (code is "SAT" or "TAK" && p.Gear.ContainsValue(item.Raw))))conflict="reply_conflict_lacking";
+                    (code is "SAT" or "TAK" && Rules.Wears(p,item))))conflict="reply_conflict_lacking";
                 if(lacking){gains=losses="?";}
                 // The application wrote the numbers of a decision model itself, and they may include the other hand.
                 else if(conflict==null && !Choice && (Conflicts(gains,item,old!,1) || Conflicts(losses,item,old!,-1)))conflict="reply_conflict_delta";
@@ -284,6 +283,8 @@ public sealed class UniversalRequest {
                     // The answer is wear it or leave it. A swap the guards stopped is left, with the guard's reason.
                     bool left=validated[j].Verdict=="KONTROL" && !pick.NeedsGear && !Items[row.Candidate-1].Unidentified;
                     string? guard=row.LocalGuard;
+                    // The slot is empty because another item closes it. Nothing was compared, so there is a reason and no verdict.
+                    if(guard==null && left && HandSwap.Taken(p,Items[row.Candidate-1],source.Slot) is {Length:>0} taken){guard=taken;left=false;}
                     // Two rings or two weapons: say that the other one was tried as well.
                     if(guard!=null && SlotsFor(p,Items[row.Candidate-1]).FirstOrDefault(s=>s!=source.Slot && SlotChoice.Obstacle(p,Items[row.Candidate-1],s)!="") is string second)
                         guard+=" "+Words.SecondSlotToo(second);

@@ -86,7 +86,7 @@ public static class DecisionModel {
             if(Fit.Context(p,item,slot,true) is {Length:>0} fit)text+="\n"+fit;
         }
         // The other hand is empty because of the weapon. As unknown it would ask for a check first.
-        if(other!=null)text=string.Join('\n',text.Split('\n').Where(l=>l.TrimEnd()!=$"Equipped {HandSwap.Freed(p,item,slot)} unknown.").Select(l=>l.TrimEnd()=="Off Hand unknown."?"Off Hand empty, the weapon holds both hands.":l))+"\n"+HandSwap.Back(p,item,slot);
+        if(other!=null)text=string.Join('\n',text.Split('\n').Where(l=>l.TrimEnd()!=$"Equipped {HandSwap.Freed(p,item,slot)} unknown.").Select(l=>l.TrimEnd()=="Off Hand unknown."&& HandSwap.Freed(p,item,slot).StartsWith("Off",StringComparison.Ordinal)?"Off Hand empty, the weapon holds both hands.":l))+"\n"+HandSwap.Back(p,item,slot);
         // With an empty other hand there is only one slot to speak of.
         return Body(model,twin,[worn],text,slotless:other!=null);
     }
@@ -158,6 +158,8 @@ public static class DecisionModel {
         for(int i=0;i<rows.Length;i++){
             var row=rows[i];
             if(row.Moved && Takes(row.Code) && !SlotChoice.Holds(p,row.Item,row.Slot))rows[i]=row=row with{Code=row.Item.Vendor?"PASS":"KEEP"};
+            // The very item from a slot that another one closes. There is nothing to compare, the guard says what to take off.
+            if(Shut(p,row)){rows[i]=row with{Code=row.Item.Vendor?"BUY":"EQUIP"};continue;}
             if(row.Item.Vendor || request.Pairs==null || p.ReadSlot(row.Slot) is not Item worn)continue;
             string key=PairMemory.Key(p,row.Item,worn,row.Slot);
             double yes;
@@ -173,7 +175,7 @@ public static class DecisionModel {
         for(int i=0;i<rows.Length;i++){
             var row=rows[i];
             bool lost=Dominance.Of(row.Item,p.ReadSlot(row.Slot))<0;
-            if(Takes(row.Code) && !lost || row.Item.Vendor || p.Gear.ContainsValue(row.Item.Raw))continue;
+            if(Takes(row.Code) && !lost || row.Item.Vendor || Rules.Wears(p,row.Item) || Shut(p,row))continue;
             var wins=UniversalRequest.SlotsFor(p,row.Item).Where(s=>!Lacking(p,s) && Dominance.Wins(p,row.Item,s)).OrderByDescending(s=>s==row.Slot).ToArray();
             // A slot where nothing speaks against it comes first. Without one the card of the asked slot names the obstacle.
             string? free=wins.FirstOrDefault(s=>SlotChoice.Obstacle(p,row.Item,s)=="")??wins.FirstOrDefault(s=>s==row.Slot);
@@ -181,10 +183,12 @@ public static class DecisionModel {
         }
         // The other way round as well: neither answer can make an item better that has no better line in the slot it was compared with.
         for(int i=0;i<rows.Length;i++)
-            if(!p.Gear.ContainsValue(rows[i].Item.Raw) && Dominance.Of(rows[i].Item,p.ReadSlot(rows[i].Slot))<0 && (Takes(rows[i].Code) || !rows[i].Item.Vendor))
+            if(!Rules.Wears(p,rows[i].Item) && !Shut(p,rows[i]) && Dominance.Of(rows[i].Item,p.ReadSlot(rows[i].Slot))<0 && (Takes(rows[i].Code) || !rows[i].Item.Vendor))
                 rows[i]=rows[i] with{Code=rows[i].Item.Vendor?"PASS":"KEEP",Counted=true};
         // Questions cannot see each other. Two items for one slot are settled by the local score.
-        foreach(var group in rows.Where(r=>Takes(r.Code)).GroupBy(r=>r.Slot).Where(g=>g.Count()>1).ToArray()){
+        // Only among those that can be worn today. One that is stopped keeps its own answer and takes nothing from the others.
+        bool Free(Choice r)=>Lacking(p,r.Slot) || !Rules.Wears(p,r.Item) && ItemFacts.Short(p,r.Item,r.Slot).Length==0 && SlotChoice.Obstacle(p,r.Item,r.Slot)=="";
+        foreach(var group in rows.Where(r=>Takes(r.Code)).GroupBy(r=>r.Slot).Where(g=>g.Count()>1).Select(g=>g.Where(Free).ToArray()).Where(g=>g.Length>1).ToArray()){
             var best=group.MaxBy(r=>Compare.All(p,r.Item).FirstOrDefault(x=>x.Slot==r.Slot)?.Fit??0)!;
             foreach(var other in group.Where(r=>!ReferenceEquals(r,best)))
                 rows[Array.IndexOf(rows,other)]=other with{Code=other.Item.Vendor?"PASS":"KEEP",Better=best.Item.Name};
@@ -195,14 +199,17 @@ public static class DecisionModel {
         for(int i=0;i<rows.Length;i++){
             var row=rows[i];
             // The options cannot say what the application already knows. Without a recorded item there is nothing to compare.
-            bool lacking=Lacking(p,row.Slot),held=p.Gear.ContainsValue(row.Item.Raw);
+            bool lacking=Lacking(p,row.Slot),held=Rules.Wears(p,row.Item);
+            // An empty slot that another item closes is as it should be, so nothing is missing there.
+            string taken=lacking?HandSwap.Taken(p,row.Item,row.Slot):"";
             string code=lacking || row.Item.Unidentified?"CHECK":held && !row.Item.Vendor?"KEEP":row.Code;
             var missing=lacking?[]:ItemFacts.Short(p,row.Item,row.Slot);
             string need=string.Join(", ",missing.Select(m=>ChatDraft.StatName(m.Key)+" "+m.Need));
             // Better, but it cannot be worn yet.
-            if(code=="EQUIP" && need!="")code="STASH";
-            string note=lacking?english?$"No {row.Slot} item is confirmed. Hover the one you wear and press Ctrl+C.":$"{row.Slot} için doğrulanmış takılı eşya yok. Üzerindekinin üstüne gelip Ctrl+C yap.":
-                code=="STASH" && need!=""?Words.NotYet(missing,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0,p.ReadSlot(row.Slot) is Item off && missing.Any(m=>off[m.Key]!=0)?off.Name:""):
+            if(code=="EQUIP" && need!="" && Loadout.Lasting(p,row.Item,row.Slot)=="")code="STASH";
+            string note=lacking?taken!=""?taken:Words.WornUnknown(row.Slot,
+                    !row.Item.Vendor && Slots.Shared(row.Slot) && row.Item is {Unidentified:false,Rarity:not "Unique",Unmet.Count:0} && !(p.EffectiveLevel>0 && row.Item.Level>p.EffectiveLevel)):
+                code=="STASH" && need!=""?Words.NotYet(missing,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0,p.ReadSlot(row.Slot) is Item off && missing.Any(m=>off[m.Key]!=0)?off.Name:"",BuildProgress.Needed(p,row.Item)):
                 Takes(code) && ItemFacts.Unchecked(p,row.Item,row.Slot) is {Length:>0} ask?english?$"Requires {ask}.":$"{ask} gerektiriyor.":
                 Takes(code) && !lacking && GemGrowth.Risk(p,row.Item,row.Slot) is {Length:>0} risk?risk:
                 Takes(code) && HandSwap.Falls(p,row.Item,row.Slot) is Item falls?Words.Falls(p,row.Item,row.Slot,falls.Name):
@@ -216,7 +223,7 @@ public static class DecisionModel {
                 (row.Certainty<Settled?UpgradePath.For(p,row.Item,row.Slot):null)??Disposal.For(row.Item,row.Trade,request.PreferGold) switch{{} d when d.Trade && Fit.Elsewhere(p,row.Item,row.Slot) is string other=>d with{Build=other},var d=>d}:null;
             // No line is lower, but what it has more of does not count for this build. The answer stands, and nothing is destroyed for it.
             if(way is {Upgrade:false} && Dominance.Of(row.Item,p.ReadSlot(row.Slot))>0){way=null;if(note=="")note=Words.NoWorseLine;}
-            picks[i]=new(row.Certainty,note,lacking,way,held && !lacking && !row.Item.Vendor,row.Counted);
+            picks[i]=new(row.Certainty,note,lacking && taken=="",way,held && !lacking && !row.Item.Vendor,row.Counted);
             var (gains,losses)=lacking?("?","?"):ItemFacts.Sides(row.Item,p.ReadSlot(row.Slot),HandSwap.Falls(p,row.Item,row.Slot),p,row.Slot);
             list.Add((Takes(code)?0:1,row.Certainty,new{n=i+1,name=row.Item.Name,slot=row.Slot,decision=code,
                 reason="-",gains,losses,conditions=code=="STASH"?need:"-"}));
@@ -225,6 +232,7 @@ public static class DecisionModel {
     }
     // An item the model turned down this clearly is not worth currency.
     const double Settled=.8;
+    static bool Shut(Profile p,Choice r)=>p.Gear.GetValueOrDefault(r.Slot)==r.Item.Raw && Rules.ClosedBy(p,r.Slot)!=null;
     static bool Lacking(Profile p,string slot)=>p.Sources.GetValueOrDefault(slot)==AutoGear.Drop || p.ReadSlot(slot) is not {Unidentified:false};
 
     // Optional and only after a click. The text explains a finished decision and cannot change it.
@@ -306,7 +314,7 @@ public static class DecisionModel {
         ("Chaos Damage","Chaos Damage"),("Fire Damage","Fire Damage|Elemental Damage"),("Cold Damage","Cold Damage|Elemental Damage"),("Lightning Damage","Lightning Damage|Elemental Damage"),("Spell Damage","Spell")}
         .Select(x=>(new System.Text.RegularExpressions.Regex(@"\b(?:"+x.Item1+@")\b",Loose),new System.Text.RegularExpressions.Regex(@"\b(?:"+x.Item2+")",Loose)))];
     // The class of the item names nothing it gives, "Body Armours" is no Armour.
-    static string Lines(Item i)=>System.Text.RegularExpressions.Regex.Replace(i.Raw,@"^(?:Item Class|Requires|Rarity):.*$","",System.Text.RegularExpressions.RegexOptions.Multiline);
+    static string Lines(Item i)=>System.Text.RegularExpressions.Regex.Replace(i.Sent,@"^(?:Item Class|Requires|Rarity):.*$","",System.Text.RegularExpressions.RegexOptions.Multiline);
     // What an explanation may speak of. A pair changes more than one slot, so nothing is held back there.
     public static Item?[] About(Profile p,Item item,LootReply reply)=>reply.With!=null || p.ReadSlot(reply.Slot) is not Item worn?[]:[item,worn,HandSwap.Falls(p,item,reply.Slot)];
     // Stats that come from one line each and are on both sides in the same amount. The swap changes nothing there.
@@ -391,7 +399,11 @@ public sealed class PairMemory {
         return JsonSerializer.Serialize(new{p.MemoryId,p.Class,p.Ascendancy,p.Set,p.PlanKey,p.Act,p.Focus,p.PrimarySkill,p.EffectiveLevel,p.Cap,slot,pair,
             guide=p.TargetBuild is {HasData:true} guide?guide.Digest():null,
             // What the rest of the character brings. A swap in this slot does not change it.
-            rest=LiveBuild.Keys.Where(p.Totals.ContainsKey).ToDictionary(k=>k,k=>p.Totals[k]-(int)(worn?[k]??0)),
+            rest=LiveBuild.Keys.Where(p.Totals.ContainsKey).ToDictionary(k=>k,k=>p.Totals[k]-(int)Rules.Own(p,worn,slot,k)),
+            // What else the question tells. A skill or a sheet that is newer than the answer makes it an old one.
+            skills=p.Skills.OrderBy(g=>g.Name,StringComparer.Ordinal).Select(Gem.Identity),p.SheetAt,spare=Fit.Spare(p),
+            // A guess that was confirmed since then can lift a requirement or close a slot.
+            p.PlanPending,guessed=LiveBuild.SlotsFor(p).Where(s=>s!=slot && p.Sources.GetValueOrDefault(s)==AutoGear.Drop),
             gear=LiveBuild.SlotsFor(p).Where(s=>s!=slot).Select(s=>p.Gear.GetValueOrDefault(s))});
     }
     public (string Winner,double Sure)? Find(string key)=>rows.TryGetValue(key,out var row)?row:null;
@@ -409,7 +421,7 @@ public static class ItemFacts {
         var list=new List<string>();
         bool known=item.Level==0 || p.EffectiveLevel>0;
         if(p.EffectiveLevel>0 && item.Level>p.EffectiveLevel)list.Add("Level "+item.Level);
-        foreach(var (key,need) in item.Needs){
+        foreach(var (key,need) in Rules.Asked(p,item,slot)){
             if(p.Estimated || !p.Totals.TryGetValue(key,out int total) || worn?.Unidentified==true)known=false;
             else if(need>total-Rules.Own(p,worn,slot,key))list.Add(ChatDraft.StatName(key)+" "+need);
         }
@@ -419,8 +431,10 @@ public static class ItemFacts {
     // and so does a requirement the game did not mark. An old record is never below that.
     internal static int Total(Profile p,Item item,string key,int recorded){
         if(p.SheetLevel>=p.EffectiveLevel)return recorded;
-        int worn=LiveBuild.SlotsFor(p).Where(s=>p.Sources.GetValueOrDefault(s)!=AutoGear.Drop).Select(s=>p.ReadSlot(s)).OfType<Item>()
-            .Select(i=>i.Needs.TryGetValue(key,out int need)?need+(int)i[key]:0).DefaultIfEmpty(0).Max();
+        var gear=Rules.InUse(p).Where(s=>p.Sources.GetValueOrDefault(s)!=AutoGear.Drop).Select(s=>p.ReadSlot(s)).OfType<Item>().ToArray();
+        // Gear that asks for nothing proves nothing.
+        if(gear.Any(Rules.FreeGear))return recorded;
+        int worn=gear.Select(i=>i.Needs.TryGetValue(key,out int need)?need+(int)i[key]:0).DefaultIfEmpty(0).Max();
         return Math.Max(recorded,Math.Max(worn,item.Unmet.Contains(key)?0:item.Needs.GetValueOrDefault(key)));
     }
     // What keeps the item from being worn today, with what the character has left for it. Have is null when nobody knows.
@@ -428,7 +442,7 @@ public static class ItemFacts {
         var worn=p.ReadSlot(slot);
         var list=new List<(string,int,int?)>();
         if(p.EffectiveLevel>0?item.Level>p.EffectiveLevel:item.Unmet.Contains("Level"))list.Add(("Level",item.Level,p.EffectiveLevel>0?p.EffectiveLevel:null));
-        foreach(var (key,need) in item.Needs){
+        foreach(var (key,need) in Rules.Asked(p,item,slot)){
             bool known=p.Totals.TryGetValue(key,out int recorded) && worn?.Unidentified!=true;
             int left=known?(int)(Total(p,item,key,recorded)-Rules.Own(p,worn,slot,key)):0;
             if(known && need>left)list.Add((key,need,left));
@@ -441,8 +455,9 @@ public static class ItemFacts {
     internal static string Unchecked(Profile p,Item item,string slot){
         var worn=p.ReadSlot(slot);
         IEnumerable<string> level=p.EffectiveLevel==0 && item.Level>(worn?.Level??0)?["Level "+item.Level]:[];
-        if(!p.Estimated && item.Needs.Keys.All(p.Totals.ContainsKey))return string.Join(", ",level);
-        return string.Join(", ",level.Concat(item.Needs.Where(x=>x.Value>(worn?.Needs.GetValueOrDefault(x.Key)??0) &&
+        var asked=Rules.Asked(p,item,slot);
+        if(!p.Estimated && asked.Keys.All(p.Totals.ContainsKey))return string.Join(", ",level);
+        return string.Join(", ",level.Concat(asked.Where(x=>x.Value>(worn?.Needs.GetValueOrDefault(x.Key)??0) &&
             !(p.Totals.TryGetValue(x.Key,out int total) && total-Rules.Own(p,worn,slot,x.Key)>=x.Value)).Select(x=>ChatDraft.StatName(x.Key)+" "+x.Value)));
     }
     internal static void Append(StringBuilder b,Profile p,Item item,string slot){

@@ -27,7 +27,7 @@ public static class Rules {
         NoSpiritLine=new(@"^You have no Spirit$",Any),ToEvasion=new(@"^Convert All Armour to Evasion Rating$",Any),
         NoMana=new(@"^Blood Magic$",Any),Battery=new(@"^Eldritch Battery$",Any),
         NoResistance=new(@"^You have no (Elemental|Fire|Cold|Lightning) Resistances?$|^(Chaos) Resistance is zero$",Any),
-        Needs=new(@"^Equipment and Skill Gems have (\d+)% increased Attribute Requirements$",Any),FreeGem=new(@"^Skill Gems have no Attribute Requirements$",Any),
+        Needs=new(@"^Equipment and Skill Gems have (\d+)% increased Attribute Requirements$",Any),FreeGem=new(@"^Skill Gems have no Attribute Requirements$",Any),FreeGearLine=new(@"^Equipment has no Attribute Requirements$",Any),
         NoSkill=new(@"^Cannot use (Projectile Attacks|Shield Skills|Warcries)$",Any),
         Socket=new(@"^(?<what>.+?) per Socket filled$",Any),Number=new(@"\d+(?:\.\d+)?",Any),
         // What takes something away. On the card it belongs to the losses of the item that has it.
@@ -63,6 +63,7 @@ public static class Rules {
         (new(@"^You cannot Sprint$",Any),(_,_)=>"no Sprinting between fights"),
         (NoBody,(_,_)=>"no Body Armour can be worn with it"),(NoRing,(_,_)=>"the other Ring slot stays unused"),
         (FreeGem,(_,_)=>"gems need no Strength, Dexterity or Intelligence while it is worn"),
+        (FreeGearLine,(_,_)=>"no worn item needs Strength, Dexterity or Intelligence while it is worn"),
         (Needs,(_,_)=>"every other item and gem asks for a quarter more Strength, Dexterity or Intelligence")];
     static string F(FormattableString text)=>text.ToString(CultureInfo.InvariantCulture);
 
@@ -84,12 +85,17 @@ public static class Rules {
     // The worn item that closes this slot, or null.
     internal static Item? ClosedBy(Profile p,string slot)=>LiveBuild.SlotsFor(p).Where(s=>s!=slot && Worn(p,s) && Closes(p.ReadSlot(s),s)==slot).Select(s=>p.ReadSlot(s)).FirstOrDefault();
 
+    // The slots that count today. An item in a closed one is only a record. Whatever adds up gear asks here.
+    internal static IEnumerable<string> InUse(Profile p)=>LiveBuild.SlotsFor(p).Where(s=>ClosedBy(p,s)==null);
+
     // What an item brings to an Attribute or a Resistance once its own rule is counted: a loss for every level, or the other ring.
     // Both numbers are exact, so requirements may rest on them.
     public static double Own(Profile p,Item? i,string slot,string key){
         if(i==null)return 0;
         double value=i[key];
-        if(slot.StartsWith("Ring ",StringComparison.Ordinal) && Worn(p,slot=="Ring L"?"Ring R":"Ring L") && p.ReadSlot(slot=="Ring L"?"Ring R":"Ring L") is {Unidentified:false} other){
+        if(slot.StartsWith("Ring ",StringComparison.Ordinal) && Worn(p,slot=="Ring L"?"Ring R":"Ring L") && p.ReadSlot(slot=="Ring L"?"Ring R":"Ring L") is {Unidentified:false} other &&
+            // Next to a ring that forbids the other one there is nothing to mirror.
+            (Has(other,Reflect) || Has(i,Reflect)) && !Has(i,NoRing) && !Has(other,NoRing)){
             if(Has(other,Reflect))value*=Has(i,Reflect)?1:2;
             else if(Has(i,Reflect))value+=other[key];
         }
@@ -99,7 +105,8 @@ public static class Rules {
     // True when Own holds all that this line does to a total. A mirror needs both rings on record.
     internal static bool Exact(Profile p,string line)=>Reflect.IsMatch(line) && new[]{"Ring L","Ring R"}.All(s=>Worn(p,s) && p.ReadSlot(s) is {Unidentified:false}) || p.EffectiveLevel>0 && PerLevel.IsMatch(line);
     // The ring on the other side copies this one, so every other value of it counts twice.
-    internal static bool Mirrored(Profile p,string slot)=>slot.StartsWith("Ring ",StringComparison.Ordinal) && Has(p.ReadSlot(slot=="Ring L"?"Ring R":"Ring L"),Reflect);
+    internal static bool Mirrored(Profile p,string slot)=>slot.StartsWith("Ring ",StringComparison.Ordinal) && Has(p.ReadSlot(slot=="Ring L"?"Ring R":"Ring L"),Reflect) && ClosedBy(p,slot=="Ring L"?"Ring R":"Ring L")==null;
+    internal static bool Mirrors(Item? i)=>Has(i,Reflect);
 
     // The character before or after a swap. The numbers of today belong to the first, the second is counted from there.
     internal sealed class World {
@@ -293,14 +300,22 @@ public static class Rules {
     }
     internal static bool EndsSpirit(Item i)=>Has(i,NoSpiritLine);
     internal static bool FreeGems(Item? i)=>Has(i,FreeGem);
+    internal static bool FreeGear(Item? i)=>Has(i,FreeGearLine);
+    // The gems ask for no Attributes, today or once the item is worn in this slot.
+    internal static bool GemsFree(Profile p,string slot="",Item? next=null)=>FreeGems(next) || InUse(p).Any(s=>s!=slot && FreeGems(p.ReadSlot(s)));
+    // The item is one the character already has on. A record in a slot another item closes is not worn.
+    internal static bool Wears(Profile p,Item item)=>p.Gear.Any(x=>x.Value==item.Raw && ClosedBy(p,x.Key)==null);
+    // The Attributes an item asks for once it is worn in this slot. Nothing next to a Unique that lifts the requirements.
+    public static IReadOnlyDictionary<string,int> Asked(Profile p,Item item,string slot)=>FreeGear(item) || InUse(p).Any(s=>s!=slot && Worn(p,s) && FreeGear(p.ReadSlot(s)))?nothing:item.Needs;
+    static readonly Dictionary<string,int> nothing=new();
     // The same, and what more Attributes would solve.
     internal static string Guard(Profile p,Item item,string slot){
         if(Final(p,item,slot) is {Length:>0} final)return final;
         double Raise(Item? i)=>1+Of(i,Needs).Sum(m=>double.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture))/100;
         if(Worlds(p,item,slot) is not var (before,after))return "";
         var worn=p.ReadSlot(slot)!;var falls=HandSwap.Falls(p,item,slot);
-        double more=Raise(item)/Raise(worn);bool bound=FreeGems(worn) && !FreeGems(item);
-        if(more<=1 && !bound)return "";
+        double more=Raise(item)/Raise(worn);bool bound=FreeGems(worn) && !FreeGems(item),gearBound=FreeGear(worn) && !after.Gear.Any(x=>FreeGear(x.Item));
+        if(more<=1 && !bound && !gearBound)return "";
         var halts=new List<Halt>();
         foreach(string key in Item.Attr){
             if(!ResistanceRisk.Known(p,key))continue;
@@ -309,8 +324,9 @@ public static class Rules {
             int Asks(int need)=>(int)Math.Ceiling(need*more);
             var gems=FreeGems(item)?[]:p.Skills.Where(g=>Asks(g.Required(key))>left && (bound || g.Required(key)<=total)).OrderByDescending(g=>g.Required(key)).ToArray();
             if(gems.Length>0)halts.Add(new([..gems.Select(g=>g.Name).Distinct()],true,key,Asks(gems[0].Required(key)),left,total,recorded));
-            if(more>1 && after.Gear.Where(x=>x.Slot!=slot && x.Item.Needs.TryGetValue(key,out int need) && Asks(need)>left-Own(p,x.Item,x.Slot,key)).Select(x=>x.Item).MaxBy(i=>i.Needs[key]) is Item gear)
-                halts.Add(new([gear.Name],false,key,Asks(gear.Needs[key]),left-gear[key],total,recorded));
+            if(more<=1 && !gearBound || after.Gear.Any(x=>FreeGear(x.Item)))continue;
+            var gear=after.Gear.Where(x=>x.Slot!=slot && x.Item.Needs.TryGetValue(key,out int need) && Asks(need)>left-Own(p,x.Item,x.Slot,key)).Select(x=>(x.Item.Name,Need:Asks(x.Item.Needs[key]),Left:left-Own(p,x.Item,x.Slot,key))).OrderByDescending(x=>x.Need-x.Left).ToArray();
+            if(gear.Length>0)halts.Add(new([..gear.Select(x=>x.Name).Distinct()],false,key,gear[0].Need,gear[0].Left,total,recorded));
         }
         return halts.Count==0?"":Words.Halted(halts,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0);
     }

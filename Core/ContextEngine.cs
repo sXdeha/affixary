@@ -42,13 +42,13 @@ internal static class ContextEngine {
             int same=-1;
             for(int n=0;n<items.Count;n++)if(items[n].Raw==item.Raw){same=n;break;}
             if(same>=0)b.AppendLine(Prompts.MatchesCandidate(same+1));
-            else b.AppendLine().AppendLine(item.Raw);
+            else b.AppendLine().AppendLine(item.Sent);
         }
         for(int n=0;n<items.Count;n++){
             var item=items[n];
             b.AppendLine(vendor?Prompts.VendorCost(n+1)+Prompts.VendorPrice(item.Price):
                 worn==null?Prompts.Candidate(n+1):Prompts.EquippedItem(worn));
-            b.AppendLine(item.Raw);
+            b.AppendLine(item.Sent);
             if(worn!=null)continue;
             foreach(string slot in Slots.For(item.Kind)){
                 if(!slots.Contains(slot)||!build.Worn.TryGetValue(slot,out var current)||current.Unidentified||item.Unidentified)continue;

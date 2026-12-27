@@ -43,7 +43,7 @@ public static class Inherent {
         if(item.Unidentified || p.ReadSlot(slot) is not {Unidentified:false} worn)yield break;
         foreach(var (key,gives) in new[]{("Int","Mana"),("Str","Life")}){
             bool next=Takes(item,key),now=Takes(worn,key);
-            if(next==now || !p.Totals.TryGetValue(key,out int total) || LiveBuild.SlotsFor(p).Any(s=>s!=slot && Takes(p.ReadSlot(s),key)))continue;
+            if(next==now || !p.Totals.TryGetValue(key,out int total) || Rules.InUse(p).Any(s=>s!=slot && Takes(p.ReadSlot(s),key)))continue;
             // The bonus that ends is the one of today, the one that returns is counted with the new item.
             int delta=next?-Each*total:Each*(int)(total+item[key]-worn[key]);
             if(delta!=0)yield return (gives,ChatDraft.StatName(key),delta);
@@ -72,12 +72,12 @@ public static class SpiritSense {
     // Without a sheet the most is what the campaign gives and what is worn. A passive can add to it, then the card only says less.
     const int Campaign=100;
     internal static bool Active(Profile p)=>Reserved(p)<=(p.Totals.TryGetValue("Spirit",out int total)?total:
-        Campaign+LiveBuild.SlotsFor(p).Where(s=>p.Sources.GetValueOrDefault(s)!=AutoGear.Drop).Sum(s=>p.ReadSlot(s)?["Spirit"]??0));
+        Campaign+Rules.InUse(p).Where(s=>p.Sources.GetValueOrDefault(s)!=AutoGear.Drop).Sum(s=>p.ReadSlot(s)?["Spirit"]??0));
     // The recorded gems that hold Spirit, when all of them can be on.
     internal static string[] On(Profile p)=>Active(p)?[..Held(p).Select(g=>g.Name).Distinct()]:[];
     internal static double Change(Profile p,Item item,string slot)=>item.Unidentified || p.ReadSlot(slot) is not {Unidentified:false} worn || p.Sources.GetValueOrDefault(slot)==AutoGear.Drop?0:
         // "You have no Spirit" takes more than the item shows.
-        Rules.Spirit(p,item,slot)??item["Spirit"]-worn["Spirit"];
+        Rules.Spirit(p,item,slot)??item["Spirit"]-worn["Spirit"]-(HandSwap.Falls(p,item,slot)?["Spirit"]??0);
     public static bool Rises(Profile p,Item item,string slot)=>Change(p,item,slot)>0;
     static string List(IReadOnlyList<string> names,bool en)=>names.Count<2?string.Concat(names):string.Join(", ",names.Take(names.Count-1))+(en?" and ":" ve ")+names[^1];
     // The line on the card. Empty when Spirit does not change enough to matter.
@@ -173,13 +173,14 @@ public static class HandSwap {
             if(!ResistanceRisk.Known(p,key))continue;
             int recorded=p.Totals[key],total=ItemFacts.Total(p,next,key,recorded);
             double own=Rules.Own(p,next,slot,key),after=total+own-Rules.Own(p,worn,slot,key)-other[key];
-            if(after>=total && next.Needs.GetValueOrDefault(key)<=after-own)continue;
-            if(next.Needs.GetValueOrDefault(key)>after-own){why=Words.HandNeeds(next.Name,next.Needs[key],ChatDraft.StatName(key),after-own);break;}
-            halts.AddRange(Halt.Of(p,key,total,recorded,after,LiveBuild.SlotsFor(p).Where(s=>s!=slot && s!=Freed(p,next,slot) && Rules.ClosedBy(p,s)==null).Select(s=>p.ReadSlot(s)).OfType<Item>(),next));
+            int need=Rules.Asked(p,next,slot).GetValueOrDefault(key);
+            if(after>=total && need<=after-own)continue;
+            if(need>after-own){why=Words.HandNeeds(next.Name,need,ChatDraft.StatName(key),after-own);break;}
+            halts.AddRange(Halt.Of(p,key,total,recorded,after,Rules.InUse(p).Where(s=>s!=slot && s!=Freed(p,next,slot)).Select(s=>p.ReadSlot(s)).OfType<Item>(),next));
         }
         if(why=="" && halts.Count>0)why=halts is [{Who.Length:1} only]?Words.HandNeeds(only.Who[0],only.Need,ChatDraft.StatName(only.Key),only.Left):Words.Halted(halts,0);
         if(why=="" && !p.Estimated)foreach(string key in Item.Res)
-            if(p.Totals.TryGetValue(key,out int total) && (int)Math.Floor(total+next[key]-worn[key]-other[key]) is var after && ResistanceRisk.Loses(p,total,after) && !ResistanceRisk.Shifted(p,key,k=>next[k]-worn[k]-other[k])){
+            if(p.Totals.TryGetValue(key,out int total) && (int)Math.Floor(total+Rules.Own(p,next,slot,key)-Rules.Own(p,worn,slot,key)-other[key]) is var after && ResistanceRisk.Loses(p,total,after) && !ResistanceRisk.Shifted(p,key,k=>Rules.Own(p,next,slot,k)-Rules.Own(p,worn,slot,k)-other[k])){
                 why=ResistanceRisk.Describe(p,key,total,after);break;
             }
         return why==""?"":Words.Falls(p,next,slot,other.Name)+" "+why;
@@ -245,7 +246,7 @@ public static class MoveSense {
     const string Key="Move %";
     public static string Context(Profile p,Item item,string slot){
         if(slot!="Boots" || item.Unidentified || p.ReadSlot(slot) is not {Unidentified:false} worn || item[Key]==worn[Key])return "";
-        double rest=LiveBuild.SlotsFor(p).Where(s=>s!=slot).Sum(s=>p.ReadSlot(s)?[Key]??0);
+        double rest=Rules.InUse(p).Where(s=>s!=slot).Sum(s=>p.ReadSlot(s)?[Key]??0);
         return string.Create(CultureInfo.InvariantCulture,$"Movement Speed Boots: {worn[Key]:0.#}% -> {item[Key]:0.#}%.")+(rest==0?" No other equipped item gives any.":"");
     }
 }
@@ -257,9 +258,10 @@ public sealed record Halt(string[] Who,bool Skill,string Key,int Need,double Lef
         // A gem that does not work today is not broken by the swap, and one that asks for nothing cannot be.
         var gems=Rules.FreeGems(next) || rest.Any(Rules.FreeGems)?[]:p.Skills.Where(g=>g.Required(key)>after && g.Required(key)<=total).OrderByDescending(g=>g.Required(key)).ToArray();
         if(gems.Length>0)yield return new([..gems.Select(g=>g.Name).Distinct()],true,key,gems[0].Required(key),after,total,recorded);
-        // The item whose requirement breaks, and what the player would have without its own bonus.
-        if(rest.Where(i=>i.Needs.TryGetValue(key,out int need) && need>after-i[key]).MaxBy(i=>i.Needs[key]+i[key]) is Item gear)
-            yield return new([gear.Name],false,key,gear.Needs[key],after-gear[key],total,recorded);
+        // Every item whose requirement breaks. The numbers are those of the one that lacks most, without its own bonus.
+        if(Rules.FreeGear(next) || rest.Any(Rules.FreeGear))yield break;
+        var gear=rest.Where(i=>i.Needs.TryGetValue(key,out int need) && need>after-i[key]).OrderByDescending(i=>i.Needs[key]+i[key]).ToArray();
+        if(gear.Length>0)yield return new([..gear.Select(i=>i.Name).Distinct()],false,key,gear[0].Needs[key],after-gear[0][key],total,recorded);
     }
 }
 

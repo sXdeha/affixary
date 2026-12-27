@@ -48,7 +48,7 @@ public sealed class SmartQueue {
         Paused=!success && waiting.Count>0;
     }
     public int RemoveWorn(Profile p){
-        int removed=waiting.RemoveAll(item=>!item.Vendor && LiveBuild.SlotsFor(p).Any(slot=>p.Gear.GetValueOrDefault(slot)==item.Raw && p.Sources.GetValueOrDefault(slot)!=AutoGear.Drop));
+        int removed=waiting.RemoveAll(item=>!item.Vendor && Rules.InUse(p).Any(slot=>p.Gear.GetValueOrDefault(slot)==item.Raw && p.Sources.GetValueOrDefault(slot)!=AutoGear.Drop));
         if(removed>0)retry=retry.Where(waiting.Contains).ToArray();
         if(waiting.Count==0)Paused=false;
         return removed;
@@ -149,7 +149,7 @@ public static class BatchPrompt {
         var item=items[row.Candidate-1];
         if(row.Name!=item.Name || row.Vendor!=item.Vendor)return Check(Words.ReplyDoesNotMatchThe);
         if(row.Verdict=="TAKILI"){
-            bool same=LiveBuild.SlotsFor(p).Any(s=>p.Gear.GetValueOrDefault(s)==item.Raw && p.Sources.GetValueOrDefault(s)!=AutoGear.Drop);
+            bool same=Rules.InUse(p).Any(s=>p.Gear.GetValueOrDefault(s)==item.Raw && p.Sources.GetValueOrDefault(s)!=AutoGear.Drop);
             return same?row with{Verdict="MATCH",Reason=Words.SameItemTextAsEquipped,Gains="",Losses=""}:
                 Check(Words.MatchUnverifiedCopyTheEquipped);
         }
@@ -184,11 +184,14 @@ public static class BatchPrompt {
         var slot=slots[0];
         if(p.At(slot) is not Item current || current.Unidentified || p.Sources.GetValueOrDefault(slot)==AutoGear.Drop)
             return Check(Words.CopyEquippedGearToVerify(slot));
-        // A slot that nothing fits into is the first thing to say.
-        if(HandSwap.Taken(p,item,slot) is {Length:>0} taken)return Check(taken);
+        // What stays an obstacle whatever the character gains is the first thing to say.
+        if(Loadout.Lasting(p,item,slot) is {Length:>0} lasting)return Check(lasting);
         // Without a recorded level the requirement is written on the card, it does not turn a two sided verdict around.
         if(item.Level>(p.EffectiveLevel>0?p.EffectiveLevel:current.Level) && !(p.EffectiveLevel==0 && row.Certainty!=null))
             return Check(Words.RequiresLevelVerifyCharacterLevel(item.Name,item.Level));
+        // The game marks what the character lacks, also when no value was ever typed in. Gold is not spent on such an offer.
+        if(item.Vendor && row.Certainty!=null && ItemFacts.Short(p,item,slot).Where(m=>m.Have==null).ToArray() is {Length:>0} marked)
+            return Check(Words.OfferNotMet(item.Name,[..marked.Select(m=>(m.Key,m.Need))]));
         bool attrUnverified=p.SheetDerived || p.SheetAt==null || p.SheetLevel>p.EffectiveLevel || LiveBuild.SlotsFor(p).Any(s=>p.Sources.GetValueOrDefault(s)==AutoGear.Drop);
         // A decision model gives a two sided verdict. Only a known obstacle may turn it around, a missing total may not.
         // Requirements that could not be checked are written on the card, see ItemFacts.Unchecked.
@@ -198,8 +201,8 @@ public static class BatchPrompt {
         var halts=new List<Halt>();
         foreach(string key in Item.Attr){
             double own=Rules.Own(p,current,slot,key),delta=Rules.Own(p,item,slot,key)-own;
-            int need=item.Needs.GetValueOrDefault(key);
-            if(delta>=0 && need<=current.Needs.GetValueOrDefault(key))continue;
+            int need=Rules.Asked(p,item,slot).GetValueOrDefault(key);
+            if(delta>=0 && need<=Rules.Asked(p,current,slot).GetValueOrDefault(key))continue;
             string name=ChatDraft.StatName(key);
             if(!p.Totals.TryGetValue(key,out int total) || attrUnverified){
                 if(firm)continue;
@@ -212,7 +215,7 @@ public static class BatchPrompt {
             if(need>total-own)return Check(Short(item.Name,need,total-own));
             if(delta>=0)continue;
             string? emptied=HandSwap.Falls(p,item,slot)!=null?HandSwap.Freed(p,item,slot):null;
-            halts.AddRange(Halt.Of(p,key,total,recorded,total+delta,LiveBuild.SlotsFor(p).Where(s=>s!=slot && s!=emptied && Rules.ClosedBy(p,s)==null).Select(s=>p.ReadSlot(s)).OfType<Item>(),item));
+            halts.AddRange(Halt.Of(p,key,total,recorded,total+delta,Rules.InUse(p).Where(s=>s!=slot && s!=emptied).Select(s=>p.ReadSlot(s)).OfType<Item>(),item));
         }
         if(halts.Count>0)return Check(Words.Halted(halts,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0));
         foreach(string key in Item.Res)

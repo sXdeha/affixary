@@ -97,7 +97,7 @@ public sealed partial class Profile
                 var unclear=SheetEffect.Unclear(old,this);unclear.UnionWith(SheetEffect.Unclear(item,this));
                 if(shut!=null)unclear.UnionWith(SheetEffect.Unclear(shut));
                 // Whether it is worn again is not known until it is copied.
-                if(open!=null)unclear.UnionWith(open.Stats.Keys);
+                if(open!=null){unclear.UnionWith(open.Stats.Keys);if(Rules.Mirrors(open))unclear.UnionWith(item.Stats.Keys);}
                 foreach(string key in Totals.Keys.ToArray()){
                     if(!unclear.Contains(key) && (Item.Attr.Contains(key)||Item.Res.Contains(key)))Totals[key]+=(int)(Rules.Own(this,item,slot,key)-Rules.Own(this,old,slot,key)-(shut?[key]??0));
                     else Totals.Remove(key);

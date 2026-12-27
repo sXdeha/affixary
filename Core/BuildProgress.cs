@@ -13,7 +13,8 @@ public sealed record BuildProgress(ProgressionState? Phase, string Goal, string[
     {
         if(guide.UniqueDependencies.Count==0)return [];
         var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach(var slot in LiveBuild.SlotsFor(p))
+        // A Unique in a closed slot does nothing for the build.
+        foreach(var slot in Rules.InUse(p))
             if(p.Sources.GetValueOrDefault(slot)!=AutoGear.Drop &&
                p.ReadSlot(slot) is {Rarity:"Unique",Unidentified:false} item)names.Add(item.Name);
         return guide.UniqueDependencies.Where(name=>!names.Contains(name)).ToArray();
@@ -26,13 +27,13 @@ public sealed record BuildProgress(ProgressionState? Phase, string Goal, string[
     internal static (int Total,string Owner,int Bonus) Requirement(Profile p,string key){
         int total=0,bonus=0;
         string owner="";
-        foreach(var skill in p.Skills){
+        if(!Rules.GemsFree(p))foreach(var skill in p.Skills){
             int need=skill.Required(key);
             if(need>total){total=need;owner=skill.Name;}
         }
-        foreach(var slot in LiveBuild.SlotsFor(p)){
+        foreach(var slot in Rules.InUse(p)){
             if(p.Sources.GetValueOrDefault(slot)==AutoGear.Drop || p.ReadSlot(slot) is not {Unidentified:false} item)continue;
-            int need=item.Needs.GetValueOrDefault(key);
+            int need=Rules.Asked(p,item,slot).GetValueOrDefault(key);
             if(need<=0 || need+item[key]<=total)continue;
             bonus=(int)item[key]; total=need+bonus;owner=item.Name;
         }
@@ -144,7 +145,9 @@ public sealed record SwapProjection(SheetChange[] Changes,string[] Unknown,strin
         // An unread line hides a resistance only when it speaks of resistances.
         bool hidden=old.Unknown.Concat(next.Unknown).Any(l=>l.Contains("Resist",StringComparison.OrdinalIgnoreCase));
         bool stale=p.Estimated;
-        double Swap(string key)=>Rules.Own(p,next,slot,key)-Rules.Own(p,old,slot,key);
+        // What leaves together with the worn item counts as well.
+        var falls=HandSwap.Falls(p,next,slot);
+        double Swap(string key)=>Rules.Own(p,next,slot,key)-Rules.Own(p,old,slot,key)-(falls?[key]??0);
         if(partial && !hidden && !stale)
             foreach(string key in Item.Res)
                 if(p.Totals.TryGetValue(key,out int now) && Swap(key)<0 && (int)Math.Floor(now+Swap(key)) is var left && ResistanceRisk.Loses(p,now,left) && !ResistanceRisk.Shifted(p,key,Swap))

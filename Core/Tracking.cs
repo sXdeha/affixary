@@ -57,7 +57,7 @@ public sealed class DropAttempt(Profile profile,Item item,InventoryPoint origin,
     bool Allowed(string slot){
         if(!Slots.For(item.Kind).Contains(slot)||item.Unidentified || (profile.EffectiveLevel>0 && item.Level>profile.EffectiveLevel))return false;
         var old=profile.At(slot);
-        foreach(var (k,need) in item.Needs)
+        foreach(var (k,need) in Rules.Asked(profile,item,slot))
             if(profile.Totals.TryGetValue(k,out int total)&&total-(old?[k]??0)<need)return false;
         if(profile.Partner(slot) is string partner && profile.At(partner) is Item other){
             var main=slot.StartsWith("Main")?item:other;

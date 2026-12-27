@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.23.1
+
+- **An old answer no longer beats a new one.** Record a new skill or new character values and the same two items are judged again. Verdicts that relied on your second weapon set are dropped when that set changes.
+- **The Vertex works in both versions.** With "Equipment has no Attribute Requirements" your gear needs no attributes, and taking the helmet off names what would stop working.
+- **Uniques your guide needs are safe.** The app will not tell you to sell one, and it warns you when another item would close its slot.
+- **The Bringer of Rain costs Spirit too.** If your chest piece carried Spirit, the card says which buffs will not fit any more.
+- **The real obstacle comes first.** You are not told to wait for Strength when the item would turn off your buffs anyway. If two pieces of gear would stop working, both are named.
+- **An item you cannot wear no longer beats one you can.** With two finds for the same slot, or two offers at the vendor, the one that would switch off a skill stays out of the running.
+- **No gold for gear you cannot equip.** If the game marks a requirement as unmet, the vendor verdict is "Do not buy", even before you enter your character's values.
+- **Clearer numbers.** When a Unique closes a second slot, the card counts the Resistance of both items. When two pieces of gear lack an attribute, it says how much is missing.
+- **Nothing recorded yet?** The card now also tells you what to do if the slot is simply empty.
+- **Notes stay private.** The "Note:" line on an item, usually your price, is no longer sent to the AI.
+- **Kalandra's Touch** no longer doubles a ring that forbids a second one.
+
 ## 1.23.0
 
 - **It reads every Unique in the game.** All 470 of them and about 1,800 base types were run through the reader. Flails, bases without defences and dozens of lines it used to skip now count.

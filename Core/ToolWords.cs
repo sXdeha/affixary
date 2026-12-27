@@ -35,6 +35,17 @@ public static partial class Words
     // What an attribute is missing for, and the value on the character sheet that settles it. An older record says how old it is.
     public static string AttributeShort(string who, int need, string stat, double left) => string.Format(Culture, English
         ? "{0} needs {1} {2}, {3:0} would be left." : "{0} için {1} {2} gerekiyor, {3:0} kalıyor.", who, need, stat, left);
+    static string AttributeMore(string who, double more, string stat) => English
+        ? $"You need {more:0} more {stat} for {who}." : $"{who} için {more:0} {stat} daha gerekiyor.";
+    // The game marks the requirement as unmet and nobody knows the value itself.
+    public static string OfferNotMet(string who, (string Key, int Need)[] marked) {
+        string all = string.Join(English ? " and " : " ve ", marked.Select(m => m.Key == "Level" ? "Level " + m.Need : m.Need + " " + ChatDraft.StatName(m.Key)));
+        return English ? $"{who} needs {all}, you do not have that yet." : $"{who} için {all} gerekiyor, sende henüz o kadar yok.";
+    }
+    // Nothing confirmed in the slot. It may be empty as well, which only the player can see.
+    public static string WornUnknown(string slot, bool wear) => (English
+        ? $"If {slot} already holds an item, hover it and press Ctrl+C." : $"{slot} slotun doluysa takılı olanın üstüne gelip Ctrl+C yap.") +
+        (!wear ? "" : English ? " If it is empty, wear this one." : " Slot boşsa bunu tak.");
     public static string AttributeGoal(string stat, int goal, int now, int level) => English
         ? $"Equip it once your {stat} is {goal}, " + (level > 0 ? $"it was {now} at Level {level}." : $"it is {now} now.")
         : $"{stat} değerin {goal} olunca tak, " + (level > 0 ? $"Level {level} kaydında {now}." : $"şu an {now}.");
@@ -45,22 +56,24 @@ public static partial class Words
         : AttributeShort(who, need, stat, left) + " " + AttributeGoal(stat, goal, now, level);
     // 1.22.1. An item that is better but cannot be worn today: what is missing, and what to do with it until then.
     // Attributes come from a few passives, so a small gap closes by itself. A large one is only worth the room.
-    public static string NotYet((string Key, int Need, int? Have)[] missing, int level, string without) {
+    public static string NotYet((string Key, int Need, int? Have)[] missing, int level, string without, bool wanted = false) {
         bool one = missing.Length == 1;
         string all = string.Join(English ? " and " : " ve ", missing.Select(m => m.Key == "Level" ? "Level " + m.Need : m.Need + " " + ChatDraft.StatName(m.Key)));
         string have = !one || missing[0].Have is not int now ? "" : missing[0].Key == "Level" ? English ? $", you are {now}" : $", şu an {now}" :
             without != "" ? English ? $", you have {now} without {without}" : $", {without} çıkınca {now} kalıyor" :
             level > 0 ? English ? $", you had {now} at Level {level}" : $", Level {level} kaydında {now}" : English ? $", you have {now}" : $", sende {now} var";
         bool far = missing.Any(m => m.Have is int h && m.Need - h > (m.Key == "Level" ? 8 : 25));
-        return (English ? $"Needs {all}{have}. " : $"{all} gerekiyor{have}. ") + (far
+        return (English ? $"Needs {all}{have}. " : $"{all} gerekiyor{have}. ") + (wanted
+            ? English ? "Your guide requires it, so keep it." : "Rehberinde gerekli, sakla." : far
             ? English ? "That is far off, sell it if you need the room." : "Buna daha çok var, yer lazımsa sat."
             : English ? "Keep it until then." : "O zamana kadar sakla.");
     }
     // Everything that stops working, the skills first, and what has to come from elsewhere.
     public static string Halted(IReadOnlyList<Halt> halts, int level) {
         string And(IEnumerable<string> parts) { var a = parts.ToArray(); return a.Length < 2 ? string.Concat(a) : string.Join(", ", a[..^1]) + (English ? " and " : " ve ") + a[^1]; }
-        string Who(Halt h) => h.Who.Length <= 3 ? And(h.Who) : And([h.Who[0], h.Who[1], h.Who.Length - 2 + (English ? " more" : " skill daha")]);
-        string One(Halt h) => h.Who.Length == 1 ? AttributeShort(h.Who[0], h.Need, ChatDraft.StatName(h.Key), h.Left) : string.Format(Culture, English
+        string Who(Halt h) => h.Who.Length <= 3 ? And(h.Who) : And([h.Who[0], h.Who[1], h.Who.Length - 2 + (English ? " more" : h.Skill ? " skill daha" : " eşya daha")]);
+        // Several items ask for different values and each keeps its own bonus, so only what is missing holds for all of them.
+        string One(Halt h) => h.Who.Length > 1 && !h.Skill ? AttributeMore(Who(h), Math.Ceiling(h.Need - h.Left), ChatDraft.StatName(h.Key)) : h.Who.Length == 1 ? AttributeShort(h.Who[0], h.Need, ChatDraft.StatName(h.Key), h.Left) : string.Format(Culture, English
             ? "{0} need up to {1} {2}, {3:0} would be left." : "{0} için {1} {2} gerekiyor, {3:0} kalıyor.", Who(h), h.Need, ChatDraft.StatName(h.Key), h.Left);
         string text = string.Join(" ", halts.OrderByDescending(h => h.Skill).ThenByDescending(h => h.Need - h.Left).Select(One));
         if (halts.Count == 1) {

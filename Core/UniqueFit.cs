@@ -184,9 +184,13 @@ public static class Fit {
         string? Now(string s)=>p.Sources.GetValueOrDefault(s)==AutoGear.Drop?null:p.ReadSlot(s)?.Kind;
         return hands.Any(next.ContainsKey)?Stops(p,[..hands.Select(Now).OfType<string>()],[..hands.Select(s=>next.GetValueOrDefault(s)?.Kind??(gone.Contains(s)?null:Now(s))).OfType<string>()]):[];
     }
-    static (string Skill,string[] Weapons)[] Stops(Profile p,string[] now,string[] then){
+    // What the other weapon set holds. A verdict rests on it, so every key that says whether a verdict is still true has it as well.
+    internal static string[] Spare(Profile p){
         string other=p.Set=="I"?"II":"I";
-        string[] spare=[..new[]{"Main "+other,"Off "+other}.Where(s=>p.Sources.GetValueOrDefault(s)!=AutoGear.Drop).Select(s=>p.ReadSlot(s)?.Kind).OfType<string>()];
+        return [..new[]{"Main "+other,"Off "+other}.Where(s=>p.Sources.GetValueOrDefault(s)!=AutoGear.Drop).Select(s=>p.ReadSlot(s)?.Kind).OfType<string>()];
+    }
+    static (string Skill,string[] Weapons)[] Stops(Profile p,string[] now,string[] then){
+        string[] spare=Spare(p);
         return [..p.Skills.Where(g=>!g.Support).Select(g=>(g.Name,Of:GameLines.Weapons(g.Name))).Where(x=>x.Of.Length>0 && x.Of.Any(now.Contains) && !x.Of.Any(then.Contains) && !x.Of.Any(spare.Contains)).DistinctBy(x=>x.Name)];
     }
 }

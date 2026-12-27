@@ -18,6 +18,7 @@ public static class Evaluation {
         if(slots.Length!=1 || !Slots.Shared(slots[0]))return null;
         string slot=slots[0];
         if(!p.Gear.TryGetValue(slot,out string? raw) || p.Sources.GetValueOrDefault(slot)==AutoGear.Drop)return null;
+        if(raw==item.Raw && Rules.ClosedBy(p,slot)!=null)return null;
         if(raw==item.Raw)return Result("MATCH",Words.MatchesTheRecordedNoGear(slot));
         if(!legacy)return null;
         if(item.Rarity is not ("Magic" or "Rare") || item.Corrupt || item.Sockets!=0 || item.Unknown.Count!=0 ||
@@ -50,7 +51,8 @@ public static class Evaluation {
         var conflict=new HashSet<string>();
         for(int j=0;j<rows.Length;j++){
             var row=BatchPrompt.Verify(p,items,rows[j],out string slot) with {Slot=slot};
-            if(row.Verdict is "TAK" or "GİY" or "BUY" or "TEMP" or "VALUE" && row.Slot!="" && !seen.Add(row.Slot))
+            // An item that stays off takes no slot from the next one. It is told its own reason below.
+            if(row.Verdict is "TAK" or "GİY" or "BUY" or "TEMP" or "VALUE" && row.Slot!="" && rows.Length>1 && Loadout.Blocker(p,items[row.Candidate-1],row)=="" && !seen.Add(row.Slot))
                 conflict.Add(row.Slot);
             rows[j]=row;
         }

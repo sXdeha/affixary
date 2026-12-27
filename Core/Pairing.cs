@@ -31,12 +31,12 @@ public static class Pairing {
     static List<string> Harm(Profile p,(Item Item,string Slot)[] swaps){
         var harm=new List<string>();
         var falls=swaps.Where(x=>HandSwap.Falls(p,x.Item,x.Slot)!=null).Select(x=>HandSwap.Freed(p,x.Item,x.Slot)).ToArray();
-        var after=LiveBuild.SlotsFor(p).Where(s=>!falls.Contains(s)).Select(s=>(Item:swaps.FirstOrDefault(x=>x.Slot==s).Item??p.ReadSlot(s),New:swaps.Any(x=>x.Slot==s))).Where(x=>x.Item!=null).ToArray();
+        var after=Rules.InUse(p).Where(s=>!falls.Contains(s)).Select(s=>(Item:swaps.FirstOrDefault(x=>x.Slot==s).Item??p.ReadSlot(s),New:swaps.Any(x=>x.Slot==s))).Where(x=>x.Item!=null).ToArray();
         foreach(string key in Item.Attr){
             if(!p.Totals.TryGetValue(key,out int total))continue;
             double left=total+Change(p,key,swaps);
-            if(after.Any(x=>x.Item!.Needs.GetValueOrDefault(key) is >0 and var need && left-x.Item[key]<need && (x.New || total-x.Item[key]>=need)) ||
-                p.Skills.Any(g=>g.Required(key)>left && g.Required(key)<=total))harm.Add(key);
+            if(!after.Any(x=>Rules.FreeGear(x.Item)) && after.Any(x=>x.Item!.Needs.GetValueOrDefault(key) is >0 and var need && left-x.Item[key]<need && (x.New || total-x.Item[key]>=need)) ||
+                !after.Any(x=>Rules.FreeGems(x.Item)) && p.Skills.Any(g=>g.Required(key)>left && g.Required(key)<=total))harm.Add(key);
         }
         foreach(string key in Item.Res)
             if(p.Totals.TryGetValue(key,out int total) && Change(p,key,swaps)<0 && Math.Min(p.Cap,total+Change(p,key,swaps))<Math.Min(p.Cap,total))harm.Add(key);
@@ -55,14 +55,14 @@ public static class Pairing {
     // Nothing about either item may be open. A total that was never entered cannot be promised.
     static bool Told(Profile p,(Item Item,string Slot)[] swaps){
         foreach(var (item,slot) in swaps){
-            if(Worn(p,slot) is not Item old || item.Unidentified || item.Vendor || item.Raw==old.Raw || p.Gear.ContainsValue(item.Raw) || !BuildFit.Matches(p,item))return false;
+            if(Worn(p,slot) is not Item old || item.Unidentified || item.Vendor || item.Raw==old.Raw || Rules.Wears(p,item) || !BuildFit.Matches(p,item))return false;
             if(item.Level>(p.EffectiveLevel>0?p.EffectiveLevel:old.Level))return false;
             var falls=HandSwap.Falls(p,item,slot);
             // A rule that reaches into another slot is one swap too many to promise.
             if(Rules.Closes(item,slot)!="" || Rules.Closes(old,slot)!="" || Rules.Mirrored(p,slot))return false;
             if(falls?.Unidentified==true || SheetEffect.Unclear(item).Count+SheetEffect.Unclear(old).Count+(falls==null?0:SheetEffect.Unclear(falls).Count)>0)return false;
             foreach(string key in Item.Attr)
-                if(item.Needs.GetValueOrDefault(key)>old.Needs.GetValueOrDefault(key) && !p.Totals.ContainsKey(key))return false;
+                if(Rules.Asked(p,item,slot).GetValueOrDefault(key)>old.Needs.GetValueOrDefault(key) && !p.Totals.ContainsKey(key))return false;
         }
         foreach(string key in Item.Attr)if(Change(p,key,swaps)<0 && !p.Totals.ContainsKey(key))return false;
         foreach(string key in Item.Res)if(Change(p,key,swaps)<0 && !ResistanceRisk.Known(p,key))return false;

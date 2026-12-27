@@ -336,6 +336,10 @@ static class DecisionFuzz {
                     if(row.Verdict=="KONTROL" && known && !item.Unidentified)Bad("a third answer although both items are known",info);
                     if(row.Verdict!="KONTROL" && (!known || item.Unidentified))Bad("a verdict without both items",info);
                     if(row.Certainty is not (>=0 and <=1))Bad("certainty is no share",info);
+                    // Only an item that is worn itself may take the slot from another one. Two swaps that fail together are told as such.
+                    foreach(var rival in rows)
+                        if(rival!=row && row.LocalGuard==null && rival.Slot==row.Slot && (row.Reason==rival.Name+" fits the same slot better." || row.Reason=="Aynı slot için "+rival.Name+" daha uygun.") &&
+                            rival.Verdict is not ("TAK" or "BUY" or "TEMP" or "VALUE") && rows.Count(r=>r.LocalGuard is {Length:>30} told && rival.LocalGuard is {Length:>30} same && told[..30]==same[..30])<2)Bad("lost to an item that stays off itself",info+"\n  RIVAL "+rival);
                     bool take=row.Verdict is "TAK" or "BUY" or "TEMP" or "VALUE";
                     // The other direction: a refusal needs a cause that is really there.
                     if(row.LocalGuard!=null && known && row.Verdict!="KONTROL" && items.Length==1 && !p.Estimated && BuildFit.Matches(p,item) && row.LocalGuard!=Words.MainSkillConflictsWithBuild &&

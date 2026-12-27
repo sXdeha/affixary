@@ -957,7 +957,7 @@ DecisionGuardTests.Run(Check);
 ResilienceTests.Run(Check);
 CorpusTests.Run(Check);
 if(args.Length==1 && args[0]=="--rules"){RuleTests.Report();return;}
-PoolTests.Run(Check);UniqueTests.Run(Check);RuleTests.Run(Check);FitTests.Run(Check);
+PoolTests.Run(Check);UniqueTests.Run(Check);RuleTests.Run(Check);FitTests.Run(Check);IntegrityTests.Run(Check);
 CastingTests.Run(Check);
 BuildIntelligenceTests.Run(Check);
 UpdateTests.Run(Check);

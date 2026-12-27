@@ -23,7 +23,7 @@ public static class UpgradePath {
         if(steps.Length==0 || Wanted(p,item,slot).Length<2)return null;
         var row=Compare.All(p,item).FirstOrDefault(r=>r.Slot==slot);
         // Currency does not bring the attributes. A few missing points can come from a passive, more cannot.
-        if(item.Needs.Any(n=>p.Totals.TryGetValue(n.Key,out int total) && n.Value-(total-(p.ReadSlot(slot)?[n.Key]??0))>Near))return null;
+        if(Rules.Asked(p,item,slot).Any(n=>p.Totals.TryGetValue(n.Key,out int total) && n.Value-(total-(p.ReadSlot(slot)?[n.Key]??0))>Near))return null;
         if(row?.Current is Item held && !Fits(p,item,held,slot))return null;
         // Without a free place only the defences grow a little. That closes no real gap.
         if(!item.Weapon && Open(item)==0 && row is {Gap:<Small})return null;

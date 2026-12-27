@@ -122,6 +122,7 @@ public sealed class LiveBuild {
     public static string Signature(Profile p)=>JsonSerializer.Serialize(new{
         p.MemoryId,p.Class,p.Ascendancy,p.Set,Plan=p.PlanPending?null:p.PlanKey,p.Act,p.Focus,p.PrimarySkill,phase=p.TargetBuild?.ResolveProgression(p),p.EffectiveLevel,p.Totals,p.Carried,p.Cap,p.SheetDerived,p.SheetLevel,p.SheetAt,Skills=p.Skills.Select(Gem.Identity),
         target=p.TargetBuild is {HasData:true} tb?tb.Digest():null,
+        spare=Fit.Spare(p),
         gear=SlotsFor(p).Select(s=>new{raw=p.Gear.GetValueOrDefault(s),source=p.Sources.GetValueOrDefault(s),time=p.SeenAt.GetValueOrDefault(s)})});
     public LiveBuild(Profile p):this(p,false){}
     internal LiveBuild(Profile p,bool forDraft,bool anonymous=false,IReadOnlyList<Item>? items=null){

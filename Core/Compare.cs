@@ -66,7 +66,7 @@ public static class Compare
                 else if(total+diff<p.Cap)Stop($"{k} falls from {total}% to {total+diff}% (cap {p.Cap}%).");
             }
             foreach(string k in Item.Attr){
-                int need=n.Needs.GetValueOrDefault(k);
+                int need=Rules.Asked(p,n,slot).GetValueOrDefault(k);
                 if(need==0 && Delta(k)>=0)continue;
                 if(!intent.ConfirmedSheet || !p.Totals.TryGetValue(k,out int total)){
                     if(Delta(k)<0 || old==null || p.Sources.GetValueOrDefault(slot)==AutoGear.Drop ||
@@ -75,9 +75,9 @@ public static class Compare
                 }
                 int free=total-(int)(old?[k]??0);
                 if(need>free)Stop($"Needs {need} {k}. Only {free} without old gear.");
-                if(Delta(k)<0 && p.Skills.FirstOrDefault(g=>g.Required(k)>free+n[k]) is Gem gem)
+                if(Delta(k)<0 && !Rules.GemsFree(p,slot,n) && p.Skills.FirstOrDefault(g=>g.Required(k)>free+n[k]) is Gem gem)
                     Stop(Words.NeedsTheSwapLeaves(gem.Name,gem.Required(k),ChatDraft.StatName(k),free+n[k]));
-                int afterNeed=gear.Where(g=>g.Key!=slot&&(Slots.Shared(g.Key)||Slots.Set(g.Key)==p.Set)).Select(g=>g.Value.Needs.TryGetValue(k,out int minimum)?minimum+(int)g.Value[k]:0).DefaultIfEmpty().Max();
+                int afterNeed=gear.Where(g=>g.Key!=slot&&(Slots.Shared(g.Key)||Slots.Set(g.Key)==p.Set)&&Rules.ClosedBy(p,g.Key)==null&&!Rules.FreeGear(n)).Select(g=>Rules.Asked(p,g.Value,g.Key).TryGetValue(k,out int minimum)?minimum+(int)g.Value[k]:0).DefaultIfEmpty().Max();
                 if(free+n[k]<afterNeed)Stop($"Other gear needs {afterNeed} {k}.");
                 else if(Delta(k)<0)warn.Add($"Check gems at {free+n[k]:0} {k} ({Delta(k)}).");
             }

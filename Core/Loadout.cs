@@ -3,6 +3,26 @@ namespace Lens;
 // Only evaluate an explicit, non-conflicting set of swaps. Never write this projection to Gear.
 internal static class Loadout {
     static bool Positive(LootReply r)=>r.Slot!="" && r.Verdict is "BUY" or "TEMP" or "VALUE" or "TAK" or "GİY";
+    // What no Attribute, level or other find makes up for. Told before anything that time solves, or the card would say
+    // "keep it until then" about an item that stays off even then.
+    internal static string Lasting(Profile p,Item next,string slot)=>Protected(p,next,slot) is {Length:>0} core?core:
+        // A hand that is not free is the first thing to say.
+        HandSwap.Taken(p,next,slot) is {Length:>0} taken?taken:Rules.Final(p,next,slot);
+    // A Unique the guide needs, also when it would only stop working because its slot is closed.
+    static string Protected(Profile p,Item next,string slot){
+        if(p.TargetBuild is not {UniqueDependencies.Count:>0} guide || !BuildProgress.Compatible(p,guide))return "";
+        var lost=new[]{p.ReadSlot(slot),HandSwap.Falls(p,next,slot)}.FirstOrDefault(i=>i!=null && BuildProgress.IsCore(guide,i) && !string.Equals(i.Name,next.Name,StringComparison.OrdinalIgnoreCase));
+        return lost==null?"":Words.English?$"Keep {lost.Name} equipped. Your guide requires it.":$"{lost.Name} rehberinde gerekli. Çıkarma.";
+    }
+    // Why a single swap does not work. Empty when nothing known speaks against it.
+    internal static string Blocker(Profile p,Item next,LootReply row){
+        // What nothing makes up for comes before a hole that other gear can close, or the card would send the player to fill it for nothing.
+        if(Lasting(p,next,row.Slot) is {Length:>0} lasting)return lasting;
+        // Two items leave at once, so the sentence names the other one as well.
+        if(HandSwap.Guard(p,next,row.Slot) is {Length:>0} hands)return hands;
+        var projected=SwapProjection.For(p,row.Slot,next);
+        return projected.Guard!="" && !(projected.Unsure && row.Certainty!=null)?projected.Guard:Rules.Guard(p,next,row.Slot);
+    }
     internal static LootReply[] Validate(Profile p,IReadOnlyList<Item> items,LootReply[] rows){
         bool shop=items[0].Vendor;
         var guide=p.TargetBuild;
@@ -25,21 +45,7 @@ internal static class Loadout {
             string blocker="";
             if(row.Verdict is "SAT" or "PARÇALA" && core && BuildProgress.IsCore(guide!,next))
                 blocker=Words.English?$"Keep {next.Name}. Your guide requires it.":$"{next.Name} rehberinde gerekli. Sakla.";
-            if(Positive(row)){
-                var current=p.ReadSlot(row.Slot);
-                if(core && current!=null && BuildProgress.IsCore(guide!,current) && !string.Equals(current.Name,next.Name,StringComparison.OrdinalIgnoreCase))
-                    blocker=Words.English?$"Keep {current.Name} equipped. Your guide requires it.":$"{current.Name} rehberinde gerekli. Çıkarma.";
-                else {
-                    var projected=SwapProjection.For(p,row.Slot,next);
-                    // A hand that is not free is the first thing to say.
-                    if(HandSwap.Taken(p,next,row.Slot) is {Length:>0} taken)blocker=taken;
-                    // What nothing makes up for comes before a hole that other gear can close, or the card would send the player to fill it for nothing.
-                    else if(Rules.Final(p,next,row.Slot) is {Length:>0} final)blocker=final;
-                    else if(projected.Guard!="" && !(projected.Unsure && row.Certainty!=null))blocker=projected.Guard;
-                    else if(HandSwap.Guard(p,next,row.Slot) is {Length:>0} hands)blocker=hands;
-                    else blocker=Rules.Guard(p,next,row.Slot);
-                }
-            }
+            if(Positive(row))blocker=Blocker(p,next,row);
             if(blocker!="")rows[n]=row with{Verdict="KONTROL",Evidence=Evidence.Missing,Reason=blocker,LocalGuard=blocker,ProtectFromSale=row.Verdict is "SAT" or "PARÇALA",TopPick=false};
         }
         var changes=rows.Where(Positive).ToArray();
@@ -69,7 +75,7 @@ internal static class Loadout {
         }
         if(Fit.Stops(p,next,gone.Keys) is {Length:>0} idle)return Words.WrongWeapon(idle,(next.GetValueOrDefault(main)??next.GetValueOrDefault(off))!.Kind);
         double Change(string key)=>next.Sum(pair=>Rules.Own(p,pair.Value,pair.Key,key)-Rules.Own(p,p.ReadSlot(pair.Key),pair.Key,key))-gone.Values.Sum(i=>i[key]);
-        var planned=LiveBuild.SlotsFor(p).Where(s=>!gone.ContainsKey(s) && Rules.ClosedBy(p,s)==null).Select(s=>next.GetValueOrDefault(s)??p.ReadSlot(s)).OfType<Item>().ToArray();
+        var planned=Rules.InUse(p).Where(s=>!gone.ContainsKey(s)).Select(s=>next.GetValueOrDefault(s)??p.ReadSlot(s)).OfType<Item>().ToArray();
         var halts=new List<Halt>();
         foreach(var key in Item.Attr){
             double difference=Change(key);

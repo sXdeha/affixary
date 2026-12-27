@@ -29,9 +29,10 @@ internal static class Odak
         if (next == null || next.Unidentified || profile.Estimated ||
             !Slots.For(next.Kind).Contains(slot) || !LiveBuild.SlotsFor(profile).Contains(slot) ||
             profile.At(slot) is not { Unidentified: false } worn || profile.Sources.GetValueOrDefault(slot) == AutoGear.Drop) return "";
+        var asked = Rules.Asked(profile, next, slot);
         foreach (string key in Item.Attr)
         {
-            if (!next.Needs.TryGetValue(key, out int need) || !profile.Totals.TryGetValue(key, out int value)) continue;
+            if (!asked.TryGetValue(key, out int need) || !profile.Totals.TryGetValue(key, out int value)) continue;
             double remaining = value - worn[key];
             if (remaining >= 0 && need > remaining) return Words.Deficit(need - remaining, ChatDraft.StatName(key));
         }

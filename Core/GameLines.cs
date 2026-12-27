@@ -87,7 +87,7 @@ public static class SkillUse {
             list.Add((g.Name,kinds));
         }
         if(p.TargetBuild is {HasData:true} guide)foreach(string name in guide.PrimarySkills)if(GameLines.Kinds(name) is {} kinds)list.Add((name,kinds));
-        foreach(var item in items.Concat(LiveBuild.SlotsFor(p).Select(p.ReadSlot)))foreach(string grant in item?.Grants??[])
+        foreach(var item in items.Concat(Rules.InUse(p).Select(p.ReadSlot)))foreach(string grant in item?.Grants??[])
             if(Granted.Match(grant) is {Success:true} m)list.Add((m.Groups[1].Value,GameLines.Kinds(m.Groups[1].Value)??[]));
         return [..list];
     }

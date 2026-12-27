@@ -59,7 +59,7 @@ static class PairingTests {
         // The promise holds afterwards.
         var memory=new PairMemory();
         check(Judge(p,ring,.3,[boots],None,[(.8,"Ring L"),(.7,"Boots")],out _,memory).Verdict=="TAK","asked once");
-        var next=Hero();next.MemoryId=p.MemoryId;next.Sync("Boots",boots,false);
+        var next=Hero();next.MemoryId=p.MemoryId;next.SheetAt=p.SheetAt;next.Sync("Boots",boots,false);
         check(Judge(next,ring,.1,[],None,[],out _,memory) is {Verdict:"TAK",With:null},"with the boots on, the ring is worn, whatever the model says the second time");
         // What the card adds up.
         var totals=SwapTotal.For(p,ring,"Ring L",both.With);var hits=Endurance.For(p,ring,"Ring L",both.With);

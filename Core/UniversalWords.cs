@@ -41,7 +41,7 @@ public static partial class Words {
     public static string ExplainNotice=>English?$" “See why” also sends the item to {DecisionModel.Explainer}.":$" “Nedenini gör” dersen eşya {DecisionModel.Explainer} modeline de gider.";
     public static string Certainty(double value)=>English?$"{Math.Round(value*100)}% sure":$"%{Math.Round(value*100)} emin";
     public static string ExplainWhy=>English?"See why":"Nedenini gör";
-    public static string CopyWornFirst=>English?"Copy your equipped item first":"Önce takılı eşyayı kopyala";
+    public static string CopyWornFirst=>English?"Your equipped item is unknown":"Takılı eşyan bilinmiyor";
     public static string Explaining=>English?"Writing…":"Yazılıyor…";
     public static string ExplainedBy=>English?"Explanation by Gemini Flash-Lite. It does not change the decision.":"Açıklamayı Gemini Flash-Lite yazdı. Kararı değiştirmez.";
     public static string ExplainNeedsConsent=>English?"Turn on Auto-send on Home first.":"Önce ana ekrandan otomatik gönderimi aç.";

@@ -40,6 +40,8 @@ public sealed class Item
         return clone;
     }
     public string Price=>VendorOffer.Price(Raw);
+    // The text for a request. What the player wrote on the item, a price for example, stays here.
+    internal string Sent=>Raw.Contains("Note:",StringComparison.OrdinalIgnoreCase)?Regex.Replace(Regex.Replace(Raw,@"\n-{5,}[ \t]*(?:\n[ \t]*Note:[^\n]*)+(?=\n-{5,}|$)","",RegexOptions.IgnoreCase),@"\n[ \t]*Note:[^\n]*","",RegexOptions.IgnoreCase):Raw;
     public int Level, Ilvl, Sockets, Quality, Prefixes, Suffixes;
     public bool Corrupt, Unidentified;
     public Dictionary<string,int> Needs = new();

@@ -22,7 +22,7 @@ public sealed record Endurance(string Key,double Before,double After) {
         if(Of("Life") is not double life || life<1)return null;
         // A character with Energy Shield on the gear and none on the sheet has not entered it.
         if(Of("ES") is double shield)return (life,shield);
-        return LiveBuild.SlotsFor(p).Any(s=>p.ReadSlot(s)?["ES"]>0)?null:(life,0);
+        return Rules.InUse(p).Any(s=>p.ReadSlot(s)?["ES"]>0)?null:(life,0);
     }
     // Passives raise every point of Energy Shield on the gear. How much is seen from the sheet, but only when all of the gear is known.
     internal static double? Scale(Profile p,double shield){

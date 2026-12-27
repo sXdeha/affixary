@@ -29,7 +29,7 @@ public static class GemGrowth {
     }
     // Only a hint. A verdict turns on the recorded requirement alone, see SmartLoot.Verify.
     public static string Risk(Profile p,Item item,string slot){
-        if(p.ReadSlot(slot) is not {Unidentified:false} worn || p.EffectiveLevel==0)return "";
+        if(p.ReadSlot(slot) is not {Unidentified:false} worn || p.EffectiveLevel==0 || Rules.GemsFree(p,slot,item))return "";
         var falls=HandSwap.Falls(p,item,slot);
         foreach(string key in Item.Attr){
             if(!ResistanceRisk.Known(p,key))continue;

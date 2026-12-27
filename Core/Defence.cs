@@ -95,7 +95,7 @@ public sealed record Defence(string Key,double Before,double After,double Was,do
         var all=All(p,item,slot).ToArray();
         if(all.Length!=Keys.Length || !SwapTotal.Swaps(p,item,slot,out var worn))return [];
         var other=HandSwap.Falls(p,item,slot);int level=p.EffectiveLevel;
-        double Sum(string key)=>LiveBuild.SlotsFor(p).Sum(s=>p.ReadSlot(s)?[key]??0);
+        double Sum(string key)=>Rules.InUse(p).Sum(s=>p.ReadSlot(s)?[key]??0);
         double Gain(string key)=>item[key]-worn![key]-(other?[key]??0);
         double Share(string kind){
             string? key=kind switch{"Physical"=>null,"Chaos"=>"Armour vs Chaos %",_=>"Armour applied to Elemental Damage %"};
@@ -114,9 +114,18 @@ public sealed record Defence(string Key,double Before,double After,double Was,do
         if(rows.Length==0)return "";
         string N(double v)=>Math.Round(v).ToString("0",CultureInfo.InvariantCulture);
         int level=p.EffectiveLevel;
+        // Armour stops only Physical Damage unless the gear says otherwise.
+        string Beyond(){
+            var other=HandSwap.Falls(p,item,slot);var parts=new List<string>();var none=new List<string>();
+            foreach(var (key,name) in new[]{("Armour applied to Elemental Damage %","Elemental"),("Armour vs Chaos %","Chaos")}){
+                double now=Rules.InUse(p).Sum(s=>p.ReadSlot(s)?[key]??0),then=now+item[key]-(p.ReadSlot(slot)?[key]??0)-(other?[key]??0);
+                if(now==0 && then==0)none.Add(name);else parts.Add($"{N(now)}% -> {N(then)}% of it also counts against {name} Damage");
+            }
+            return (none.Count>0?$", and nothing off {string.Join(" or ",none)} Damage":"")+(parts.Count>0?". "+string.Join(", ",parts):"");
+        }
         var lines=rows.Select(r=>r.Key=="Evasion"
             ?$"Evasion {slot}: about {N(r.Before)} -> {N(r.After)}. A usual enemy at Level {level} misses {Percent(r.Was)}% -> {Percent(r.Then)}% of all its hits, of every damage type."
-            :$"Armour {slot}: about {N(r.Before)} -> {N(r.After)}. It takes {Percent(r.Was)}% -> {Percent(r.Then)}% off a usual Physical hit at Level {level}, less off a big one, and nothing off Elemental or Chaos Damage.").ToList();
+            :$"Armour {slot}: about {N(r.Before)} -> {N(r.After)}. It takes {Percent(r.Was)}% -> {Percent(r.Then)}% off a usual Physical hit at Level {level}, less off a big one{Beyond()}.").ToList();
         var lasts=Lasts(p,item,slot);
         if(lasts.Any(x=>Math.Abs(x.Change)>=.015))
             // Longer and shorter, because "damage taken +20%" reads like a loss.
