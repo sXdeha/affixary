@@ -10,8 +10,8 @@ internal static class Loadout {
         HandSwap.Taken(p,next,slot) is {Length:>0} taken?taken:Rules.Final(p,next,slot);
     // A Unique the guide needs, also when it would only stop working because its slot is closed.
     static string Protected(Profile p,Item next,string slot){
-        if(p.TargetBuild is not {UniqueDependencies.Count:>0} guide || !BuildProgress.Compatible(p,guide))return "";
-        var lost=new[]{p.ReadSlot(slot),HandSwap.Falls(p,next,slot)}.FirstOrDefault(i=>i!=null && BuildProgress.IsCore(guide,i) && !string.Equals(i.Name,next.Name,StringComparison.OrdinalIgnoreCase));
+        if(p.TargetBuild is not {} guide || !BuildProgress.Compatible(p,guide))return "";
+        var lost=new[]{p.ReadSlot(slot),HandSwap.Falls(p,next,slot)}.FirstOrDefault(i=>i!=null && BuildProgress.Stays(guide,i) && !string.Equals(i.Name,next.Name,StringComparison.OrdinalIgnoreCase));
         return lost==null?"":Words.English?$"Keep {lost.Name} equipped. Your guide requires it.":$"{lost.Name} rehberinde gerekli. Çıkarma.";
     }
     // Why a single swap does not work. Empty when nothing known speaks against it.
@@ -25,8 +25,6 @@ internal static class Loadout {
     }
     internal static LootReply[] Validate(Profile p,IReadOnlyList<Item> items,LootReply[] rows){
         bool shop=items[0].Vendor;
-        var guide=p.TargetBuild;
-        bool core=BuildProgress.Compatible(p,guide);
         if(shop){
             for(int n=0;n<rows.Length;n++){
                 var r=rows[n];
@@ -43,7 +41,7 @@ internal static class Loadout {
             if(row.Candidate<1 || row.Candidate>items.Count)continue;
             var next=items[row.Candidate-1];
             string blocker="";
-            if(row.Verdict is "SAT" or "PARÇALA" && core && BuildProgress.IsCore(guide!,next))
+            if(row.Verdict is "SAT" or "PARÇALA" && BuildProgress.Needed(p,next))
                 blocker=Words.English?$"Keep {next.Name}. Your guide requires it.":$"{next.Name} rehberinde gerekli. Sakla.";
             if(Positive(row))blocker=Blocker(p,next,row);
             if(blocker!="")rows[n]=row with{Verdict="KONTROL",Evidence=Evidence.Missing,Reason=blocker,LocalGuard=blocker,ProtectFromSale=row.Verdict is "SAT" or "PARÇALA",TopPick=false};

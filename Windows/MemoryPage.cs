@@ -231,7 +231,7 @@ internal sealed partial class Home
                 16, rowY, W - 24, Odak.Note, Soft) + 12;
         }
         if (tb.Warnings.Count > 0)
-            rowY = Paragraph(string.Join("  ·  ", tb.Warnings), 16, rowY, W - 24, Odak.Note, Warn) + 8;
+            rowY = Paragraph(string.Join("  ·  ", tb.Warnings.Take(2)), 16, rowY, W - 24, Odak.Note, Warn) + 8;
         var rows = new List<(string Label, string Value, Color ValueColor)>();
         void AddRow(string label, IEnumerable<string> values, Color? color = null)
         {

@@ -20,6 +20,8 @@ void Check(bool ok,string name){
 }
 Item Parse(string raw)=>Reader.Parse(raw);
 Item Fixture(string name)=>Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"Fixtures",name+".txt")));
+// Lists everything that fails instead of stopping at the first.
+if(args is ["--guide"]){GuideTests.Run((ok,name)=>Console.WriteLine((ok?"PASS  ":"FAIL  ")+name));return;}
 var ring=Fixture("MorbidWhorl");
 var cross=Fixture("StormCore");
 var boots=Fixture("AtzirisStep");
@@ -967,6 +969,7 @@ if(args.Length==1 && args[0]=="--rules"){RuleTests.Report();return;}
 PoolTests.Run(Check);UniqueTests.Run(Check);RuleTests.Run(Check);FitTests.Run(Check);IntegrityTests.Run(Check);
 CastingTests.Run(Check);
 BuildIntelligenceTests.Run(Check);
+GuideTests.Run(Check);
 UpdateTests.Run(Check);
 ToolTests.Run(Check);
 

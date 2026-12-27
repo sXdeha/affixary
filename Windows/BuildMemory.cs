@@ -116,7 +116,9 @@ internal sealed partial class Session {
         #else
         var http=client.Value;
         #endif
-        var result=await Service.Send(http,credentials.Model,credentials.Secret,request.Prompt,token);
+        // The decision model only picks between answers, so another one reads the guide. A model the player chose reads it itself.
+        bool picks=DecisionModel.Is(S.ProviderId,credentials.Model);
+        var result=await Service.Send(http,picks?DecisionModel.GuideReader:credentials.Model,credentials.Secret,request.Prompt,token,prose:picks,effort:DecisionModel.GuideEffort);
         if(result.Error!=ApiError.None)return (result,null);
         var parsed=BlueprintPrompt.Parse(request.Id,result.Text,sourceKind,sourceUrl,Service.Label,P);
         return (result,parsed);

@@ -8,6 +8,7 @@ namespace Lens;
 internal static class VerifyTools {
     static string Gear(string kind,string name,string shown,string mods)=>$"Item Class: {kind}\nRarity: Rare\n{name}\nTest Base\n--------\n{shown}\n--------\nItem Level: 82\n--------\n{mods}";
     internal static void Run(string folder,Action<bool,string> check){
+        VerifyGuide.Run(folder,check);
         foreach(string lang in new[]{"tr","en"}){
             string dir=Path.Combine(folder,"tools-"+Guid.NewGuid().ToString("N"));
             using(var app=Showcase.Make(dir)){

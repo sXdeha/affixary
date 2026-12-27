@@ -65,7 +65,8 @@ public sealed record GuideFetchResult(
     string SourceUrl,
     string CleanText,
     bool InjectionFiltered = false,
-    GuideCoverage? Coverage = null);
+    GuideCoverage? Coverage = null,
+    bool Clipped = false);
 
 public static class BuildGuide
 {
@@ -89,7 +90,8 @@ public static class BuildGuide
         if(draft.EndgameGoal=="")draft.EndgameGoal=Read("Endgame goal","Endgame hedefi");
     }
 
-    public const int MaxGuideChars = 16000;
+    // Room for every tab of a long guide. Whole pages of real guides had 17,000 and 21,500 characters.
+    public const int MaxGuideChars = 60000;
     public const int MaxDownloadBytes = 1572864; // 1.5 MiB
     public const int MaxSavedFileBytes = 2621440; // 2.5 MiB for Ctrl+S saved HTML/MHTML files
 
@@ -97,7 +99,9 @@ public static class BuildGuide
     static readonly Regex MainContent = new(@"<(main|article)\b[^>]*>([\s\S]*?)</\1>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     static readonly Regex HtmlComment = new(@"<!--[\s\S]*?-->", RegexOptions.Compiled);
     static readonly Regex BlockTag = new(@"</?(?:p|div|li|tr|h[1-6]|br|section|article|header|footer|ul|ol|table|td|th)\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    static readonly Regex AnyTag = new(@"<[^>]+>", RegexOptions.Compiled);
+    static readonly Regex AnyTag = new(@"<(?:/?[a-z]|[!?])[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // A copied text has no tags, but it may say "Life < 1200" and "Spirit > 90". Only a real page is cleaned of them.
+    static readonly Regex Page = new(@"<!doctype\b|<!--|</(?:html|head|body|div|main|article|section|table|ul|ol|li|h[1-6]|p|span|strong|em|b|i|u|a)>|<br\s*/?>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     static readonly Regex MultiSpace = new(@"[ \t]{2,}", RegexOptions.Compiled);
     static readonly Regex MultiNewline = new(@"\n{3,}", RegexOptions.Compiled);
 
@@ -198,13 +202,14 @@ public static class BuildGuide
         return sb.ToString();
     }
 
-    public static string SanitizeUntrustedText(string? raw, out bool injectionFiltered, int maxChars = MaxGuideChars)
+    public static string SanitizeUntrustedText(string? raw, out bool injectionFiltered, int maxChars = MaxGuideChars) => SanitizeUntrustedText(raw, out injectionFiltered, out _, maxChars);
+    public static string SanitizeUntrustedText(string? raw, out bool injectionFiltered, out bool clipped, int maxChars = MaxGuideChars)
     {
-        injectionFiltered = false;
+        injectionFiltered = clipped = false;
         if (string.IsNullOrWhiteSpace(raw)) return "";
 
         string text = ExtractMhtmlHtml(raw);
-        if (text.Contains('<') && text.Contains('>'))
+        if (Page.IsMatch(text))
         {
             text = HtmlComment.Replace(text, " ");
             // Prefer <main> or <article> block when it contains substantial content to drop global site nav.
@@ -261,8 +266,8 @@ public static class BuildGuide
             if (sb.Length > 0) sb.Append('\n');
             if (sb.Length + line.Length > maxChars)
             {
-                int remaining = maxChars - sb.Length;
-                if (remaining > 20) sb.Append(line[..remaining]);
+                sb.Append(Cut(line, maxChars - sb.Length));
+                clipped = true;
                 break;
             }
             sb.Append(line);
@@ -271,10 +276,19 @@ public static class BuildGuide
         return MultiNewline.Replace(sb.ToString(), "\n\n").Trim();
     }
 
-    // Merge a newly copied tab/section into existing captured text without repeating site chrome or duplicate lines.
-    public static string MergeSections(string existing, string incoming, out bool injectionFiltered, out int addedChars)
+    // The start of a text that has to end somewhere. Never half a word, which could read as another name or number.
+    static string Cut(string text, int room)
     {
-        string cleanNew = SanitizeUntrustedText(incoming, out injectionFiltered, MaxGuideChars);
+        if (text.Length <= room) return text;
+        int end = room < 20 ? -1 : text.LastIndexOfAny([' ', '\n'], room);
+        return end <= 0 ? "" : text[..end].TrimEnd();
+    }
+
+    // Merge a newly copied tab/section into existing captured text without repeating site chrome or duplicate lines.
+    public static string MergeSections(string existing, string incoming, out bool injectionFiltered, out int addedChars) => MergeSections(existing, incoming, out injectionFiltered, out addedChars, out _);
+    public static string MergeSections(string existing, string incoming, out bool injectionFiltered, out int addedChars, out bool clipped)
+    {
+        string cleanNew = SanitizeUntrustedText(incoming, out injectionFiltered, out clipped, MaxGuideChars);
         addedChars = 0;
         if (string.IsNullOrWhiteSpace(cleanNew)) return existing;
         if (string.IsNullOrWhiteSpace(existing))
@@ -288,18 +302,21 @@ public static class BuildGuide
             StringComparer.OrdinalIgnoreCase);
 
         var added = new StringBuilder();
-        foreach (var line in cleanNew.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var next in cleanNew.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (existingLines.Contains(line)) continue;
-            existingLines.Add(line);
+            if (existingLines.Contains(next)) continue;
+            existingLines.Add(next);
             if (added.Length > 0) added.Append('\n');
-            added.Append(line);
+            added.Append(next);
         }
 
         if (added.Length == 0) return existing;
-        addedChars = added.Length;
-        string combined = existing.TrimEnd() + "\n\n---\n" + added;
-        return combined.Length > MaxGuideChars ? combined[..MaxGuideChars] : combined;
+        const string line = "\n\n---\n";
+        string fits = Cut(added.ToString(), MaxGuideChars - existing.TrimEnd().Length - line.Length);
+        clipped |= fits.Length < added.Length;
+        // Only what is really there counts as added.
+        addedChars = fits.Length;
+        return fits == "" ? existing : existing.TrimEnd() + line + fits;
     }
 
     // Inspect extracted text to report captured sections and detect potentially missing dynamic tabs honestly.
@@ -347,10 +364,10 @@ public static class BuildGuide
             string raw = File.ReadAllText(filePath, Encoding.UTF8);
             if (LooksLikeAntiBotChallenge(raw))
                 return new(false, GuideFetchIssue.BlockedOrChallenge, sourceKindHint, sourceUrlHint, "");
-            string clean = SanitizeUntrustedText(raw, out bool filtered, MaxGuideChars);
+            string clean = SanitizeUntrustedText(raw, out bool filtered, out bool clipped, MaxGuideChars);
             if (clean.Length < 80)
                 return new(false, GuideFetchIssue.EmptyOrDynamic, sourceKindHint, sourceUrlHint, "", filtered);
-            return new(true, GuideFetchIssue.None, sourceKindHint, sourceUrlHint, clean, filtered, AnalyzeCoverage(clean));
+            return new(true, GuideFetchIssue.None, sourceKindHint, sourceUrlHint, clean, filtered, AnalyzeCoverage(clean), clipped);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -388,11 +405,11 @@ public static class BuildGuide
             if (LooksLikeAntiBotChallenge(raw))
                 return new(false, GuideFetchIssue.BlockedOrChallenge, check.SourceKind, check.NormalizedUrl, "");
 
-            string clean = SanitizeUntrustedText(raw, out bool filtered, MaxGuideChars);
+            string clean = SanitizeUntrustedText(raw, out bool filtered, out bool clipped, MaxGuideChars);
             if (clean.Length < 120)
                 return new(false, GuideFetchIssue.EmptyOrDynamic, check.SourceKind, check.NormalizedUrl, "", filtered);
 
-            return new(true, GuideFetchIssue.None, check.SourceKind, check.NormalizedUrl, clean, filtered, AnalyzeCoverage(clean));
+            return new(true, GuideFetchIssue.None, check.SourceKind, check.NormalizedUrl, clean, filtered, AnalyzeCoverage(clean), clipped);
         }
         catch (HttpRequestException)
         {

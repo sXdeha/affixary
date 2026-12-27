@@ -20,6 +20,10 @@ internal sealed class BuildGuideDialog : Form
     bool browserAssisted;
     bool browserOpened;
     bool busy;
+    // Only the long wait for the model can be stopped by the player.
+    bool reading, stopped;
+    // The end of the text did not fit. The player is told, and the note stays with the saved guide.
+    bool clipped;
     GuideCoverage? coverage;
 
     BlueprintPrompt.Request? manualRequest;
@@ -38,8 +42,6 @@ internal sealed class BuildGuideDialog : Form
             Ascendancy = owner.Ascendancy
         };
         urlText = existing?.SourceUrl ?? "";
-        sourceUrl = existing?.SourceUrl ?? "";
-        sourceKind = string.IsNullOrWhiteSpace(existing?.SourceKind) ? "manual" : existing.SourceKind;
         tab = editOnly ? 2 : 0;
 
         Text = "Affixary  ·  " + Words.BuildGuideTitle;
@@ -54,7 +56,7 @@ internal sealed class BuildGuideDialog : Form
         KeyPreview = true;
         Load += (_, _) => { Dark(this); LayoutView(); };
         DpiChanged += (_, _) => BeginInvoke(LayoutView);
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape && !busy) Close(); };
+        KeyDown += (_, e) => { if (e.KeyCode != Keys.Escape) return; if (reading) Stop(); else if (!busy) Close(); };
     }
 
     #if VERIFY_UI
@@ -193,9 +195,15 @@ internal sealed class BuildGuideDialog : Form
                     BeginInvoke(() => { if (!IsDisposed && !busy) TakeCode(code); });
                     return;
                 }
-                guideText = box.Text;
+                string before = guideText;
+                guideText = box.Text.ReplaceLineEndings("\n");
                 if (sourceKind is "" or "mobalytics" or "maxroll") sourceKind = "manual";
-                coverage = string.IsNullOrWhiteSpace(guideText) ? null : BuildGuide.AnalyzeCoverage(guideText);
+                // Another text does not belong to the address the earlier one came from.
+                if (before != "" && !browserOpened && !guideText.Contains(before[..Math.Min(80, before.Length)])) { sourceKind = "manual"; sourceUrl = ""; clipped = false; }
+                bool empty = string.IsNullOrWhiteSpace(guideText);
+                coverage = empty ? null : BuildGuide.AnalyzeCoverage(guideText);
+                // The buttons below depend on whether there is a text. Typing on does not rebuild the page at every letter.
+                if (empty != string.IsNullOrWhiteSpace(before) || Math.Abs(guideText.Length - before.Length) > 40) BeginInvoke(() => Renew(box));
             };
             y += 206;
         }
@@ -267,8 +275,8 @@ internal sealed class BuildGuideDialog : Form
 
         // Clean Footer — single primary CTA for current state
         y += 14;
-        var cancel = s.Button(Words.Cancel2, 0, y, 96, () => Close(), "", 32);
-        cancel.Enabled = !busy;
+        var cancel = s.Button(Words.Cancel2, 0, y, 96, () => { if (reading) Stop(); else Close(); }, "", 32);
+        cancel.Enabled = !busy || reading;
 
         if (hasText)
         {
@@ -303,6 +311,16 @@ internal sealed class BuildGuideDialog : Form
         return y + 48;
     }
 
+    // Shows what now fits the text, with the cursor where it was.
+    void Renew(TextBox box)
+    {
+        if (IsDisposed || busy || box.IsDisposed) return;
+        bool typing = box.Focused; int at = box.SelectionStart;
+        LayoutView();
+        if (!typing || sheet?.Controls.OfType<TextBox>().FirstOrDefault(t => t.AccessibleName == Words.GuideTextLabel) is not { } fresh) return;
+        fresh.Focus(); fresh.Select(Math.Min(at, fresh.TextLength), 0); fresh.ScrollToCaret();
+    }
+
     int RenderBlueprintEditor(Sheet s, int w, int y)
     {
         s.Txt(Words.GuideVerifyHeading, 0, y, w, 15, White, true, 24);
@@ -314,9 +332,10 @@ internal sealed class BuildGuideDialog : Form
         if (draft.Warnings.Count > 0)
         {
             string joined = string.Join(" · ", draft.Warnings);
-            s.Card(0, y, w, 48, 14, Warn);
-            s.Wrapped(joined, s.FontAt(12), new Rectangle(s.Px(12), s.Px(y + 6), s.Px(w - 24), s.Px(38)), Warn);
-            y += 58;
+            int tall = s.TextHeight(joined, w - 32, 12);
+            s.Card(0, y, w, tall + 20, 14, Warn);
+            s.Wrapped(joined, s.FontAt(12), new Rectangle(s.Px(16), s.Px(y + 10), s.Px(w - 32), s.Px(tall + 4)), Warn);
+            y += tall + 30;
         }
 
         if (statusText != "" && statusWarn)
@@ -370,24 +389,26 @@ internal sealed class BuildGuideDialog : Form
         s.Button(Words.ConfirmAndSaveBlueprint, w - 178, y, 178, () =>
         {
             if (owner != app.P) { Close(); return; }
+            // A field nobody touched keeps its entries, also those with a comma inside.
+            static List<string> Take(TextBox field, List<string> old) => field.Text == JoinList(old) ? old : SplitList(field.Text);
             var next = draft.Clone();
             next.Title = title.Text;
             next.GameVersion = gameVer.Text;
             next.Class = cls.Text;
             next.Ascendancy = asc.Text;
-            next.PrimarySkills = SplitList(skills.Text);
-            next.SupportGems = SplitList(supports.Text);
-            next.DamageScaling = SplitList(scaling.Text);
-            next.StatPriorities = SplitList(priorities.Text);
-            next.RequiredGear = SplitList(reqGear.Text);
-            next.OptionalGear = SplitList(optGear.Text);
-            next.UniqueDependencies = SplitList(uniques.Text);
-            next.DefensiveRequirements = SplitList(defenses.Text);
+            next.PrimarySkills = Take(skills, draft.PrimarySkills);
+            next.SupportGems = Take(supports, draft.SupportGems);
+            next.DamageScaling = Take(scaling, draft.DamageScaling);
+            next.StatPriorities = Take(priorities, draft.StatPriorities);
+            next.RequiredGear = Take(reqGear, draft.RequiredGear);
+            next.OptionalGear = Take(optGear, draft.OptionalGear);
+            next.UniqueDependencies = Take(uniques, draft.UniqueDependencies);
+            next.DefensiveRequirements = Take(defenses, draft.DefensiveRequirements);
             next.LevelingGoal = leveling.Text;
             next.EndgameGoal = endgame.Text;
-            next.AvoidStats = SplitList(avoid.Text);
-            next.Variants = SplitList(variants.Text);
-            next.Synergies = SplitList(synergies.Text);
+            next.AvoidStats = Take(avoid, draft.AvoidStats);
+            next.Variants = Take(variants, draft.Variants);
+            next.Synergies = Take(synergies, draft.Synergies);
             if (string.IsNullOrWhiteSpace(next.SourceKind)) next.SourceKind = sourceKind;
             if (string.IsNullOrWhiteSpace(next.SourceUrl)) next.SourceUrl = sourceUrl;
             next.AnalyzedAt ??= DateTimeOffset.Now;
@@ -400,10 +421,9 @@ internal sealed class BuildGuideDialog : Form
                 LayoutView();
                 return;
             }
-            next.Warnings = next.DetectConflicts(owner);
-            if (filtered) next.Warnings.Insert(0, Words.BlueprintInjectionFiltered);
-            if (coverage is { PossiblyIncomplete: true })
-                next.Warnings.Add(Words.GuidePartialTabWarning(coverage));
+            next.Follow(draft);
+            // Conflicts first, they keep the guide from being followed. What the reader of the guide noted stays while it is still open.
+            next.Warnings = [.. next.DetectConflicts(owner).Concat(filtered ? [Words.BlueprintInjectionFiltered] : []).Concat(next.StillOpen(draft, owner)).Distinct().Take(BuildBlueprint.MaxListItems)];
             next.Verified = true;
             Result = next;
             DialogResult = DialogResult.OK;
@@ -463,11 +483,12 @@ internal sealed class BuildGuideDialog : Form
         if (TakeCode(clip)) return;
         if (append && !string.IsNullOrWhiteSpace(guideText))
         {
-            guideText = BuildGuide.MergeSections(guideText, clip, out bool filtered, out int added);
+            guideText = BuildGuide.MergeSections(guideText, clip, out bool filtered, out int added, out bool over);
+            clipped |= over;
             coverage = BuildGuide.AnalyzeCoverage(guideText);
-            if (added == 0)
+            if (added == 0 || over)
             {
-                statusText = Words.GuideTabNoNewText;
+                statusText = over ? Words.GuideClipped : Words.GuideTabNoNewText;
                 statusWarn = true;
             }
             else
@@ -478,7 +499,7 @@ internal sealed class BuildGuideDialog : Form
         }
         else
         {
-            guideText = BuildGuide.SanitizeUntrustedText(clip, out bool filtered);
+            guideText = BuildGuide.SanitizeUntrustedText(clip, out bool filtered, out clipped);
             coverage = BuildGuide.AnalyzeCoverage(guideText);
             if (string.IsNullOrWhiteSpace(guideText))
             {
@@ -488,11 +509,26 @@ internal sealed class BuildGuideDialog : Form
             else
             {
                 if (sourceKind is "" or "manual") sourceKind = browserOpened ? "browser" : "clipboard";
-                statusText = Words.GuideFetchedOk(guideText.Length) + (filtered ? " " + Words.BlueprintInjectionFiltered : "");
-                statusWarn = false;
+                Taken(filtered);
             }
         }
         LayoutView();
+    }
+
+    void Taken(bool filtered)
+    {
+        statusText = clipped ? Words.GuideClipped : Words.GuideFetchedOk(guideText.Length) + (filtered ? " " + Words.BlueprintInjectionFiltered : "");
+        statusWarn = clipped;
+    }
+
+    // The notes that belong to the text itself, whoever reads it.
+    void Note(BlueprintPrompt.Request request)
+    {
+        void Add(string note, bool first = false) { if (!draft.Warnings.Contains(note)) draft.Warnings.Insert(first ? 0 : draft.Warnings.Count, note); }
+        if (coverage is { PossiblyIncomplete: true }) Add(Words.GuidePartialTabWarning(coverage));
+        if (clipped || request.Clipped) Add(Words.GuideClipped, true);
+        if (request.InjectionFiltered) Add(Words.BlueprintInjectionFiltered, true);
+        if (draft.Warnings.Count > BuildBlueprint.MaxListItems) draft.Warnings.RemoveRange(BuildBlueprint.MaxListItems, draft.Warnings.Count - BuildBlueprint.MaxListItems);
     }
 
     void LoadSavedFile()
@@ -515,8 +551,8 @@ internal sealed class BuildGuideDialog : Form
         guideText = res.CleanText;
         sourceKind = res.SourceKind;
         coverage = res.Coverage ?? BuildGuide.AnalyzeCoverage(guideText);
-        statusText = Words.GuideFetchedOk(guideText.Length) + (res.InjectionFiltered ? " " + Words.BlueprintInjectionFiltered : "");
-        statusWarn = false;
+        clipped = res.Clipped;
+        Taken(res.InjectionFiltered);
         LayoutView();
     }
 
@@ -534,7 +570,7 @@ internal sealed class BuildGuideDialog : Form
         }
         draft = read;
         sourceKind = read.SourceKind; sourceUrl = ""; urlText = "";
-        guideText = ""; coverage = null; manualRequest = null;
+        guideText = ""; coverage = null; clipped = false; manualRequest = null;
         browserAssisted = browserOpened = false;
         statusText = ""; statusWarn = false;
         tab = 2;
@@ -588,8 +624,8 @@ internal sealed class BuildGuideDialog : Form
         sourceKind = res.SourceKind;
         sourceUrl = res.SourceUrl;
         coverage = res.Coverage ?? BuildGuide.AnalyzeCoverage(guideText);
-        statusText = Words.GuideFetchedOk(guideText.Length) + (res.InjectionFiltered ? " " + Words.BlueprintInjectionFiltered : "");
-        statusWarn = false;
+        clipped = res.Clipped;
+        Taken(res.InjectionFiltered);
         LayoutView();
     }
 
@@ -607,9 +643,9 @@ internal sealed class BuildGuideDialog : Form
         var request = BlueprintPrompt.Compose(snapshot, sourceKind, sourceUrl);
         pendingOp?.Cancel();
         pendingOp?.Dispose();
-        pendingOp = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-        busy = true;
-        statusText = Words.GuideAnalyzing;
+        pendingOp = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        busy = reading = true; stopped = false;
+        statusText = Words.GuideReading;
         statusWarn = false;
         LayoutView();
 
@@ -618,17 +654,23 @@ internal sealed class BuildGuideDialog : Form
         catch (Exception) { outcome = (new(ApiError.Uncertain), null); }
 
         if (IsDisposed) return;
-        busy = false;
+        busy = reading = false;
+        if (stopped)
+        {
+            statusText = ""; statusWarn = false;
+            LayoutView();
+            return;
+        }
         if (outcome.transport.Error != ApiError.None)
         {
-            statusText = Words.ApiFailure(outcome.transport.Error);
+            statusText = Words.GuideReadProblem(outcome.transport.Error);
             statusWarn = true;
             LayoutView();
             return;
         }
         if (outcome.parsed is not { Ok: true, Blueprint: not null })
         {
-            statusText = Words.BlueprintParseFailed;
+            statusText = Words.GuideReadProblem(ApiError.Format);
             statusWarn = true;
             LayoutView();
             return;
@@ -636,18 +678,17 @@ internal sealed class BuildGuideDialog : Form
 
         draft = outcome.parsed.Blueprint;
         BuildGuide.MergeExplicitGoals(draft,snapshot);
-        if (request.InjectionFiltered && !draft.Warnings.Contains(Words.BlueprintInjectionFiltered))
-            draft.Warnings.Insert(0, Words.BlueprintInjectionFiltered);
-        if (coverage is { PossiblyIncomplete: true })
-        {
-            string warn = Words.GuidePartialTabWarning(coverage);
-            if (!draft.Warnings.Contains(warn)) draft.Warnings.Add(warn);
-        }
+        Note(request);
         statusText = "";
         statusWarn = false;
         tab = 2;
         LayoutView();
     }
+
+    #if VERIFY_UI
+    internal string TestStatus => statusText;
+    #endif
+    void Stop() { stopped = true; pendingOp?.Cancel(); }
 
     void CopyExtractionPrompt()
     {
@@ -697,13 +738,7 @@ internal sealed class BuildGuideDialog : Form
         }
         draft = parsed.Blueprint;
         BuildGuide.MergeExplicitGoals(draft,manualSource);
-        if (manualRequest.InjectionFiltered && !draft.Warnings.Contains(Words.BlueprintInjectionFiltered))
-            draft.Warnings.Insert(0, Words.BlueprintInjectionFiltered);
-        if (coverage is { PossiblyIncomplete: true })
-        {
-            string warn = Words.GuidePartialTabWarning(coverage);
-            if (!draft.Warnings.Contains(warn)) draft.Warnings.Add(warn);
-        }
+        Note(manualRequest);
         manualRequest = null;
         statusText = "";
         statusWarn = false;

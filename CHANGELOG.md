@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.23.4
+
+This update is about build guides. If you imported a long guide before, import it again. Only its first part was read back then.
+
+- **What your guide requires is never sold.** A Unique the build cannot work without could still get "Sell" or "Disenchant" when the summary of the guide had put it in another list or added a word to its name. Now it is kept, and it stays on while you wear it.
+- **Reading a guide works with Gemini Decision 2.** That model only picks between answers, so every attempt failed. Now gemini-3.5-flash-lite reads the guide, with the same key.
+- **Long guides are read to the end.** The limit went from 16,000 to 60,000 characters. If something still does not fit, the app says so.
+- **Lines like "Life < 1200" stay in.** Everything between "<" and ">" used to disappear from a copied guide.
+- **Your corrections count everywhere.** When you change a goal in the form, the old sentence from the guide no longer lives on behind it.
+- **All your targets reach the verdict.** Only the first four defence targets, stats to avoid and required Uniques were sent. Now all of them are.
+- **Less guessing in the import window.** You can stop waiting without losing your text, a busy service or a used up quota is explained, and a note about a missing section stays until you fill the gap.
+
 ## 1.23.3
 
 - **A stopped update no longer locks you out.** If the disk was full or the computer shut down just as an update began, Affixary could refuse to open and the update could not be repeated. Now the old version still opens, and running the update again works. If it stops later, while files are being replaced, the message says what to download and where.

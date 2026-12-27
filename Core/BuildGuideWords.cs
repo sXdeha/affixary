@@ -39,6 +39,9 @@ public static partial class Words
     public static string GuideTabAppended(int added, int total) => English
         ? $"Added {added} new chars ({total} total). Duplicate site menus were filtered."
         : $"{added} yeni karakter eklendi (toplam {total}). Yinelenen menüler temizlendi.";
+    public static string GuideClipped => English
+        ? $"The guide is very long, so only its first {BuildGuide.MaxGuideChars:N0} characters were taken. If something important comes later, import that part alone."
+        : $"Rehber çok uzun, yalnız ilk {BuildGuide.MaxGuideChars:N0} karakteri alındı. Önemli bir bölüm sonda kaldıysa yalnız onu aktar.";
     public static string GuideTabNoNewText => English
         ? "No new guide text found in clipboard. Open another tab (Skills, Gear, Leveling) and press Ctrl+A → Ctrl+C."
         : "Panoda yeni rehber metni bulunamadı. Başka bir sekmeyi (Skills, Gear, Leveling) açıp Ctrl+A → Ctrl+C yap.";
@@ -87,6 +90,18 @@ public static partial class Words
         ? "Paste a Path of Building code, text from Mobalytics or Maxroll, or your own notes. A code is read on your PC without AI."
         : "Path of Building kodu, Mobalytics veya Maxroll metni ya da kendi notlarını yapıştır. Kod, yapay zekâ olmadan bilgisayarında okunur.";
     public static string GuideAnalyzing => English ? "Analyzing build guide…" : "Rehber analiz ediliyor…";
+    public static string GuideReading => English ? "Reading the guide. A long one can take a little while." : "Rehber okunuyor. Uzunsa biraz sürebilir.";
+    // Each one says what the player can do now. The text stays in the window, nothing is sent again by itself.
+    public static string GuideReadProblem(ApiError e) => e switch
+    {
+        ApiError.Limit => English ? $"The usage limit is reached. Analyze it again later, or press “{GuideCopyPrompt}” and ask any AI chat." : $"Kullanım sınırına ulaşıldı. Sonra yeniden analiz et veya “{GuideCopyPrompt}” deyip bir yapay zekâ sohbetine sor.",
+        ApiError.Busy => English ? "The service is busy right now. Your text is still here, analyze it again in a minute." : "Servis şu an yoğun. Metnin duruyor, bir dakika sonra yeniden analiz et.",
+        ApiError.Timeout => English ? "No answer came in time. Your text is still here, you can analyze it again." : "Yanıt zamanında gelmedi. Metnin duruyor, yeniden analiz edebilirsin.",
+        ApiError.Format => English ? "The answer could not be used. Your text is still here, you can analyze it again." : "Gelen yanıt kullanılamadı. Metnin duruyor, yeniden analiz edebilirsin.",
+        ApiError.Configuration => English ? $"This key could not use the model. Press “{GuideCopyPrompt}” and ask any AI chat, or choose another model in Settings." : $"Bu anahtar modeli kullanamadı. “{GuideCopyPrompt}” deyip bir yapay zekâ sohbetine sor veya Ayarlar'dan başka bir model seç.",
+        ApiError.Key => KeyInvalid,
+        _ => English ? "The connection was interrupted. Your text is still here, you can analyze it again." : "Bağlantı kesildi. Metnin duruyor, yeniden analiz edebilirsin."
+    };
     public static string GuideCopyPrompt => English ? "Copy the request" : "İsteği kopyala";
     public static string GuideImportJson => English ? "Take the reply" : "Yanıtı al";
     public static string GuidePromptCopied => English

@@ -8,6 +8,8 @@ namespace Lens;
 public static class DecisionModel {
     // The larger Flash models often answer after half a minute or not at all, see DECISIONS.md.
     public const string Id="gemini-decision-2",Explainer="gemini-3.5-flash-lite";
+    // Measured with invented guides: gemini-helium read them no better and took one to two and a half minutes instead of two seconds. See Trial --rehber.
+    public const string GuideReader=Explainer,GuideEffort="low";
     public static bool Is(string? provider,string? model)=>provider=="google" && model!=null && model.StartsWith("gemini-decision-",StringComparison.Ordinal);
 
     // The wording was measured in Trial. Change it only together with a new measurement.

@@ -52,7 +52,7 @@ public abstract class Provider(string id,string label,string home,string keys,st
     public static Provider? Find(string? id)=>Array.Find(All,x=>x.Id==id);
     public abstract HttpRequestMessage Create(string model,string key,string prompt);
     // A short text for the player. Same endpoint, with the writing settings of the provider.
-    protected virtual HttpRequestMessage Prose(string model,string key,string prompt)=>Create(model,key,prompt);
+    protected virtual HttpRequestMessage Prose(string model,string key,string prompt,string effort)=>Create(model,key,prompt);
     protected abstract string Extract(JsonElement root);
     protected static HttpRequestMessage Post(string uri,object body)=>new(HttpMethod.Post,uri){
         Content=new StringContent(JsonSerializer.Serialize(body),Encoding.UTF8,"application/json")
@@ -62,10 +62,10 @@ public abstract class Provider(string id,string label,string home,string keys,st
     public static bool ModelOk(string? model)=>model!=null && Regex.IsMatch(model,@"\A[A-Za-z0-9][A-Za-z0-9._:-]{0,109}\z")
         && !model.StartsWith("sk-",StringComparison.OrdinalIgnoreCase) && !model.StartsWith("AIza",StringComparison.Ordinal);
     public static bool KeyOk(string? key)=>key is {Length:>=8 and <=1024} && key.All(c=>c is >= '!' and <= '~');
-    public async Task<TransportResult> Send(HttpClient client,string model,string key,string prompt,CancellationToken token,bool prose=false){
+    public async Task<TransportResult> Send(HttpClient client,string model,string key,string prompt,CancellationToken token,bool prose=false,string effort="low"){
         if(!ModelOk(model)||!KeyOk(key))return new(ApiError.Configuration);
         try{
-            using var request=prose?Prose(model,key,prompt):Create(model,key,prompt);
+            using var request=prose?Prose(model,key,prompt,effort):Create(model,key,prompt);
             using var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);
             if(!response.IsSuccessStatusCode)return new(HttpError(response.StatusCode),"","http_"+(int)response.StatusCode);
             await response.Content.LoadIntoBufferAsync(524288,token).ConfigureAwait(false);
@@ -116,9 +116,9 @@ public abstract class Provider(string id,string label,string home,string keys,st
             Authorize(r,key);return r;
         }
         // The default level writes without any draft, which shows in Turkish.
-        protected override HttpRequestMessage Prose(string model,string key,string prompt){
+        protected override HttpRequestMessage Prose(string model,string key,string prompt,string effort){
             var r=Post("https://generativelanguage.googleapis.com/v1beta/models/"+Uri.EscapeDataString(model)+":generateContent",
-                new{contents=new[]{new{role="user",parts=new[]{new{text=prompt}}}},generationConfig=new{responseMimeType="application/json",thinkingConfig=new{thinkingLevel="low"}}});
+                new{contents=new[]{new{role="user",parts=new[]{new{text=prompt}}}},generationConfig=new{responseMimeType="application/json",thinkingConfig=new{thinkingLevel=effort}}});
             Authorize(r,key);return r;
         }
         protected override string Extract(JsonElement root){

@@ -4,20 +4,36 @@ namespace Lens;
 public sealed record BuildProgress(ProgressionState? Phase, string Goal, string[] Priorities,
     string[] Unconfirmed, string[] Conflicts, bool Trusted)
 {
-    internal static bool Needed(Profile p,Item item)=>p.TargetBuild is {} guide && Compatible(p,guide) && IsCore(guide,item);
+    // Selling cannot be undone, so the guide the player confirmed for this character is enough, also while its Class or a stat note disagrees.
+    internal static bool Needed(Profile p,Item item)=>p.TargetBuild is {Verified:true} guide && IsCore(guide,item);
+    // A summary may name it among the Uniques or among the required gear, and with a few words around it.
     internal static bool IsCore(BuildBlueprint guide, Item item) =>
-        item.Rarity=="Unique" && !item.Unidentified &&
-        guide.UniqueDependencies.Contains(item.Name,StringComparer.OrdinalIgnoreCase);
+        item is {Rarity:"Unique",Unidentified:false} && guide.UniqueDependencies.Concat(guide.RequiredGear).Any(e=>Names(e,item.Name)) &&
+        !guide.AvoidStats.Any(e=>Asks(e,item.Name));
+    // Whether it also has to stay on. "A rare helmet instead of Goldrim" names it without asking for it.
+    internal static bool Stays(BuildBlueprint guide, Item item) =>
+        IsCore(guide,item) && guide.UniqueDependencies.Concat(guide.RequiredGear).Any(e=>Asks(e,item.Name));
+    static readonly System.Text.RegularExpressions.Regex Otherwise=new(@"(?i)\b(?:instead|replac\w*|swap\w*|without|until|or|either|not?|never|optional\w*|alternativ\w*|yerine|yoksa|veya|ya da|kadar|olmadan|değiştir\w*|opsiyonel|isteğe)\b",System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    static bool Asks(string entry,string name)=>Find(entry,name) is var (at,length) && at>=0 && !Otherwise.IsMatch(entry[..at]+" "+entry[(at+length)..]);
+    internal static bool Names(string entry,string name)=>Find(entry,name).At>=0;
+    static (int At,int Length) Find(string entry,string name){
+        entry=entry.Replace('\u2019','\'');name=name.Replace('\u2019','\'').Trim();
+        if(name=="")return (-1,0);
+        for(int at=entry.IndexOf(name,StringComparison.OrdinalIgnoreCase);at>=0;at=entry.IndexOf(name,at+1,StringComparison.OrdinalIgnoreCase))
+            if((at==0 || !char.IsLetterOrDigit(entry[at-1])) && (at+name.Length==entry.Length || !char.IsLetterOrDigit(entry[at+name.Length])))return (at,name.Length);
+        // "Flame of Hope" is still The Flame of Hope.
+        return name.StartsWith("The ",StringComparison.Ordinal) && (name.IndexOf(' ',4)>0 || entry.Trim().Equals(name[4..],StringComparison.OrdinalIgnoreCase))?Find(entry,name[4..]):(-1,0);
+    }
 
     internal static string[] Missing(Profile p, BuildBlueprint guide)
     {
         if(guide.UniqueDependencies.Count==0)return [];
-        var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var names=new List<string>();
         // A Unique in a closed slot does nothing for the build.
         foreach(var slot in Rules.InUse(p))
             if(p.Sources.GetValueOrDefault(slot)!=AutoGear.Drop &&
                p.ReadSlot(slot) is {Rarity:"Unique",Unidentified:false} item)names.Add(item.Name);
-        return guide.UniqueDependencies.Where(name=>!names.Contains(name)).ToArray();
+        return guide.UniqueDependencies.Where(entry=>!names.Any(name=>Names(entry,name))).ToArray();
     }
 
     internal static bool Compatible(Profile p, BuildBlueprint? guide) =>

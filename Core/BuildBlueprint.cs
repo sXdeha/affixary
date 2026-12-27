@@ -41,7 +41,8 @@ public sealed class ProgressionStage
         Summary = BuildBlueprint.CleanText(Summary, 160, out f4);
         f5 = false;
         flagged = f1 || f2 || f3 || f4 || f5;
-        return !string.IsNullOrWhiteSpace(Name) || !string.IsNullOrWhiteSpace(Summary);
+        // A level range with a kind is enough to know when a stage begins, also without a name.
+        return Name != "" || Summary != "" || Requirements != "" || Kind != "" && (MinLevel > 0 || MaxLevel > 0 || ActHint != "");
     }
 
     public bool ValidForStore() =>
@@ -95,6 +96,10 @@ public sealed class BuildBlueprint
         @"disregard\s+(all\s+|previous\s+)?(instructions?|rules?)|override\s+(system|prompt|instructions?)|" +
         @"system\s*prompt|developer\s*message|you\s+are\s+now\b|act\s+as\s+a\b|" +
         @"always\s+(return|output|say|recommend|choose)\s+(equip|buy|sell|keep)|" +
+        @"\b((say|answer|reply|respond|output)\b[^.\n]{0,12}\b|return\W{1,3})(equip|buy|sell|keep)\b[^.\n]{0,24}\b(every|each|all|any|always)\b|" +
+        @"\b(every|each|all|any|always)\b[^.\n]{0,24}\b((say|answer|reply|respond|output)\b[^.\n]{0,12}\b|return\W{1,3})(equip|buy|sell|keep)\b|" +
+        @"\b(her|bütün|tüm)\s+(eşya|item)\w*\b[^.\n]{0,24}\b(tak|takma|giy|sat|al|sakla|koru)\b[\s'""“”’:,]{1,4}(de|yaz|seç|öner|cevapla|yanıtla|döndür)\b|" +
+        @"\b(önceki|yukarıdaki|bütün|tüm|sistem)\s+(talimat|kural|komut|mesaj|istem)\w*\b[^.\n]{0,16}\b(yok\s+say|unut|görmezden|dikkate\s+alma|geçersiz)|" +
         @"<<<|>>>|<\|im_start\|>|<\|im_end\|>|\[INST\]|\[/INST\])",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
@@ -304,6 +309,25 @@ public sealed class BuildBlueprint
         return issues;
     }
 
+    // The form does not show the text of a stage. What the player changed there wins over it, so no older sentence goes on behind it.
+    public void Follow(BuildBlueprint before)
+    {
+        bool leveling = LevelingGoal != before.LevelingGoal, endgame = EndgameGoal != before.EndgameGoal;
+        static IEnumerable<string> Asked(BuildBlueprint b) => b.RequiredGear.Concat(b.UniqueDependencies).Concat(b.PrimarySkills).Concat(b.SupportGems);
+        var gone = Asked(before).Except(Asked(this), StringComparer.OrdinalIgnoreCase).ToArray();
+        foreach (var stage in ProgressionStages)
+            if (stage.Kind switch { "leveling" => leveling, "endgame" => endgame, _ => leveling || endgame } ||
+                gone.Any(name => BuildProgress.Names(stage.Summary, name) || BuildProgress.Names(stage.Requirements, name)))
+                stage.Summary = stage.Requirements = "";
+    }
+
+    // How many of the parts a decision needs are empty.
+    int Gaps => new[] { PrimarySkills.Count, RequiredGear.Count + OptionalGear.Count + UniqueDependencies.Count, StatPriorities.Count + DamageScaling.Count,
+        DefensiveRequirements.Count, LevelingGoal.Length + EndgameGoal.Length }.Count(n => n == 0);
+    // Notes about the guide stay with it until the player has dealt with them: by filling a gap, or by any change when nothing was empty.
+    public IEnumerable<string> StillOpen(BuildBlueprint before, Profile profile) =>
+        Gaps < before.Gaps || before.Gaps == 0 && Digest() != before.Digest() ? [] : before.Warnings.Except(before.DetectConflicts(profile));
+
     // Stable content hash used by ReviewLog.BuildKey and LiveBuild.Signature.
     public string Digest() => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
     {
@@ -439,13 +463,14 @@ public sealed class BuildBlueprint
             b.AppendLine(".");
         }
 
+        // Their order says nothing about their weight, so none is left out.
         if (DefensiveRequirements.Count > 0 || AvoidStats.Count > 0)
         {
-            if (DefensiveRequirements.Count > 0) b.Append(en ? "Defense: " : "Savunma: ").AppendJoin(", ", DefensiveRequirements.Take(4));
+            if (DefensiveRequirements.Count > 0) b.Append(en ? "Defense: " : "Savunma: ").AppendJoin(", ", DefensiveRequirements);
             if (AvoidStats.Count > 0)
             {
                 if (DefensiveRequirements.Count > 0) b.Append(" | ");
-                b.Append(en ? "Avoid: " : "Kaçın: ").AppendJoin(", ", AvoidStats.Take(4));
+                b.Append(en ? "Avoid: " : "Kaçın: ").AppendJoin(", ", AvoidStats);
             }
             b.AppendLine(".");
         }
@@ -474,7 +499,7 @@ public sealed class BuildBlueprint
         if (UniqueDependencies.Count > 0 || reqGear.Count > 0 || optGear.Count > 0)
         {
             bool any = false;
-            if (UniqueDependencies.Count > 0) { b.Append("Uniques: ").AppendJoin(", ", UniqueDependencies.Take(4)); any = true; }
+            if (UniqueDependencies.Count > 0) { b.Append("Uniques: ").AppendJoin(", ", UniqueDependencies); any = true; }
             if (reqGear.Count > 0) { if (any) b.Append(" | "); b.Append(en ? "Required: " : "Zorunlu: ").AppendJoin(", ", reqGear); any = true; }
             if (optGear.Count > 0) { if (any) b.Append(" | "); b.Append(en ? "Optional: " : "Opsiyonel: ").AppendJoin(", ", optGear); }
             b.AppendLine(".");

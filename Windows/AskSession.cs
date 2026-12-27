@@ -202,7 +202,7 @@ internal sealed partial class Session {
         AllowAutoRedirect=false,UseCookies=false,UseProxy=true,
         PooledConnectionLifetime=TimeSpan.FromMinutes(3),
         PooledConnectionIdleTimeout=TimeSpan.FromSeconds(15)
-    }){Timeout=TimeSpan.FromSeconds(90)});
+    }){Timeout=TimeSpan.FromMinutes(4)}); // Every request brings its own shorter limit.
     #if VERIFY_UI
     internal bool AcceptFixture(UniversalRequest request,string reply)=>Accept(request,reply,0);
     internal void FixtureKey()=>credentials=new(){Model="fixture",Secret="synthetic-test-token"};
