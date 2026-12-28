@@ -88,13 +88,28 @@ internal sealed partial class Session {
         // The choice stays. Setting up a service or pressing the switch turns sending on, only the switch turns it off for good.
         string before=S.AutoSend;
         S.AutoSend=AutoAsk?SendOff:Service.Id;playerOff=AutoAsk;
-        if(S.AutoSend!=before && !Save())return;
+        if(S.AutoSend!=before && !Save()){if(playerOff)KeepOff(true);return;}
+        if(!playerOff)KeepOff(false);
         if(AutoAsk)StopSending();else StartSending();
     }
     const string SendOff="off";
     // The player's press counts even when its save failed. Then the next save that works carries it.
     bool playerOff;
     internal void Consent()=>playerOff=false;
+    // The profile could not be written, so the choice waits in a file of its own until it can. A restart reads it, see the constructor.
+    const string OffFile="sending-off";
+    bool offKept;
+    void KeepOff(bool keep){
+        if(!keep && !offKept)return;
+        try{vault.Write(OffFile,keep?SendOff:null);offKept=keep;}
+        catch(Exception e) when(PrivateStore.StorageError(e)){ }
+    }
+    void ReadOff(){
+        // A file that cannot be read still says that the player pressed the switch.
+        try{offKept=vault.Read<string>(OffFile)!=null;}
+        catch(Exception e) when(PrivateStore.StorageError(e)){offKept=true;}
+        playerOff=offKept;
+    }
     void StartSending(){Capture.Cancel();AskWarning=false;SetSending(true);}
     internal void StopSending(bool show=true){
         if(!AutoAsk)return;

@@ -72,7 +72,14 @@ internal sealed partial class Session {
         Schedule();
     }
     internal void ClearQueue(){
-        Queue.ClearWaiting();Checkpoint();delay.Stop();if(!Asking)LastResult=Words.Ready;
+        var kept=Queue.Waiting.ToArray();
+        Queue.ClearWaiting();delay.Stop();
+        if(!Checkpoint()){
+            // They are still on the disk and would come back later, so they stay in sight.
+            foreach(var item in kept)Queue.Add(item,0,S.BatchCompare);
+            Queue.PauseAfterSleep(false);KeepWaiting();RefreshChat();return;
+        }
+        if(!Asking)LastResult=Words.Ready;
         if(!Asking){
             if(Overlay?.IsLoading==true)Overlay.Close();
             Status("Waiting items cleared.",false);

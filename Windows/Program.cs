@@ -191,7 +191,7 @@ internal sealed partial class Session : ApplicationContext
         Chime.Level=()=>testing||!S.ReplySound?0:S.CrystalVolume;
         Obsidian.Dress(S);
         vault=new PrivateStore(Path.Combine(Path.GetDirectoryName(Disk.FilePath)!,"Private"));
-        LoadRoute();
+        ReadOff();LoadRoute();
         savedState=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(S);
         memorySnapshot=LiveBuild.Signature(P);
         Reviews=LoadReviews();
@@ -352,6 +352,7 @@ internal sealed partial class Session : ApplicationContext
             if(playerOff)S.AutoSend=SendOff;
             Disk.Save(S);
             savedState=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(S);
+            KeepOff(false);
             if(stoppedBySave){stoppedBySave=false;ResumeSending();}
             return true;
         }catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or
@@ -365,7 +366,9 @@ internal sealed partial class Session : ApplicationContext
             Failure(Words.ProfileSaveFailed);
             Error=Words.SaveFailedLastSavedProfile;
             Status(Error,false,true);
-            if(Window!=null && Window.Page!=0)Window.Go(0);
+            // What is typed in the form of the character is not part of the save that failed.
+            if(Window?.Page==3)Window.Rebuild();
+            else if(Window!=null && Window.Page!=0)Window.Go(0);
             if(interactive && !testing)MessageBox.Show(Error+"\n"+ex.Message,"Affixary");
             return false;
         }
@@ -389,7 +392,8 @@ internal sealed partial class Session : ApplicationContext
         if(S.ChatMode && AutoAsk && Queue.Contains(item) &&
            (item.Vendor || position?.Slot(P.Set)==null)){
             if(!item.Vendor && S.AutoTrack && position is InventoryPoint same && same.InBag)Capture.Arm(item,same);
-            Acknowledge();
+            // The service was busy and asked for another copy. This is one.
+            if(Queue.Held)Enqueue(item);else Acknowledge();
             return;
         }
         if(S.ChatMode && (AutoAsk && Overlay is { IsAnswer:true } or { IsLoading:true } || Overlay is {Pinned:true,IsAnswer:true})){
@@ -604,7 +608,7 @@ internal sealed partial class Session : ApplicationContext
         base.ExitThreadCore();
     }
     protected override void Dispose(bool disposing){
-        if(disposing){StopUpdates();ClearManual();Overlay?.Close();if(!testing)SystemEvents.PowerModeChanged-=PowerChanged;CancelAsk();delay.Dispose();closing=true;poll.Dispose();Capture.Dispose();tray.Visible=false;tray.Dispose();if(!ReferenceEquals(TrayIcon,Logo))TrayIcon.Dispose();menu.Dispose();sink.Dispose();dispatch.Dispose();Logo.Dispose();Fonts.Dispose();}
+        if(disposing){WriteLate();if(playerOff && S.AutoSend!=SendOff)KeepOff(true);StopUpdates();ClearManual();Overlay?.Close();if(!testing)SystemEvents.PowerModeChanged-=PowerChanged;CancelAsk();delay.Dispose();closing=true;poll.Dispose();Capture.Dispose();tray.Visible=false;tray.Dispose();if(!ReferenceEquals(TrayIcon,Logo))TrayIcon.Dispose();menu.Dispose();sink.Dispose();dispatch.Dispose();Logo.Dispose();Fonts.Dispose();}
         base.Dispose(disposing);
     }
     const string RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run";

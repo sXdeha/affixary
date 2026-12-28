@@ -68,7 +68,10 @@ public sealed class DropAttempt(Profile profile,Item item,InventoryPoint origin,
     }
 }
 
-public record AutoChange(string Slot,string? Before,string? Source,Dictionary<string,int> Totals,DateTimeOffset? Seen=null,bool Derived=false,HeldItem? Held=null,Dictionary<string,int>? Carried=null);
+public record AutoChange(string Slot,string? Before,string? Source,Dictionary<string,int> Totals,DateTimeOffset? Seen=null,bool Derived=false,HeldItem? Held=null,Dictionary<string,int>? Carried=null,string? Set=null){
+    // The totals in it belong to the weapon set that was in use. A weapon of the other set can be removed as well, so the slot alone does not tell.
+    public bool Fits(Profile p)=>Slots.Shared(Slot) || (Set??Slots.Set(Slot))==p.Set;
+}
 public static class AutoGear
 {
     public const string Drop="Inferred", Copy="Slot copy";
@@ -97,11 +100,11 @@ public static class AutoGear
         p.Record(slot,null);
         history.Insert(0,restore);p.Undo=history.Take(12).ToList();
     }
-    static AutoChange Before(Profile p,string slot)=>new(slot,p.Gear.GetValueOrDefault(slot),p.Sources.GetValueOrDefault(slot),new(p.Totals),p.SeenAt.TryGetValue(slot,out var seen)?seen:null,p.SheetDerived,p.Held.Find(h=>h.Slot==slot),new(p.Carried));
+    static AutoChange Before(Profile p,string slot)=>new(slot,p.Gear.GetValueOrDefault(slot),p.Sources.GetValueOrDefault(slot),new(p.Totals),p.SeenAt.TryGetValue(slot,out var seen)?seen:null,p.SheetDerived,p.Held.Find(h=>h.Slot==slot),new(p.Carried),p.Set);
     public static bool Revert(this Profile p){
         if(p.Undo.Count==0)return false;
         var change=p.Undo[0];
-        if(!Slots.Shared(change.Slot) && Slots.Set(change.Slot)!=p.Set)return false;
+        if(!change.Fits(p))return false;
         var rest=p.Undo.Skip(1).ToList();
         p.Record(change.Slot,change.Before==null?null:Reader.Parse(change.Before));
         if(change.Source!=null)p.Sources[change.Slot]=change.Source;

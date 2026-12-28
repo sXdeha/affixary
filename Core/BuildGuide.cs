@@ -242,7 +242,7 @@ public static class BuildGuide
         text = text.ReplaceLineEndings("\n");
         var lines = text.Split('\n');
         var sb = new StringBuilder(Math.Min(text.Length, maxChars));
-        var seenShort = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string before = "";
 
         foreach (var rawLine in lines)
         {
@@ -271,8 +271,9 @@ public static class BuildGuide
             if (BoilerplateLine.IsMatch(line) || CookieNotice.IsMatch(line)) continue;
             if (CrossGameNav.Matches(line).Count >= 2) continue;
 
-            // Deduplicate repeated short UI chrome lines (keep longer descriptive paragraphs intact).
-            if (line.Length <= 42 && !seenShort.Add(line)) continue;
+            // A picture and its caption give the same name twice in a row. Further apart the line may belong to another stage or list.
+            if (line.Length <= 42 && line.Equals(before, StringComparison.OrdinalIgnoreCase)) continue;
+            before = line;
 
             if (sb.Length > 0) sb.Append('\n');
             if (sb.Length + line.Length > maxChars)
@@ -295,7 +296,8 @@ public static class BuildGuide
         return end <= 0 ? "" : text[..end].TrimEnd();
     }
 
-    // Merge a newly copied tab/section into existing captured text without repeating site chrome or duplicate lines.
+    const int Headings = 3;
+    // Add a newly copied tab. It stays whole while there is room, because a line that was there before can mean something else under its new heading.
     public static string MergeSections(string existing, string incoming, out bool injectionFiltered, out int addedChars) => MergeSections(existing, incoming, out injectionFiltered, out addedChars, out _);
     public static string MergeSections(string existing, string incoming, out bool injectionFiltered, out int addedChars, out bool clipped)
     {
@@ -308,6 +310,26 @@ public static class BuildGuide
             return cleanNew;
         }
 
+        const string line = "\n\n---\n";
+        bool Known() => ("\n" + existing.ReplaceLineEndings("\n") + "\n").Contains("\n" + cleanNew + "\n", StringComparison.OrdinalIgnoreCase);
+        if (Known()) return existing;
+        // Every tab of a page starts with the same title and menu. The last lines of it can be the headings of what follows, so they stay.
+        string[] first = existing.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), tab = cleanNew.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        int shared = 0;
+        while (shared < first.Length && shared < tab.Length && first[shared].Equals(tab[shared], StringComparison.OrdinalIgnoreCase)) shared++;
+        if (shared > Headings)
+        {
+            cleanNew = string.Join('\n', tab[(shared - Headings)..]);
+            if (Known()) return existing;
+        }
+        if (existing.TrimEnd().Length + line.Length + cleanNew.Length <= MaxGuideChars)
+        {
+            addedChars = cleanNew.Length;
+            return existing.TrimEnd() + line + cleanNew;
+        }
+
+        // No room for all of it. What is new comes first, and the player is told.
+        clipped = true;
         var existingLines = new HashSet<string>(
             existing.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             StringComparer.OrdinalIgnoreCase);
@@ -322,9 +344,7 @@ public static class BuildGuide
         }
 
         if (added.Length == 0) return existing;
-        const string line = "\n\n---\n";
         string fits = Cut(added.ToString(), MaxGuideChars - existing.TrimEnd().Length - line.Length);
-        clipped |= fits.Length < added.Length;
         // Only what is really there counts as added.
         addedChars = fits.Length;
         return fits == "" ? existing : existing.TrimEnd() + line + fits;

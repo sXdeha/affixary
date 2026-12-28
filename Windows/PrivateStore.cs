@@ -66,6 +66,16 @@ internal sealed partial class Session {
             return true;
         }catch(Exception e) when(PrivateStore.StorageError(e)){return false;}
     }
+    // Lists that could not be written yet, one for each character and service. A change of the character empties the queue.
+    readonly Dictionary<string,PrivateStore.Pending[]> unsaved=[];
+    PrivateStore.Pending[] Snapshot()=>[..Queue.Active.Concat(Queue.Waiting).Select(i=>new PrivateStore.Pending(i.Raw,i.Vendor))];
+    void KeepWaiting(){if(!queueUnavailable)unsaved[QueueFile]=Snapshot();}
+    // The list of a character that is not in use any more has no other moment to reach the disk.
+    void WriteLate(){
+        foreach(var (file,items) in unsaved.ToArray())
+            try{vault.Write<PrivateStore.Pending[]>(file,items.Length==0?null:items);unsaved.Remove(file);}
+            catch(Exception ex) when(PrivateStore.StorageError(ex)){ }
+    }
     internal void LoadRoute(){
         queueUnavailable=false;
         credentials=Api?GetCredential(Service.Id):null;
@@ -73,7 +83,7 @@ internal sealed partial class Session {
         Connection=!S.ChatMode?Words.StatsMode:!Api?Words.NotTestedYet:Configured?Words.ApiReady:Words.KeyInvalid;
         if(!Api)return;
         try{
-            var items=vault.Read<PrivateStore.Pending[]>(QueueFile);
+            var items=unsaved.TryGetValue(QueueFile,out var late)?late:vault.Read<PrivateStore.Pending[]>(QueueFile);
             if(items==null)return;
             if(items.Length>SmartQueue.Capacity)throw new InvalidDataException();
             foreach(var saved in items){
@@ -93,13 +103,17 @@ internal sealed partial class Session {
             if(!queueUnavailable){AskStatus=Connection;AskWarning=true;}
         }
     }
+    #if VERIFY_UI
+    internal bool TestCheckpoint()=>Checkpoint();
+    #endif
     bool Checkpoint(){
         if(!Api)return true;
         if(!queueUnavailable)try{
-            var items=Queue.Active.Concat(Queue.Waiting).Select(i=>new PrivateStore.Pending(i.Raw,i.Vendor)).ToArray();
+            var items=Snapshot();
             vault.Write<PrivateStore.Pending[]>(QueueFile,items.Length==0?null:items);
+            unsaved.Remove(QueueFile);WriteLate();
             return true;
-        }catch(Exception ex) when(PrivateStore.StorageError(ex)){}
+        }catch(Exception ex) when(PrivateStore.StorageError(ex)){KeepWaiting();}
         Queue.PauseAfterSleep(false);Failure(Words.JournalError);Status(Words.JournalError,true,true);return false;
     }
 }

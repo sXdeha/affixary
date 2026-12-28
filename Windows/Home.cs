@@ -1218,7 +1218,11 @@ internal sealed partial class Home : Form
 
     void RemoveGear(string slot)
     {
+        (Guid, string?, string?) Now() => (P.MemoryId, P.Gear.GetValueOrDefault(slot), P.Held.Find(h => h.Slot == slot)?.Raw);
+        var asked = Now();
         if (OdakDialog.Show(this, Words.RemoveRecordQuestion(slot, P.Totals.Count > 0 && LiveBuild.SlotsFor(P).Contains(slot)), Words.EquipmentPage, MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+        // Another item was put on behind the question. The answer was not about that one.
+        if (Now() != asked) { RefreshPage(); return; }
         P.Forget(slot); app.Reset(); if (app.Save()) { app.LinkProgress(); Go(1); }
     }
 
@@ -1374,7 +1378,11 @@ internal sealed partial class Home : Form
             {
                 bool replacing = r.Current != null;
                 if (!replacing || OdakDialog.Show(this, Words.RecordPrompt(r.Slot, r.Next.Name), Words.RecordEquippedGear, MessageBoxButtons.OKCancel) == DialogResult.OK)
+                {
+                    // Another copy behind the question brought its own comparison. The answer was about this one.
+                    if (app.Selected != r) { RefreshPage(); return; }
                     app.Record(replacing, true);
+                }
             }, "primary", 28);
 
         int splitY = slotBarY + 42;

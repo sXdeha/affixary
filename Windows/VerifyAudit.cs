@@ -13,10 +13,12 @@ internal static class VerifyAudit
         public string Swapped = "";
         public bool Keep;
         public Func<HttpResponseMessage>? Refuse;
+        public TaskCompletionSource? Gate;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken token)
         {
             string body = await message.Content!.ReadAsStringAsync(token);
             Interlocked.Increment(ref Calls);
+            if (Gate != null) await Gate.Task;
             if (Refuse != null) return Refuse();
             // The swapped question asks about the worn item, which stands last in it.
             bool turned = Swapped != "" && body.LastIndexOf(Swapped, StringComparison.Ordinal) > body.IndexOf("Candidate @1", StringComparison.Ordinal);
@@ -70,7 +72,7 @@ internal static class VerifyAudit
         OdakDialog.Answer = Yes;
         try
         {
-            Pages(); Records(); Queues(); Panels(); Shown();
+            Pages(); Records(); Queues(); Panels(); Shown(); Second();
         }
         finally { OdakDialog.Answer = null; }
 
@@ -178,6 +180,79 @@ internal static class VerifyAudit
                 ActionButton[] Tabs() => [.. Page().Controls.OfType<ActionButton>().Where(b => b.Kind.StartsWith("seg"))];
                 Page().Controls.OfType<TextBox>().First().Text = "My own title"; Tabs()[1].Exercise(); Tabs()[2].Exercise();
                 check(Page().Controls.OfType<TextBox>().First().Text == "My own title", "typed guide fields survive a look at the other tab");
+            });
+        }
+
+        // What the outside audit of 1.23.5 found.
+        void Second()
+        {
+            FileStream Hold(string file, FileShare share = FileShare.Read) => File.Open(file, FileMode.Open, FileAccess.Read, share);
+            string Waiting(Session app, string dir) => Path.Combine(dir, "Private", "pending-" + app.P.MemoryId.ToString("N") + "-google.dat");
+            With(0, (app, home, dir) =>
+            {
+                using (Hold(Path.Combine(dir, "profiles.json"))) app.ToggleAsk();
+                app.Window = null;
+                using (var next = new Session(new Store(dir), new Store(dir).Load(), () => "")) { next.ResumeSending(); check(!next.AutoAsk, "off is still off after a restart when the save of it failed"); next.ToggleAsk(); check(next.AutoAsk, "the switch works after it"); }
+                using (var third = new Session(new Store(dir), new Store(dir).Load(), () => "")) { third.ResumeSending(); check(third.AutoAsk, "and on is kept as well"); }
+            });
+            With(1, (app, home, _) =>
+            {
+                // Another pair is put on while the question about the old one is open.
+                app.ApplyAutomatic("Boots", Trail("Old Trail"), false); home.TestSlot("Boots"); home.RefreshPage(); var before = OdakDialog.Answer;
+                OdakDialog.Answer = (_, _) => { OdakDialog.Answer = before; app.ApplyAutomatic("Boots", Trail("Jet Trail"), false); return DialogResult.OK; };
+                Find(home, Words.RemoveRecord).Exercise(); OdakDialog.Answer = before;
+                check(app.P.At("Boots")?.Name == "Jet Trail", "the answer about one pair does not remove the next one: " + app.P.At("Boots")?.Name);
+            });
+            With(2, (app, home, _) =>
+            {
+                app.S.ChatMode = false; app.ApplyAutomatic("Boots", Trail("Old Trail"), false); app.AutoInspect(null, 0, Trail("Asked Trail", 95).Raw); home.Go(2); var before = OdakDialog.Answer;
+                OdakDialog.Answer = (_, _) => { OdakDialog.Answer = before; app.AutoInspect(null, 0, Trail("Later Trail", 20).Raw); return DialogResult.OK; };
+                Find(home, Words.RecordAsWorn).Exercise(); bool asked = OdakDialog.Answer == before; OdakDialog.Answer = before;
+                check(asked && app.P.At("Boots")?.Name == "Old Trail", "the answer about one item does not record another: " + app.P.At("Boots")?.Name);
+            });
+            With(1, (app, home, _) =>
+            {
+                string other = app.P.Set == "I" ? "Main II" : "Main I";
+                app.P.Record(other, Reader.Parse(Text("Bows", "Spare Bow", "Test Bow", "Physical Damage: 20-40\nAttacks per Second: 1.20", 50, "+10 to Dexterity"))); app.Save();
+                app.ApplyAutomatic("Boots", Trail("Jet Trail"), false); home.TestSlot(other); home.RefreshPage();
+                Find(home, Words.RemoveRecord).Exercise(); bool gone = !app.P.Gear.ContainsKey(other), can = app.CanUndo; app.UndoAutomatic();
+                check(gone && can && app.P.At(other)?.Name == "Spare Bow", "a weapon of the other set comes back: " + can);
+                app.UndoAutomatic(); check(app.P.At("Boots")?.Name != "Jet Trail", "and the change before it can be taken back too");
+            });
+            foreach (string again in new[] { "First Trail", "Second Trail" }) With(0, (app, home, _) =>
+            {
+                var service = new Service(); using var client = new HttpClient(service); app.Simulation = client; service.Gate = new();
+                service.Refuse = () => new(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") };
+                app.Enqueue(Trail("First Trail")); Until(() => service.Calls > 0); app.Enqueue(Trail("Second Trail")); service.Gate.SetResult();
+                Until(() => app.Queue.Held, 9000); bool held = app.Queue.Held && app.Queue.Count == 2; service.Refuse = null;
+                app.AutoInspect(null, 0, Trail(again).Raw);
+                check(held && Until(() => app.Queue.Count == 0 && !app.Asking, 9000), $"copying {again} again goes on with everything that waits: {held} {app.Queue.Count}");
+            });
+            With(0, (app, home, dir) =>
+            {
+                app.Queue.Reset(); app.Queue.Add(Trail("Queued Trail"), long.MaxValue / 2, false); app.TestCheckpoint(); app.StopSending(); app.Queue.PauseAfterSleep(false);
+                using (Hold(Waiting(app, dir), FileShare.None)) app.ClearQueue();
+                check(app.AskWarning && app.AskStatus != "Waiting items cleared." && app.Queue.Count == 1, "a list that could not be cleared is not called cleared: " + app.AskStatus + " " + app.Queue.Count);
+                app.ClearQueue(); check(app.Queue.Count == 0 && !File.Exists(Waiting(app, dir)), "and the next press clears it");
+            });
+            With(0, (app, home, dir) =>
+            {
+                app.Queue.Reset(); app.Queue.Add(Trail("One Trail"), long.MaxValue / 2, false); app.TestCheckpoint(); int at = app.S.Index;
+                using (Hold(Waiting(app, dir), FileShare.None))
+                {
+                    app.Queue.Add(Trail("Two Trail"), long.MaxValue / 2, false); app.TestCheckpoint(); app.SwitchProfile(at == 0 ? 1 : 0);
+                }
+                bool clean = app.Queue.Count == 0; string first = "pending-" + app.S.Profiles[at].MemoryId.ToString("N") + "-google"; app.TestCheckpoint();
+                check(new PrivateStore(Path.Combine(dir, "Private")).Read<PrivateStore.Pending[]>(first)?.Length == 2, "and reaches the disk without a way back to it"); app.SwitchProfile(at);
+                check(clean && app.Queue.Waiting.Select(i => i.Name).SequenceEqual(["One Trail", "Two Trail"]), "an item whose list was held waits for its character: " + string.Join(", ", app.Queue.Waiting.Select(i => i.Name)));
+            });
+            With(3, (app, home, dir) =>
+            {
+                Box(home, "Life").Text = "1432";
+                using (Hold(Path.Combine(dir, "profiles.json"))) app.ApplyAutomatic("Boots", Trail("Jet Trail"), false);
+                check(home.Page == 3 && Box(home, "Life").Text == "1432", "a record that fails behind the form leaves what is typed: page " + home.Page);
+                if (home.Page == 3) Find(home, Words.SaveProfile).Exercise(); if (home.Page == 3) Find(home, Words.SaveProfile).Exercise();
+                check(app.P.Totals.GetValueOrDefault("Life") == 1432, "and it can be saved afterwards");
             });
         }
 

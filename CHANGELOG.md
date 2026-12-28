@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.23.6
+
+Mostly fixes for things that went wrong when a save failed or something changed at the wrong moment. If your build guide names the same item in more than one stage, import it again.
+
+- **Off stays off.** If you turned auto-send off while your profile could not be saved, it could be on again after a restart. Your choice is kept now.
+- **Your answer counts for the item you were asked about.** Putting on or copying another item while "Delete record" or "Record as worn" was waiting for an answer could remove or record the wrong one.
+- **Undo works for your other weapon set.** A weapon record removed from the set you are not using can be brought back, and it no longer blocks earlier changes.
+- **Copying again really continues.** After a busy service, copying an item that was already waiting did nothing. Now everything that waits goes on.
+- **Waiting items are not lost.** If their file is locked, the app no longer says they were cleared, and changing character keeps them.
+- **What you type in the character form stays**, even when saving a copied item fails in the background.
+- **Guides keep repeated names.** An item or heading that appears in several stages is no longer dropped, so the app knows when you need it.
+
 ## 1.23.5
 
 A large round of fixes. If you use a bow, open your character once after updating and check that your Resistances and Attributes are filled in. Equipping a quiver used to clear them.

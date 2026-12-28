@@ -69,6 +69,27 @@ static class GuideTests {
         string big=Long(24000);
         check(BlueprintPrompt.Compose(big+"\nRequired Unique: Crown of Thorns").Prompt.Contains("Required Unique: Crown of Thorns"),"a long guide is read to its end");
         string full=BuildGuide.SanitizeUntrustedText(Long(BuildGuide.MaxGuideChars+5000),out _);
+        // The same name in two stages is no repeated menu. Without the second one the guide no longer says that the item is required.
+        {
+            const string early="Leveling\nRequired\nGoldrim",late="Endgame\nRequired\nGoldrim";
+            check(BuildGuide.SanitizeUntrustedText(early+"\n"+late,out _)==early+"\n"+late,"an item keeps its line in every stage of one page");
+            string two=BuildGuide.MergeSections(early,late,out _,out int more);
+            check(two.StartsWith(early) && two.EndsWith(late) && more==late.Length,"an item keeps its line in every copied tab: "+two.ReplaceLineEndings("|"));
+            check(BuildGuide.MergeSections(two,late,out _,out more)==two && more==0,"the same tab copied again adds nothing");
+            check(BuildGuide.SanitizeUntrustedText("Goldrim\nGoldrim\nBoots",out _)=="Goldrim\nBoots","a name written twice in a row is kept once");
+            // The top of the page is the same in every tab. The headings right above the first difference stay with what follows.
+            const string top="My Build\nOverview\nSkills\nGear\nRequired\n";
+            two=BuildGuide.MergeSections(top+"Goldrim",top+"Wanderlust",out _,out _);
+            check(two.Split("My Build").Length==2 && two.EndsWith("Gear\nRequired\nWanderlust"),"the shared top of the page is kept once, its last headings twice");
+            // The same tab by mistake once more, after its shared top was left out.
+            string first=top+"Leveling\n"+Long(9000),leveling=top+"Acts\n"+Long(12000).Replace("Section","Act");
+            two=BuildGuide.MergeSections(first,leveling,out _,out _);
+            check(BuildGuide.MergeSections(two,leveling,out _,out more)==two && more==0,$"a tab without its shared top is known again: {more}");
+            // Whole pages that no longer fit side by side: what is new still gets in, and it is said that something was left out.
+            string whole=Long(BuildGuide.MaxGuideChars*2/3);
+            two=BuildGuide.MergeSections(whole,"Endgame tab\n"+whole+"\nEndgame needs Goldrim",out _,out more,out bool tight);
+            check(two.Length<=BuildGuide.MaxGuideChars && two.EndsWith("Endgame needs Goldrim") && tight,"a second page that does not fit still brings what is new");
+        }
         string merged=BuildGuide.MergeSections(full,"Required Unique: Crown of Thorns\nSpirit: 90",out _,out int added);
         check(merged.Length<=BuildGuide.MaxGuideChars && (added==0?merged==full:merged.EndsWith(merged[^added..]) && merged.Length==full.TrimEnd().Length+6+added) && !merged.Contains("Crown of Th\n"),$"what did not fit is not counted as added: {added}");
         merged=BuildGuide.MergeSections("Section",Long(BuildGuide.MaxGuideChars+5000),out _,out added,out bool clipped);

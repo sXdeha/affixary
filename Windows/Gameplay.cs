@@ -48,7 +48,7 @@ internal sealed partial class Session {
         LastResult=Words.Completed;LastSuccess=TimeNow()+Words.Local;
         if(Window?.Page==9)Window.RefreshPage();
     }
-    internal bool CanUndo=>P.Undo.FirstOrDefault() is AutoChange c && (Slots.Shared(c.Slot)||Slots.Set(c.Slot)==P.Set);
+    internal bool CanUndo=>P.Undo.FirstOrDefault() is AutoChange c && c.Fits(P);
     internal string ClipboardLabel=>!Capture.Listening?Words.TrackingOff:ClipboardState;
     internal string QueueLabel=>Words.ActiveWaiting(Queue.Active.Length,Backlog)+(Queue.Paused?Words.Paused2:"");
 }
