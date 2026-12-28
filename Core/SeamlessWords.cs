@@ -21,7 +21,7 @@ public static partial class Words {
     public static string ConfirmModel=>English?"Use this model":"Bu modeli kullan";
     public static string ModelsHelp=>English?"Only a model list is requested. No item or test prompt is sent.":"Yalnız model listesi istenir. Eşya veya test mesajı gönderilmez.";
     public static string CatalogReady=>English?"Key accepted for listing. Evaluation is still untested.":"Listeye erişildi. Eşya değerlendirmesi henüz sınanmadı.";
-    public static string CatalogUnavailable=>English?"No compatible list. Enter the model in Settings > AI.":"Uygun liste yok. Modeli Ayarlar > Yapay Zekâ bölümünde girebilirsin.";
+    public static string CatalogUnavailable=>English?"No compatible list. Enter the model in Settings > Item analysis.":"Uygun liste yok. Modeli Ayarlar > Eşya analizi bölümünde girebilirsin.";
     public static string CatalogOffline=>English?"Cannot reach the service. No evaluation was sent.":"Hizmete ulaşılamadı. Değerlendirme gönderilmedi.";
     public static string CheckKey=>English?"Check the API key and access permissions.":"API anahtarını ve erişim yetkisini kontrol et.";
     public static string SendsAfterSaving=>English?" Auto-send starts when you save.":" Kaydedince Oto. gönder açılır.";
@@ -59,7 +59,7 @@ public static partial class Words {
     public static string LastVerdict(string name,string verdict)=>(English?"Last check: ":"Son karar: ")+name+", "+verdict;
     public static string NeedsLevel(int level)=>English?"Requires Level "+level:"Level "+level+" gerekir";
     public static string LevelSet(int level,string set)=>(level>0?"Level "+level+", ":"")+"Set "+set;
-    public static string CopySlotTitle(string slot)=>English?$"{slot} is not recorded":$"{slot} henüz kayıtlı değil";
+    public static string CopySlotTitle(string slot)=>English?$"{slot} not recorded yet":$"{slot} henüz kayıtlı değil";
     public static string CopySlotNote=>English?"In the game, press Ctrl+C over the item you wear.":"Oyunda üzerindeki eşyanın üstündeyken Ctrl+C’ye bas.";
     public static string LookFor(string stats)=>(English?"Look for: ":"Bu slotta ara: ")+stats;
     public static string OtherWeapon(string slot,string name)=>slot+"   "+name;

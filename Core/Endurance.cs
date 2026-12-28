@@ -10,7 +10,7 @@ public sealed record Endurance(string Key,double Before,double After) {
     public string Text=>"≈"+Show(Before)+" → "+Show(After);
     static string Show(double hit)=>(Math.Round(hit/10)*10).ToString("N0",Words.Culture);
 
-    const int HardCap=90,ChaosCap=75;
+    const int HardCap=90;
     const System.Text.RegularExpressions.RegexOptions Any=System.Text.RegularExpressions.RegexOptions.IgnoreCase|System.Text.RegularExpressions.RegexOptions.CultureInvariant;
     // An unread line with one of these words may move the result in a way nobody can calculate.
     static readonly System.Text.RegularExpressions.Regex Unsure=new(@"\b(?:Life|Energy Shield|damage taken|converted|equipped|bonus(?:es)?|modifiers?|doubled?|effects?|passives?|socketed|instead|equal|reflects?)\b",Any);
@@ -83,7 +83,7 @@ public sealed record Endurance(string Key,double Before,double After) {
         foreach(string key in Item.Res){
             if(unclear.Contains(key) || !p.Totals.TryGetValue(key,out int total) || key=="Chaos res" && now.Life<=1)continue;
             bool chaos=key=="Chaos res";
-            double cap=chaos?ChaosCap:p.Cap;
+            double cap=p.CapOf(key);
             double raised=Math.Min(HardCap,cap+Gain("Maximum "+ChatDraft.StatName(key).TrimEnd('%',' '))+(chaos?0:Gain("Maximum Elemental Resistances")));
             rows.Add(new(key,Hit(key,now.Life,now.Shield,Math.Min(total,cap)),Hit(key,then.Life,then.Shield,Math.Min(total+Gain(key),raised))));
         }

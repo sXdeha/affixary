@@ -6,6 +6,7 @@ public static partial class Words {
     public static string NoPlan=>English?"No build selected":"Build seçilmedi";
     public static string QuickIntro=>English?"Copy an item with Ctrl+C in Path of Exile 2.":"Path of Exile 2’de eşyanın üzerinde Ctrl+C’ye bas.";
     public static string PlanNote=>English?"Add a build for tailored advice.":"Build eklersen öneriler karakterine göre şekillenir.";
+    public static string PickGoalFirst=>English?"Choose a build goal first":"Önce build hedefini seç";
     public static string PlanRequired=>English?"Select your build to compare this item.":"Bu eşyayı karşılaştırmak için build hedefini seç.";
     public static string NeedSlot=>English?"Copy your equipped item first, then copy this one again.":"Önce takılı eşyayı, ardından bu eşyayı tekrar kopyala.";
     public static string EditLater=>English?"Set up a character":"Karakter bilgisi gir";

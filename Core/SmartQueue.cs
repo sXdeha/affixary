@@ -227,7 +227,7 @@ public static class BatchPrompt {
                 }
                 // A confirmed sheet is judged in SwapProjection, after requirements.
                 int total=p.Totals[key],after=(int)Math.Floor(total+less);
-                if(p.Estimated && ResistanceRisk.Loses(p,total,after,!firm) && !ResistanceRisk.Shifted(p,key,k=>Rules.Own(p,item,slot,k)-Rules.Own(p,current,slot,k)))return Check(ResistanceRisk.Describe(p,key,total,after,reserve:!firm));
+                if(p.Estimated && ResistanceRisk.Loses(p,key,total,after,!firm) && !ResistanceRisk.Shifted(p,key,k=>Rules.Own(p,item,slot,k)-Rules.Own(p,current,slot,k)))return Check(ResistanceRisk.Describe(p,key,total,after,reserve:!firm));
             }
         if(row.Gains=="?" || row.Losses=="?")return Check(Words.UnverifiedGainsOrLossesFor(slot));
         target=slot;

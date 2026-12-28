@@ -22,6 +22,7 @@ Item Parse(string raw)=>Reader.Parse(raw);
 Item Fixture(string name)=>Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"Fixtures",name+".txt")));
 // Lists everything that fails instead of stopping at the first.
 if(args is ["--guide"]){GuideTests.Run((ok,name)=>Console.WriteLine((ok?"PASS  ":"FAIL  ")+name));return;}
+if(args is ["--audit"]){Words.Apply(new State{UiLanguage="en",ReplyLanguage="en"});foreach(var part in AuditTests.Parts)try{part((ok,name)=>{Console.WriteLine((ok?"PASS  ":"FAIL  ")+name);if(!ok)Environment.ExitCode=1;});}catch(Exception e){Console.WriteLine("FAIL  "+e.GetType().Name+" "+e.Message);Environment.ExitCode=1;}return;}
 var ring=Fixture("MorbidWhorl");
 var cross=Fixture("StormCore");
 var boots=Fixture("AtzirisStep");
@@ -971,7 +972,7 @@ CastingTests.Run(Check);
 BuildIntelligenceTests.Run(Check);
 GuideTests.Run(Check);
 UpdateTests.Run(Check);
-ToolTests.Run(Check);
+ToolTests.Run(Check);AuditTests.Run(Check);
 
 // 1.7.9: Objective item delta summary & swap-back anti-bias regression
 {

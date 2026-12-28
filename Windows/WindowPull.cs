@@ -112,7 +112,7 @@ internal sealed partial class Home
 
     // Set by a page that holds typed text, so a new layout starts from the same values.
     Action? keepForm;
-    void Rebuild()
+    internal void Rebuild()
     {
         // The field the player types in keeps the caret.
         var field = ActiveControl as TextBox; int at = field == null ? -1 : Everything.OfType<TextBox>().ToList().IndexOf(field);

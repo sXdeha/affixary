@@ -39,17 +39,17 @@ public static class Pairing {
                 !after.Any(x=>Rules.FreeGems(x.Item)) && p.Skills.Any(g=>g.Required(key)>left && g.Required(key)<=total))harm.Add(key);
         }
         foreach(string key in Item.Res)
-            if(p.Totals.TryGetValue(key,out int total) && Change(p,key,swaps)<0 && Math.Min(p.Cap,total+Change(p,key,swaps))<Math.Min(p.Cap,total))harm.Add(key);
+            if(p.Totals.TryGetValue(key,out int total) && Change(p,key,swaps)<0 && Math.Min(p.CapOf(key),total+Change(p,key,swaps))<Math.Min(p.CapOf(key),total))harm.Add(key);
         return harm;
     }
-    static double Counted(Profile p,string key,(Item Item,string Slot)[] swaps)=>Math.Min(p.Cap,p.Totals[key]+Change(p,key,swaps));
-    static double Lost(Profile p,string key,(Item Item,string Slot)[] swaps)=>Math.Min(p.Cap,p.Totals[key])-Counted(p,key,swaps);
+    static double Counted(Profile p,string key,(Item Item,string Slot)[] swaps)=>Math.Min(p.CapOf(key),p.Totals[key]+Change(p,key,swaps));
+    static double Lost(Profile p,string key,(Item Item,string Slot)[] swaps)=>Math.Min(p.CapOf(key),p.Totals[key])-Counted(p,key,swaps);
     // Losing a little of one element is no harm when the weakest one and the sum do not fall.
     static bool Whole(Profile p,(Item Item,string Slot)[] swaps){
         var harm=Harm(p,swaps);
         if(harm.Count==0)return true;
-        if(harm.Any(k=>k=="Chaos res" || Item.Attr.Contains(k)) || !Item.Res[..3].All(p.Totals.ContainsKey) || harm.Any(k=>p.Totals[k]>=p.Cap || Lost(p,k,swaps)>=Noticeable))return false;
-        double Now(string k)=>Math.Min(p.Cap,p.Totals[k]);
+        if(harm.Any(k=>k=="Chaos res" || Item.Attr.Contains(k)) || !Item.Res[..3].All(p.Totals.ContainsKey) || harm.Any(k=>p.Totals[k]>=p.CapOf(k) || Lost(p,k,swaps)>=Noticeable))return false;
+        double Now(string k)=>Math.Min(p.CapOf(k),p.Totals[k]);
         return Item.Res[..3].Min(k=>Counted(p,k,swaps))>=Item.Res[..3].Min(Now) && Item.Res[..3].Sum(k=>Counted(p,k,swaps))>=Item.Res[..3].Sum(Now);
     }
     // Nothing about either item may be open. A total that was never entered cannot be promised.
@@ -59,7 +59,7 @@ public static class Pairing {
             if(item.Level>(p.EffectiveLevel>0?p.EffectiveLevel:old.Level))return false;
             var falls=HandSwap.Falls(p,item,slot);
             // A rule that reaches into another slot is one swap too many to promise.
-            if(Rules.Closes(item,slot)!="" || Rules.Closes(old,slot)!="" || Rules.Mirrored(p,slot))return false;
+            if(Rules.Closes(item,slot)!="" || Rules.Closes(old,slot)!="" || Rules.Mirrored(p,slot) || Rules.Lifting(item) || Rules.Lifting(old))return false;
             if(falls?.Unidentified==true || SheetEffect.Unclear(item).Count+SheetEffect.Unclear(old).Count+(falls==null?0:SheetEffect.Unclear(falls).Count)>0)return false;
             foreach(string key in Item.Attr)
                 if(Rules.Asked(p,item,slot).GetValueOrDefault(key)>old.Needs.GetValueOrDefault(key) && !p.Totals.ContainsKey(key))return false;

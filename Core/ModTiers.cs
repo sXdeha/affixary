@@ -22,7 +22,7 @@ public static class ModTiers {
     sealed record Ladder(char Side,(string[] Shapes,(double Low,double High)[][] Ranges,int Level)[] Tiers);
     static readonly RegexOptions Plain=RegexOptions.CultureInvariant;
     static readonly Regex Number=new(@"\(([\d.]+)-([\d.]+)\)|\d+(?:\.\d+)?",Plain),
-        Rolled=new(@"\([\d.]+\s*[-–]\s*[\d.]+\)",Plain),Marker=new(@"\s*\((?:augmented|fractured|desecrated|sanctified|mirrored)\)|\s+—\s+Unscalable Value",Plain|RegexOptions.IgnoreCase),
+        Rolled=new(@"\([+-]?[\d.]+\s*[-–]\s*[+-]?[\d.]+\)",Plain),Marker=new(@"\s*\((?:augmented|fractured|desecrated|sanctified|mirrored)\)|\s+—\s+Unscalable Value",Plain|RegexOptions.IgnoreCase),
         Foreign=new(@"\((?:implicit|rune|enchant|crafted|corrupted)\)",Plain|RegexOptions.IgnoreCase),
         Header=new(@"^\{ (?:\w+ )*(Prefix|Suffix) Modifier\b.*?(?:\(Tier: (\d{1,2})\))?[^()]*\}$",Plain),
         Good=new(@"maximum (?:Life|Energy Shield)|Resistances?$|Movement Speed$|Spell Damage|Added |^Adds .*Damage|increased (?:Physical|Fire|Cold|Lightning|Elemental|Chaos) Damage|Damage as Extra|Attack Speed|Cast Speed|Critical|to Level of all|Spirit|Rarity of Items|all Attributes|^Minions deal|increased (?:Armour|Evasion|Energy Shield)",Plain),

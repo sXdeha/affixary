@@ -32,7 +32,7 @@ try {
         "/resource:$(Join-Path $app $name),payload.$name"
     }
     $updater=Join-Path $stage 'AffixaryUpdate.exe'
-    & $compiler '/nologo' '/target:winexe' '/optimize+' '/platform:x64' '/win32icon:Windows\lens.ico' "/out:$updater" @payload $stamp 'Updater\Update.cs' 'Updater\Runtime.cs' '/codepage:65001'
+    & $compiler '/nologo' '/target:winexe' '/optimize+' '/platform:x64' '/win32icon:Windows\lens.ico' "/out:$updater" @payload "/resource:$app\Uninstall.cmd,payload.Uninstall.cmd" $stamp 'Updater\Update.cs' 'Updater\Runtime.cs' '/codepage:65001'
     if ($LASTEXITCODE) {throw 'Updater build failed.'}
     & "$PSScriptRoot\Updater\CheckPaths.ps1" -Package $updater
     Copy-Item -LiteralPath $updater -Destination $out -Force

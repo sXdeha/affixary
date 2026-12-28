@@ -69,9 +69,9 @@ public sealed record BuildProgress(ProgressionState? Phase, string Goal, string[
                 if(p.Totals.TryGetValue(key,out int total)&&needed>total)
                     priorities.Add($"+{needed-total} {ChatDraft.StatName(key)}");
             }
-            foreach(var key in Item.Res.Where(k=>p.Totals.ContainsKey(k)&&p.Totals[k]<p.Cap)
-                    .OrderByDescending(k=>p.Cap-p.Totals[k]))
-                priorities.Add($"+{p.Cap-p.Totals[key]}% {ChatDraft.StatName(key)}");
+            foreach(var key in Item.Res.Where(k=>p.Totals.ContainsKey(k)&&p.Totals[k]<p.CapOf(k))
+                    .OrderByDescending(k=>p.CapOf(k)-p.Totals[k]))
+                priorities.Add($"+{p.CapOf(key)-p.Totals[key]}% {ChatDraft.StatName(key)}");
         }
         string goal="";
         if(trusted && phase is {Certain:true}){
@@ -84,7 +84,7 @@ public sealed record BuildProgress(ProgressionState? Phase, string Goal, string[
             }
         }
         var missing=guide==null?[]:Missing(p,guide)
-            .Concat(guide.PrimarySkills.Where(name=>!p.Skills.Any(g=>!g.Support&&g.Name.Equals(name,StringComparison.OrdinalIgnoreCase))))
+            .Concat(guide.PrimarySkills.Where(name=>!p.Skills.Any(g=>!g.Support&&Gem.Same(g.Name,name))))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         return new(phase,goal,priorities.Distinct(StringComparer.OrdinalIgnoreCase).Take(3).ToArray(),missing,conflicts,trusted);
     }
@@ -110,16 +110,35 @@ internal static class ResistanceRisk
     internal static bool Known(Profile p,string key)=>p.Totals.ContainsKey(key) && (!p.Estimated || p.SheetAt!=null &&
         p.EffectiveLevel-p.SheetLevel is >=0 and <=LevelWindow &&
         !LiveBuild.SlotsFor(p).Any(s=>p.Sources.GetValueOrDefault(s)==AutoGear.Drop));
-    internal static bool Loses(Profile p,int total,int after,bool reserve=true){
-        if(after>=total || after-(p.Estimated && reserve?Reserve:0)>=p.Cap)return false;
-        return total>=p.Cap || 100-after>=MoreDamage*(100-total);
+    internal static bool Loses(Profile p,string key,int total,int after,bool reserve=true){
+        if(after>=total || after-(p.Estimated && reserve?Reserve:0)>=p.CapOf(key))return false;
+        return total>=p.CapOf(key) || 100-after>=MoreDamage*(100-total);
+    }
+    // An unread line hides a resistance only when it speaks of resistances, and then only the ones it means.
+    // What an item that comes off as well is known to give is lost for certain, whatever the two others say.
+    internal static HashSet<string> Hidden(Profile p,Item worn,Item next,Item? falls){
+        Item[] both=[worn,next];
+        if(!both.Any(i=>i.Unknown.Any(l=>l.Contains("Resist",StringComparison.OrdinalIgnoreCase))))return [];
+        return [..both.SelectMany(i=>SheetEffect.Unclear(i,p)).Where(k=>!(falls?[k]>0))];
+    }
+    // What one swap leaves open, with what else comes off. Empty when no recorded total speaks against it.
+    internal static string Hole(Profile p,Item next,string slot,bool reserve=false){
+        if(p.ReadSlot(slot) is not Item worn || next.Unidentified)return "";
+        var other=HandSwap.Falls(p,next,slot);var hidden=Hidden(p,worn,next,other);
+        double Change(string key)=>Rules.Own(p,next,slot,key)-Rules.Own(p,worn,slot,key)-(other?[key]??0);
+        foreach(string key in Item.Res){
+            if(hidden.Contains(key) || !Known(p,key))continue;
+            int total=p.Totals[key],after=(int)Math.Floor(total+Change(key));
+            if(Loses(p,key,total,after,reserve) && !Shifted(p,key,Change))return Describe(p,key,total,after,reserve:reserve);
+        }
+        return "";
     }
     // Below the cap a loss is also no harm by itself when the same swap lifts the weakest element and the total stays.
     internal static bool Shifted(Profile p,string key,Func<string,double> change,bool together=false){
         if(!together && Repaid(p,change))return true;
         if(key=="Chaos res" || p.Totals.GetValueOrDefault(key)>=p.Cap || !Item.Res[..3].All(k=>Known(p,k)))return false;
-        double Now(string k)=>Math.Min(p.Cap,p.Totals[k]);
-        double Then(string k)=>Math.Min(p.Cap,p.Totals[k]+change(k));
+        double Now(string k)=>Math.Min(p.CapOf(k),p.Totals[k]);
+        double Then(string k)=>Math.Min(p.CapOf(k),p.Totals[k]+change(k));
         return Item.Res[..3].Min(Then)>=Item.Res[..3].Min(Now) && Item.Res[..3].Sum(Then)>=Item.Res[..3].Sum(Now);
     }
     // 1.22.0. The same swap may give back more than it takes. Then the loss alone does not decide and the answer of the model stands.
@@ -128,8 +147,8 @@ internal static class ResistanceRisk
     // This holds for a Resistance at the cap too, by the decision of the player. Two items worn together keep the stricter rule.
     static bool Repaid(Profile p,Func<string,double> change){
         if(p.Estimated || !Item.Res.All(k=>p.Totals.ContainsKey(k)))return false;
-        double Now(string k)=>Math.Min(p.Cap,p.Totals[k]);
-        double Then(string k)=>Math.Min(p.Cap,p.Totals[k]+change(k));
+        double Now(string k)=>Math.Min(p.CapOf(k),p.Totals[k]);
+        double Then(string k)=>Math.Min(p.CapOf(k),p.Totals[k]+change(k));
         if(100-Item.Res[..3].Min(Then)>=MoreDamage*(100-Item.Res[..3].Min(Now)))return false;
         double pool=p.Totals.GetValueOrDefault("Life")+p.Totals.GetValueOrDefault("ES"),more=change("Life")+change("ES");
         // Without the total a gain counts for nothing and a loss cannot be weighed.
@@ -140,7 +159,7 @@ internal static class ResistanceRisk
     internal static string Describe(Profile p,string key,int total,int after,bool together=false,bool reserve=true){
         string stat=ChatDraft.StatName(key);
         if(p.Estimated && reserve)return Words.ConfirmResistanceLoss(stat,total,after);
-        return total>=p.Cap?Words.RecoverResistanceCap(stat,total,after,p.Cap-after,together):Words.RecoverResistanceLoss(stat,total,after,together);
+        return total>=p.CapOf(key)?Words.RecoverResistanceCap(stat,total,after,p.CapOf(key)-after,together):Words.RecoverResistanceLoss(stat,total,after,together);
     }
 }
 
@@ -158,15 +177,13 @@ public sealed record SwapProjection(SheetChange[] Changes,string[] Unknown,strin
         var unknown=new List<string>();
         string guard="";
         bool partial=old.Unsettled || next.Unsettled;
-        // An unread line hides a resistance only when it speaks of resistances.
-        bool hidden=old.Unknown.Concat(next.Unknown).Any(l=>l.Contains("Resist",StringComparison.OrdinalIgnoreCase));
         bool stale=p.Estimated;
         // What leaves together with the worn item counts as well.
-        var falls=HandSwap.Falls(p,next,slot);
+        var falls=HandSwap.Falls(p,next,slot);var hidden=ResistanceRisk.Hidden(p,old,next,falls);
         double Swap(string key)=>Rules.Own(p,next,slot,key)-Rules.Own(p,old,slot,key)-(falls?[key]??0);
-        if(partial && !hidden && !stale)
+        if(partial && !stale)
             foreach(string key in Item.Res)
-                if(p.Totals.TryGetValue(key,out int now) && Swap(key)<0 && (int)Math.Floor(now+Swap(key)) is var left && ResistanceRisk.Loses(p,now,left) && !ResistanceRisk.Shifted(p,key,Swap))
+                if(!hidden.Contains(key) && p.Totals.TryGetValue(key,out int now) && Swap(key)<0 && (int)Math.Floor(now+Swap(key)) is var left && ResistanceRisk.Loses(p,key,now,left) && !ResistanceRisk.Shifted(p,key,Swap))
                     return new([],[key],ResistanceRisk.Describe(p,key,now,left));
         foreach(string key in Item.Attr.Concat(Item.Res)){
             double delta=Swap(key);
@@ -177,7 +194,7 @@ public sealed record SwapProjection(SheetChange[] Changes,string[] Unknown,strin
             }
             int after=total+(int)delta;
             changes.Add(new(key,total,after));
-            if(guard=="" && Item.Res.Contains(key) && ResistanceRisk.Loses(p,total,after) && !ResistanceRisk.Shifted(p,key,Swap))
+            if(guard=="" && Item.Res.Contains(key) && ResistanceRisk.Loses(p,key,total,after) && !ResistanceRisk.Shifted(p,key,Swap))
                 guard=ResistanceRisk.Describe(p,key,total,after);
         }
         return new(changes.ToArray(),unknown.ToArray(),guard){Unsure=partial};

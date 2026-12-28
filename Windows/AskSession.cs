@@ -40,7 +40,7 @@ internal sealed partial class Session {
     // Only remap known application status labels. Never search and replace in user text or a reply.
     string[] StatusLabels()=>[Words.ManualGuide,Words.ApiOn,Words.ApiOff,Words.KeyInvalid,Words.ApiSuccess,Words.StatsMode,Words.ApiReady,
         Words.ApiFailure(ApiError.Limit),Words.ApiFailure(ApiError.Busy),Words.ApiFailure(ApiError.Timeout),Words.ApiFailure(ApiError.Uncertain),Words.ApiFailure(ApiError.Format),
-        Words.CopiedPrompt,Words.JournalError,Words.PendingQueue,Words.SettingChanged,Words.OpenFailed,Words.CopyResponse,Words.NoAnswer,
+        Words.CopiedPrompt,Words.JournalError,Words.QueueSetAside,Words.PendingQueue,Words.SettingChanged,Words.OpenFailed,Words.CopyResponse,Words.NoAnswer,
         Words.NoCopyYet,Words.ClipboardBusy,Words.LastItemRead,Words.UnreadableCopy,Words.CouldNotCopyDraft,
         Words.NotTestedYet,Words.Connecting,Words.ConnectionVerified,Words.DraftPreserved,Words.ConnectionNotVerified,
         Words.ConnectionLost,Words.Failed,Words.Completed,Words.BuildChanged,Words.Waiting2,Words.Ready,Words.DraftReady,
@@ -78,6 +78,8 @@ internal sealed partial class Session {
     internal bool AsksFirst=>!DecisionModel.Is(Service.Id,Model);
     internal void ToggleAsk(){
         if(!AutoAsk){
+            // The list of waiting items may have been held for a moment only.
+            if(queueUnavailable)LoadRoute();
             if(!Configured || queueUnavailable){Status(queueUnavailable?Words.JournalError:Words.KeyInvalid,false,true);return;}
             // With the decision model the switch itself is the consent. Its cost and data use are written in Settings.
             if(!testing && AsksFirst && OdakDialog.Show(Words.ApiConfirm(Service.Label,Model),"Affixary",MessageBoxButtons.YesNo,
@@ -85,11 +87,14 @@ internal sealed partial class Session {
         }
         // The choice stays. Setting up a service or pressing the switch turns sending on, only the switch turns it off for good.
         string before=S.AutoSend;
-        S.AutoSend=AutoAsk?SendOff:Service.Id;
+        S.AutoSend=AutoAsk?SendOff:Service.Id;playerOff=AutoAsk;
         if(S.AutoSend!=before && !Save())return;
         if(AutoAsk)StopSending();else StartSending();
     }
     const string SendOff="off";
+    // The player's press counts even when its save failed. Then the next save that works carries it.
+    bool playerOff;
+    internal void Consent()=>playerOff=false;
     void StartSending(){Capture.Cancel();AskWarning=false;SetSending(true);}
     internal void StopSending(bool show=true){
         if(!AutoAsk)return;
@@ -110,7 +115,7 @@ internal sealed partial class Session {
     // A record from before this choice existed counts only for the decision model, whose switch never asked anything.
     // Items that were interrupted stay paused. Nothing is sent again by this.
     internal void ResumeSending(bool show=true){
-        if(AutoAsk || !Configured || queueUnavailable || !S.AutoCopy)return;
+        if(AutoAsk || playerOff || !Configured || queueUnavailable || !S.AutoCopy)return;
         if(string.IsNullOrEmpty(S.AutoSend)?AsksFirst:S.AutoSend!=Service.Id)return;
         bool warned=AskWarning;string status=AskStatus;
         SetSending(true,show);
@@ -270,14 +275,13 @@ internal sealed partial class Session {
     }
     // Outlives a cleared conversation, so the same two items cannot get opposite answers.
     readonly PairMemory pairs=new();
+    internal const int MirrorWait=8000;
     async Task SendApi(Item[] group){
         if(Asking || !AutoAsk || !Api || credentials==null || !ReferenceEquals(Queue.Active,group) || group.Length==0){
             Queue.Finish(group,false,false);Checkpoint();RefreshChat();return;
         }
         if(!Checkpoint())return;
         var selected=Service;
-        var request=new UniversalRequest(P,S,Model,group,history:Reviews){Pairs=pairs};
-        BatchDraft=request.Prompt;
         long version=Volatile.Read(ref memoryVersion);
         using var job=new CancellationTokenSource(TimeSpan.FromSeconds(90));
         activeAsk=job;
@@ -286,6 +290,9 @@ internal sealed partial class Session {
         Connection=Words.Connecting;Retry=Words.None;
         SentAt=Environment.TickCount64;
         try{
+            // Inside the guard: an item that cannot be put into words would otherwise keep the queue busy without an end.
+            var request=new UniversalRequest(P,S,Model,group,history:Reviews){Pairs=pairs};
+            BatchDraft=request.Prompt;
             if(!loadingDismissed)Loading();
             Status(Words.Evaluating2,false);
             if(!AutoAsk || !request.Matches(P,S,Model) || !gate.TryClaim())return;
@@ -308,10 +315,12 @@ internal sealed partial class Session {
             var response=await selected.Send(transport,model,secret,request.Prompt,job.Token);
             if(response.Error==ApiError.None && activeAsk==job && OwnsRequest(version,request.Owner,group) && request.Matches(P,S,Model)){
                 Swapped(response.Text);
+                // One wait for all of them. They are on their way together, and the player looks at a panel that still thinks.
+                long until=Environment.TickCount64+MirrorWait;
                 foreach(var (index,slot,work) in mirrors){
                     // A failed swapped question is not sent again. The card says it was judged from one side.
                     TransportResult back;
-                    try{back=await work.WaitAsync(TimeSpan.FromSeconds(8));}
+                    try{back=await work.WaitAsync(TimeSpan.FromMilliseconds(Math.Max(0,until-Environment.TickCount64)));}
                     catch(TimeoutException){back=new(ApiError.Timeout);}
                     if(activeAsk!=job || !OwnsRequest(version,request.Owner,group) || !request.Matches(P,S,Model))return;
                     if(back.Error==ApiError.None && P.At(slot) is Item worn && DecisionModel.Share(P,worn,slot,back.Text) is double share)request.Reverse[index]=share;

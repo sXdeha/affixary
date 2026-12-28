@@ -17,6 +17,8 @@ function Get-Names([string]$brand){"$brand.Core.dll","$brand.dll","$brand.deps.j
 $before=Get-Names $from; $after=Get-Names $to
 $base=New-Item -ItemType Directory -Path (Join-Path $workspace ("work\trial-"+[guid]::NewGuid().ToString('N')))
 $payload=foreach($name in $after){"/resource:$(Join-Path $Release $name),payload.$name"}
+# The way out of an installation is repaired too. A rollback leaves the one that is there, it works with either release.
+if(!$Rollback){$payload+="/resource:$(Join-Path $Release 'Uninstall.cmd'),payload.Uninstall.cmd"}
 $defines=if($Rollback){'/define:FIXTURE;ROLLBACK'}else{'/define:FIXTURE'}
 $tool="$base\UpdateTest.exe"
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" '/nologo' '/target:exe' $defines '/platform:x64' "/out:$tool" @payload $stamp "$workspace\Updater\Update.cs" "$workspace\Updater\Runtime.cs" '/codepage:65001'
@@ -37,6 +39,7 @@ function New-Trial([string]$label){
     }
     Set-Content "$root\Desktop\$from\portable.flag" 'x'
     Set-Content "$root\Local\$from\.lens-install" '1'
+    Set-Content "$root\Local\$from\Uninstall.cmd" 'former way out'
     New-Item -ItemType Directory -Path "$root\Programs","$root\Pins"|Out-Null
     foreach($path in "$root\Desktop\$fromLink","$root\Programs\$fromLink","$root\Pins\Pinned.lnk"){
         $link=$shell.CreateShortcut($path);$link.TargetPath="$root\Local\$from\$from.exe";$link.Save()
@@ -50,6 +53,9 @@ function Assert-Done([string]$root,[string]$folder=$to){
         $dest="$root\$part\$folder"
         foreach($name in $after){if((Get-FileHash "$dest\$name").Hash -ne (Get-FileHash "$Release\$name").Hash){throw "Payload $dest\$name"}}
         foreach($name in $before){if($after -notcontains $name -and (Test-Path -LiteralPath "$dest\$name")){throw "Former file left $name"}}
+        if($part -eq 'Desktop'){if(Test-Path "$dest\Uninstall.cmd"){throw 'A portable copy has nothing to uninstall'}}
+        elseif($Rollback){if((Get-Content "$dest\Uninstall.cmd") -ne 'former way out'){throw 'A rollback changed Uninstall.cmd'}}
+        elseif((Get-FileHash "$dest\Uninstall.cmd").Hash -ne (Get-FileHash "$Release\Uninstall.cmd").Hash){throw 'The way out was not repaired'}
         if(Get-ChildItem -LiteralPath $dest -Force|Where-Object Name -match '\.(new|previous|pending)$'){throw 'Temporary files left'}
         if((Get-Content "$dest\Data\profiles.json") -notmatch '"Fixture"' -or (Get-Content "$dest\Data\reviews-test.json") -ne 'existing record' -or
            (Get-Content "$dest\Data\Private\api-google.dat") -ne 'opaque key fixture' -or (Get-Content "$dest\Data\Private\pending-test-google.dat") -ne 'opaque queue fixture'){throw 'Records changed'}
@@ -107,6 +113,13 @@ if($code -ne 1 -or (Get-State $root) -ne $state){throw 'A full disk left somethi
 Assert-Done $root
 'PASS A full disk at the mark leaves the former version as it was'
 
+# A program file that a scanner removed. The package carries it, so it is put back in both copies.
+$root=New-Trial 'gap'
+Remove-Item -LiteralPath "$root\Local\$from\$from.Core.dll","$root\Desktop\$from\Setup.ps1"
+$told=& $tool $root; if($LASTEXITCODE){throw "A missing program file blocks the update: $told"}
+Assert-Done $root
+'PASS A missing program file is put back'
+
 # 3. The new folder name is already taken.
 if($renames){
 $root=New-Trial 'taken'
@@ -149,9 +162,9 @@ if($LASTEXITCODE -ne 1 -or (Get-State $root) -ne $state){throw 'A later release 
 $asset=if($Rollback){"$workspace\outputs\AffixaryRollback-$($previous.version).exe"}else{"$workspace\outputs\AffixaryUpdate.exe"}
 $assembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($asset))
 $embedded=$assembly.GetManifestResourceNames()
-if($embedded.Count -ne 7){throw 'Missing payload'}
+if($embedded.Count -ne $(if($Rollback){7}else{8})){throw 'Missing payload'}
 foreach($entry in $embedded){
     $handle=$assembly.GetManifestResourceStream($entry)
     try{if((Get-FileHash -InputStream $handle).Hash -ne (Get-FileHash -LiteralPath "$Release\$($entry.Substring(8))").Hash){throw $entry}}finally{$handle.Dispose()}
 }
-'PASS All seven embedded files match the release build'
+'PASS All embedded files match the release build'

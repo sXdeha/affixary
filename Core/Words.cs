@@ -149,15 +149,15 @@ public static partial class Words {
     public static string TheNewCharacterHasIndependent => English?"The new character has independent gear records.":"Yeni karakterin ekipman kayıtları ayrı tutulur.";
     public static string Cancel => English?"Cancel":"Vazgeç";
     public static string Remove => English?"Remove":"Kaldır";
-    public static string AndAllRecordedGearConfirm => English?" and all recorded gear? Confirm removal.":" ve kayıtlı ekipmanı silinsin mi?";
+    public static string AndAllRecordedGearConfirm => English?": delete this character with its gear, skills and guide? This cannot be undone.":" karakteri; ekipmanı, skill’leri ve rehberiyle birlikte silinsin mi? Bu geri alınamaz.";
     public static string LoadPrevious => English?"Load previous":"Son kaydı getir";
     public static string IVerifiedTheseTotalsOn => English?"I verified these totals on the active Character Sheet":"Bu toplamları aktif karakter ekranında doğruladım";
     public static string PrivateNotesManageSkillsIn => English?"Private notes   ·   Your skills are under Build, Skills":"Özel notlar   ·   Skill kayıtların Build altındaki Skill’ler sekmesinde";
     public static string LeaveLevelBlankOrEnter => English?"Leave Level blank or enter a number from 1 to 100.":"Level boş veya 1 ile 100 arasında olmalı.";
     public static string RequiresAWholeNumberCap => English?" requires a whole number. Cap must be 1 to 90.":" için tam sayı gir. Cap 1 ile 90 arasında olmalı.";
     public static string CompareRestoredTotalsWithYour => English?"Compare restored totals with your Character Sheet and check the box.":"Getirilen değerleri güncel karakter ekranından kontrol edip onay kutusunu işaretle.";
-    public static string BuildChangedReopenBuildsTo => English?"Build changed. Open the Character tab again to see current values.":"Build değişti. Güncel değerler için Karakter sekmesini yeniden aç.";
-    public static string SwitchingSetsClearsTotals => English?"Switching sets clears totals.":"Set değiştiğinde toplamlar temizlenir.";
+    public static string BuildChangedWhileTyping => English?"Your gear or Level changed while you typed. Nothing you typed is lost. Check the totals, then save again.":"Sen yazarken ekipmanın veya Level’ın değişti. Yazdıkların duruyor. Toplamları kontrol edip yeniden kaydet.";
+    public static string SwitchingSetsClearsTotals => English?"The totals belong to the set you save.":"Toplamlar, kaydettiğin sete aittir.";
     public static string ExitAffixary => English?"Exit Affixary":"Uygulamadan çık";
     public static string NearPointer => English?"Near pointer":"İmlecin yanı";
     public static string TopRight => English?"Top right":"Sağ üst";
@@ -168,7 +168,10 @@ public static partial class Words {
     public static string StartupSettingUnavailable => English?"Startup setting unavailable.":"Başlangıç ayarına erişilemiyor.";
     public static string DataFolder => English?"Data folder":"Veri klasörü";
     public static string UseToSecondsOrTo => English?"Use 1 to 120 seconds, or 0 to keep replies visible.":"Yanıt süresi 1 ile 120 saniye olabilir. Süresiz görünüm için 0 yaz.";
-    public static string ChooseDistinctShortcutsAndA => English?"Choose distinct shortcuts and a duration of 2 to 30 seconds.":"Farklı iki kısayol ve 2 ile 30 saniye arasında bir süre seç.";
+    public static string ShortcutsMustDiffer => English?"Another action already uses this shortcut.":"Bu kısayolu başka bir işlem kullanıyor.";
+    public static string ShortcutWrites => English?"This combination types a character. Use an F key or another combination.":"Bu birleşim bir karakter yazıyor. F tuşu veya başka bir birleşim kullan.";
+    public static string ShortcutNotAllowed => English?"This shortcut cannot be used. Combine Ctrl, Alt or Shift with another key.":"Bu kısayol kullanılamaz. Ctrl, Alt veya Shift ile başka bir tuşu birlikte kullan.";
+    public static string UseTwoToThirtySeconds => English?"Use 2 to 30 seconds.":"2 ile 30 saniye arasında bir süre yaz.";
     public static string NotTestedYet => English?"Not tested yet":"Henüz sınanmadı";
     public static string NoCopyYet => English?"No copy yet":"Henüz kopya yok";
     public static string Paused => English?"Paused":"Duraklatıldı";
@@ -184,7 +187,7 @@ public static partial class Words {
     public static string UpgradesFound => English?"Upgrades":"Yükseltme";
     public static string NothingInspected => English?"Nothing inspected yet":"Henüz eşya incelenmedi";
     public static string ConfirmedChanges => English?"Confirmed changes   ·   ":"Doğrulanan değişiklik   ·   ";
-    public static string UndoLastRecord => English?"Undo last record":"Son kaydı geri al";
+    public static string UndoRecord(string slot)=>English?$"Undo {slot} record":$"{slot} kaydını geri al";
     public static string CopyAnItemWithCtrl => English?"Copy an item with Ctrl+C in game to begin.":"İlk inceleme için oyunda bir eşyayı Ctrl+C ile kopyala.";
     public static string NoneYet => English?"None yet":"Henüz yok";
     public static string Unreadable => English?"Unreadable":"Okunamadı";
@@ -214,7 +217,9 @@ public static partial class Words {
     public static string EditProfile => English?"Edit profile":"Profili düzenle";
     public static string Priorities => English?"Priorities":"Öncelikler";
     public static string Details => English?"Details":"Ayrıntı";
-    public static string RemoveLocalRecordFor => English?"Remove local record for ":"Yerel kayıt silinsin mi?  ";
+    public static string RemoveRecordQuestion(string slot,bool totals)=>English?
+        $"Delete the {slot} record? The game is not affected."+(totals?" Your recorded totals go with it. Undo brings both back.":""):
+        $"{slot} kaydı silinsin mi? Oyun etkilenmez."+(totals?" Kayıtlı toplamların da silinir. Geri alınca ikisi de döner.":"");
     public static string NoChangesYet => English?"No changes yet.":"Henüz değişiklik yok.";
     public static string Empty => English?"Empty":"Boş";
     public static string NoItemInspectedYet => English?"No item inspected yet":"Henüz eşya incelenmedi";
@@ -561,7 +566,6 @@ public static partial class Words {
     public static string Unknown2 => English?"Unknown":"Bilinmiyor";
     public static string Losses2 => English?"Losses    ":"Kaybedersin    ";
     public static string Local3 => English?"Local":"Yerel";
-    public static string ThisDoesNotAffectThe => English?"? This does not affect the game.":". Oyun etkilenmez.";
     public static string LogTrackingOff => English?"Log tracking off":"Log takibi kapalı";
     public static string WaitingForPoEClientTxt => English?"Waiting for PoE2 Client.txt":"PoE 2 Client.txt bekleniyor";
     public static string NoUniqueLevelMatchSet => English?"No unique level match. Set the character name on the Character tab.":"Level eşleşmedi. Karakter sekmesinde karakter adını kontrol et.";

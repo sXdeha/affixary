@@ -97,7 +97,7 @@ The keys that work in the game can be changed in **Settings → Shortcuts**.
 
 ## Updates
 
-When a new version is out, an **Update** button appears at the top of the window. Press it once: Affixary downloads the update from this page, checks it, restarts, and your characters and settings are still there. You can turn the automatic check off under **Settings → General → System**.
+When a new version is out, an **Update** button appears at the top of the window. Press it once: Affixary downloads the update from this page, checks it, restarts, and your characters and settings are still there. You can turn the automatic check off under **Settings → System**.
 
 ## Privacy and fair play
 

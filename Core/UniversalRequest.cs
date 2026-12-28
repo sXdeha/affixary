@@ -26,13 +26,18 @@ public sealed class UniversalRequest {
     // The swapped question for one item, or null when none is needed. answer is the first reply, for items with two slots.
     public (string Slot,string Body)? Mirror(Profile p,string model,int index,string? answer){
         var item=Items[index];
-        var slots=SlotsFor(p,item);
-        if(!Choice || slots.Length>1==(answer==null))return null;
-        string? slot=answer==null?slots[0]:DecisionModel.SlotOf(p,Items,index,answer);
+        if(!Choice || Places(p,item).Length>1==(answer==null))return null;
+        string? slot=answer==null?SlotsFor(p,item)[0]:DecisionModel.SlotOf(p,Items,index,answer);
         if(slot==null || p.ReadSlot(slot) is Item worn && Pairs?.Find(PairMemory.Key(p,item,worn,slot))!=null)return null;
         return DecisionModel.Mirror(model,p,item,slot) is string body?(slot,body):null;
     }
-    internal static string[] SlotsFor(Profile p,Item item)=>Slots.For(item.Kind).Where(x=>Slots.Shared(x)||Slots.Set(x)==p.Set).ToArray();
+    // The slots of its class. The decision model is asked about these, the way it was measured, and SlotsFor says which of them can be used.
+    internal static string[] Places(Profile p,Item item)=>[..Slots.For(item.Kind).Where(x=>Slots.Shared(x)||Slots.Set(x)==p.Set)];
+    internal static string[] SlotsFor(Profile p,Item item){
+        var all=Places(p,item);
+        var free=all.Where(x=>!HandSwap.Twice(p,item,x)).ToArray();
+        return free.Length>0?free:all;
+    }
     public UniversalRequest(Profile p,State state,string model,Item[] items,string? context=null,string? snapshot=null,ReviewLog? history=null){
         if(items.Length is 0 or >VendorOffer.Limit || items.Any(i=>i.Vendor!=items[0].Vendor))throw new ArgumentException(nameof(items));
         Owner=p.MemoryId;Build=snapshot??ReviewLog.BuildKey(p);Language=state.ReplyLanguage;
@@ -291,7 +296,9 @@ public sealed class UniversalRequest {
                     validated[j]=validated[j] with{LocalGuard=guard,Certainty=pick.Certainty,NeedsGear=pick.NeedsGear,Counted=pick.Counted,Out=row.LocalGuard==null?pick.Out:null,Worn=pick.Worn,
                         Waits=left && guard!=null && Wearable(p,Items[row.Candidate-1],row.Slot),
                         Verdict=left?Items[row.Candidate-1].Vendor?"PASS":"KORU":validated[j].Verdict,
-                        Evidence=left?Evidence.Conditional:validated[j].Evidence,Reason=guard??pick.Note};
+                        Evidence=left?Evidence.Conditional:validated[j].Evidence,
+                        // Whatever took the recommendation back is told, also when it was no guard. The note was written for the recommendation.
+                        Reason=guard??(veto && row.Reason!=""?row.Reason:pick.Note)};
                     if(Items.Length==1)validated[j]=Joined(p,validated[j]);
                 }
             }

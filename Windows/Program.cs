@@ -65,9 +65,11 @@ internal static class Program
         if(Updates.Interrupted(AppContext.BaseDirectory)){
             MessageBox.Show(Words.PendingUpdate,"Affixary");return;
         }
-        var store=Store.Resolve(AppContext.BaseDirectory,Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
+        Store? store=null;
         try{
+            // A Data folder that Windows does not let us list is told like any other problem of the record.
+            store=Store.Resolve(AppContext.BaseDirectory,Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
             var state=store.Load();bool connect=false;
             Words.Apply(state);
             if(store.IsFresh){
@@ -86,7 +88,7 @@ internal static class Program
             Session.Live=null;
             notify.Unregister(null);
         } catch(Exception ex){
-            MessageBox.Show(Words.CouldNotStartAffixary(ex.Message,store.FilePath),"Affixary");
+            MessageBox.Show(Words.CouldNotStartAffixary(ex.Message,store?.FilePath??AppContext.BaseDirectory),"Affixary");
         }
     }
 }
@@ -108,6 +110,20 @@ internal sealed class KeySink : NativeWindow,IDisposable
     static readonly string[] Reserved=["Alt+F4","Ctrl+C","Ctrl+V","Ctrl+X","Ctrl+Z","Ctrl+A","Ctrl+S","Ctrl+F","Ctrl+W","Ctrl+T","Ctrl+N","Ctrl+P","Ctrl+R","Ctrl+Shift+S","Ctrl+Shift+I","Alt+Z","Alt+R","Alt+F2","Shift+F10"];
     public static bool Allowed(string s)=>s.Contains('+')&&!Reserved.Contains(s) && Enum.TryParse<Keys>(s.Split('+')[^1],out var key) &&
         From(key|(s.Contains("Ctrl+")?Keys.Control:0)|(s.Contains("Alt+")?Keys.Alt:0)|(s.Contains("Shift+")?Keys.Shift:0))==s;
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int ToUnicodeEx(uint key,uint scan,byte[] state,System.Text.StringBuilder text,int size,uint flags,IntPtr layout);
+    [DllImport("user32.dll")]static extern IntPtr GetKeyboardLayout(uint thread);
+    // Windows takes a shortcut away from every program. One that writes a letter or a sign could never be typed again.
+    public static bool Writes(string s){
+        if(!Enum.TryParse<Keys>(s.Split('+')[^1],out var key) || key is >=Keys.F1 and <=Keys.F24)return false;
+        bool ctrl=s.Contains("Ctrl+"),alt=s.Contains("Alt+"),shift=s.Contains("Shift+");
+        // Ctrl and Alt together are the AltGr of many keyboards. One of them alone writes nothing.
+        if(ctrl!=alt)return false;
+        var state=new byte[256];if(ctrl)state[0x11]=state[0x12]=0x80;if(shift)state[0x10]=0x80;
+        var text=new System.Text.StringBuilder(8);
+        // Bit 2 leaves the keyboard as it is, a waiting accent of the player stays waiting.
+        int made=ToUnicodeEx((uint)key,0,state,text,text.Capacity,4,GetKeyboardLayout(0));
+        return made<0 || made>0 && !char.IsControl(text[0]);
+    }
     public bool Bind(int id,string s){
         if(!Allowed(s))return false;
         var key=Enum.Parse<Keys>(s.Split('+')[^1]);
@@ -192,6 +208,7 @@ internal sealed partial class Session : ApplicationContext
             menu.Opening+=(_,_)=>item.Text=label();
             return item;
         }
+        menu.Opening+=(_,e)=>e.Cancel|=Answer();
         menu.BackColor=Theme.Raised;menu.ForeColor=Theme.White;menu.Renderer=new LensMenuRenderer();
         Tray(()=>Words.OpenAffixary,(_,_)=>Open());
         var characters=new ToolStripMenuItem("Build");
@@ -250,14 +267,14 @@ internal sealed partial class Session : ApplicationContext
         menu.Opening+=(_,_)=>{replay.Visible=AnswerText.Length>0;hide.Visible=Overlay!=null;};
         menu.Opening+=(_,_)=>{autoMenu.Text=Words.English?"Auto-send":"Otomatik gönderim";autoMenu.Visible=Configured && Capture.Listening;};
         var undo=Tool(()=>Words.UndoLastAutomaticRecord,(_,_)=>UndoAutomatic());
-        menu.Opening+=(_,_)=>undo.Enabled=CanUndo;
+        menu.Opening+=(_,_)=>{undo.Enabled=CanUndo;if(CanUndo)undo.Text=Words.UndoRecord(P.Undo[0].Slot);};
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(tools);
         var update=Tray(()=>Offer==null?"":Words.UpdateTo(Offer.Version),(_,_)=>PressUpdate());
         menu.Opening+=(_,_)=>{update.Visible=Offer!=null;update.Enabled=!UpdateBusy;};
         Tray(()=>Words.Settings,(_,_)=>Open(4));
         Tray(()=>Words.ExitAffixary2,(_,_)=>ExitThread());
-        tray.MouseClick+=(_,e)=>{if(e.Button==MouseButtons.Left)Open();};
+        tray.MouseClick+=(_,e)=>{if(e.Button==MouseButtons.Left && !Answer())Open();};
         sink.Pressed+=Shortcut;
         poll.Tick+=(_,_)=>ReadProgress();
         delay.Tick+=(_,_)=>PumpQueue();
@@ -283,6 +300,16 @@ internal sealed partial class Session : ApplicationContext
         }catch(Exception){ }
         finally{faulted=false;}
     }
+    // An open question or form belongs to the character it was opened for. The tray brings it forward instead of changing that character behind it.
+    internal static bool Answer(){
+        var open=Application.OpenForms.Cast<Form>().LastOrDefault(f=>f.Modal);
+        if(open==null)return false;
+        if(open.Owner is {WindowState:FormWindowState.Minimized} owner)Restore(owner);
+        open.Activate();
+        return true;
+    }
+    // Back to the size it had, which may have been the whole screen.
+    static void Restore(Form window)=>ShowWindow(window.Handle,9);
     internal void WakeSetup()=>dispatch.BeginInvoke(()=>{Open(4);Window?.StartSetup();});
     public void Wake(){if(!dispatch.IsDisposed)dispatch.BeginInvoke(()=>Open());}
     public void Open(int page=-1)
@@ -291,13 +318,15 @@ internal sealed partial class Session : ApplicationContext
             Window=new Home(this,page<0?0:page);
             Window.FormClosed+=(_,_)=>Window=null;
         }else if(page>=0)Window.Go(page);
-        Window.Show(); if(Window.WindowState==FormWindowState.Minimized){Window.WindowState=FormWindowState.Normal;Window.RefreshPage();}
+        Window.Show(); if(Window.WindowState==FormWindowState.Minimized){Restore(Window);Window.Rebuild();}
         Window.Activate();
     }
     internal bool VendorKeyBusy {get;private set;}
+    // The keys another program holds. Settings refuses only a new key that is one of them.
+    internal readonly List<string> TakenKeys=[];
     internal bool Bind(bool? manualMode=null){
         sink.Clear();
-        var failures=new List<string>();
+        var failures=TakenKeys;failures.Clear();
         bool accessDenied=false;
         void TryBind(int id,string key){
             if(!sink.Bind(id,key)){failures.Add(key);if(KeySink.LastError==5)accessDenied=true;}
@@ -316,16 +345,20 @@ internal sealed partial class Session : ApplicationContext
     internal void Reset(){
         Capture.Cancel();TrackingNote="";Results.Clear();Chosen=0;Error="";Overlay?.Close();
     }
+    // Only sending that a failed save has stopped goes on with the next one that works. Never what the player switched off, see ResumeSending.
+    bool stoppedBySave;
     internal bool Save(bool interactive=true){
         try{
+            if(playerOff)S.AutoSend=SendOff;
             Disk.Save(S);
             savedState=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(S);
+            if(stoppedBySave){stoppedBySave=false;ResumeSending();}
             return true;
         }catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or
             System.Text.Json.JsonException or FormatException or System.Text.RegularExpressions.RegexMatchTimeoutException){
             // Revert the whole transaction, including secondary effects on undo, history, totals and confidence.
             S=System.Text.Json.JsonSerializer.Deserialize<State>(savedState)!;
-            StopSending();
+            stoppedBySave|=AutoAsk;StopSending();
             ClearConversation();Reset();Recent.Clear();
             Reviews=LoadReviews();LoadRoute();
             memorySnapshot=LiveBuild.Signature(P);Interlocked.Increment(ref memoryVersion);
@@ -527,6 +560,11 @@ internal sealed partial class Session : ApplicationContext
         new("Amber Amulet","KONTROL",Words.EquipAmberAmuletOnlyIf,Words.AllElementalResistances,"19 Dexterity")];
     internal void TestPanel()=>ShowCards(DemoCards(),true,true);
     internal void ShowGearNotice(GearNotice notice){
+        // A verdict the player pinned stays. A record that went well is heard, only trouble takes its place.
+        if(Overlay is {Pinned:true,IsAnswer:true,Leaving:false} && notice is {IsError:false,IsWarning:false,Cue:0}){
+            if(S.ReplySound)Chime.Confirm(LensCue.Gear(notice).Id,testing?0:S.CrystalVolume);
+            return;
+        }
         Overlay?.Close();
         var pop=new Popup(this,null,""){Notice=notice};Overlay=pop;
         pop.FormClosed+=(_,_)=>{if(Overlay==pop)Overlay=null;};

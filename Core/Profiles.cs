@@ -18,6 +18,8 @@ public sealed partial class Profile
     [System.Text.Json.Serialization.JsonIgnore] public LevelEvent? Progress {get;set;}
     [System.Text.Json.Serialization.JsonIgnore] public int EffectiveLevel=>Math.Max(Math.Max(Level,LastLogLevel),Progress?.Level??0);
     public int Cap { get; set; } = 75;
+    // The recorded maximum is that of the three elements. Nothing says that Chaos has been raised with them.
+    internal int CapOf(string key)=>key=="Chaos res"?75:Cap;
     public Dictionary<string,int> Totals { get; set; } = new();
     public Dictionary<string,string> Gear { get; set; } = new();
     public Dictionary<string,string> Sources {get;set;}=new();
@@ -136,8 +138,9 @@ internal static class SheetEffect
         if(item.Grants.Any(g=>g.Contains("Purity",StringComparison.OrdinalIgnoreCase)))keys.UnionWith(Item.Res);
         foreach(string raw in item.Unknown){
             // It ends what an Attribute gives. The Attribute itself and every Resistance stay as they are.
-            if(Inherent.Of(raw)!="" || Reader.Clean(raw) is var plain && (Rules.Plain(plain) || p!=null && Rules.Exact(p,plain)))continue;
-            string line=Rest(raw);
+            string plain=Reader.Clean(raw);
+            if(Inherent.Of(raw)!="" || Rules.Plain(plain) || p!=null && Rules.Exact(p,plain))continue;
+            string line=Rest(plain);
             if(Broad.IsMatch(line)){keys.UnionWith(Item.Attr);keys.UnionWith(Item.Res);return keys;}
             if(Attribute.IsMatch(line))keys.UnionWith(Item.Attr);
             else keys.UnionWith(Stats.Where(x=>x.Word.IsMatch(line)).Select(x=>x.Key));
@@ -220,7 +223,7 @@ public class Store(string folder)
     bool loaded;
     static bool Orphans(string dir)=>
         (Directory.Exists(dir) && (Directory.EnumerateFiles(dir,"profiles.json.*.tmp").Any() ||
-        Directory.EnumerateFiles(dir,"profiles.before-*.json").Any() || Directory.EnumerateFiles(dir,"reviews-*.json*").Any()));
+        Directory.EnumerateFiles(dir,"profiles.before-*.json").Any() || Directory.EnumerateFiles(dir,"reviews-*.json").Any()));
     static bool HasBackup(string dir)=>File.Exists(Path.Combine(dir,"profiles.json.bak")) ||
         (Directory.Exists(dir) && Directory.EnumerateFiles(dir,"profiles.before-*.json").Any()) ||
         (Directory.Exists(Path.Combine(dir,"Backups")) && Directory.EnumerateFiles(Path.Combine(dir,"Backups"),"profiles-*.json").Any());
@@ -244,7 +247,7 @@ public class Store(string folder)
         if(!File.Exists(FilePath))return;
         var version=typeof(Store).Assembly.GetName().Version!.ToString(3);
         var snapshot=Path.Combine(folder,"profiles.before-"+version+".json");
-        if(!File.Exists(snapshot))File.Copy(FilePath,snapshot,false);
+        if(!File.Exists(snapshot))SafeFile.Write(snapshot,SafeFile.Read(FilePath),false);
     }
     // Every later save leaves a daily backup before it writes. A temporary file without one is the very first save, stopped before
     // its last step. A complete one is that record. One that breaks off holds nothing to keep the player out for, and stays where it is.
@@ -262,13 +265,13 @@ public class Store(string folder)
     {
         if(!File.Exists(FilePath)){
             if(HasBackup(folder))throw new InvalidDataException(Words.ProfileMissingBackupsInData);
-            if(Directory.Exists(folder) && Directory.EnumerateFiles(folder,"reviews-*.json*").Any())throw new InvalidDataException(Words.ProfileMissing);
+            if(Directory.Exists(folder) && Directory.EnumerateFiles(folder,"reviews-*.json").Any())throw new InvalidDataException(Words.ProfileMissing);
             if(!FinishFirstSave()){
                 loaded=true;expected=null;
                 return State.Fresh();
             }
         }
-        byte[] data=File.ReadAllBytes(FilePath);
+        byte[] data=SafeFile.Read(FilePath);
         var state=Decode(data);
         expected=data;loaded=true;
         return state;
@@ -289,6 +292,7 @@ public class Store(string folder)
                 state.RequiresSave=true;
             }
         foreach(var (slot,raw) in p.Gear.ToArray()){
+            if(raw!=null && Reader.Usable(raw) is var clean && clean!=raw){p.Gear[slot]=clean;state.RequiresSave=true;}
             if(Readable(slot,raw))continue;
             p.Held.RemoveAll(h=>h.Slot==slot);
             if(raw!=null)p.Held.Add(new(slot,raw,p.Sources.GetValueOrDefault(slot),p.SeenAt.TryGetValue(slot,out var seen)?seen:null));
@@ -345,26 +349,15 @@ public class Store(string folder)
         }
         return state;
     }
-    static void WriteAtomic(string path,byte[] bytes,string? backup=null){
-        string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
-        try{
-            using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
-                stream.Write(bytes);stream.Flush(true);
-            }
-            if(backup==null)File.Move(temp,path);
-            else File.Replace(temp,path,backup,true);
-        }finally{
-            try{File.Delete(temp);}catch(Exception e) when(e is IOException or UnauthorizedAccessException){}
-        }
-    }
     void Daily(byte[] prior){
         Directory.CreateDirectory(BackupFolder);
         var file=Path.Combine(BackupFolder,"profiles-"+DateTime.Today.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture)+".json");
         if(File.Exists(file))return;
-        WriteAtomic(file,prior);
+        SafeFile.Write(file,prior,false);
         try{
             foreach(var old in Directory.GetFiles(BackupFolder,"profiles-????-??-??.json")
-                .Where(f=>DateOnly.TryParseExact(Path.GetFileNameWithoutExtension(f)[9..],"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out _))
+                // A copy from a clock that ran ahead does not push out the real ones.
+                .Where(f=>DateOnly.TryParseExact(Path.GetFileNameWithoutExtension(f)[9..],"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out var day) && day<=DateOnly.FromDateTime(DateTime.Today))
                 .OrderDescending(StringComparer.Ordinal).Skip(7))File.Delete(old);
         }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){ /* Retain extra backups if locked. */ }
     }
@@ -381,7 +374,7 @@ public class Store(string folder)
     }
     public void Save(State state){
         Directory.CreateDirectory(folder);
-        byte[]? prior=File.Exists(FilePath)?File.ReadAllBytes(FilePath):null;
+        byte[]? prior=File.Exists(FilePath)?SafeFile.Read(FilePath):null;
         if(loaded && ((expected==null)!=(prior==null) || !expected.AsSpan().SequenceEqual(prior)))
             throw new IOException(Words.ProfileChangedExternallyReopenBefore);
         if(prior==null && HasBackup(folder))throw new IOException(Words.ProfileMissingBackupsWereNot);
@@ -395,14 +388,17 @@ public class Store(string folder)
             foreach(var p in copy.Profiles)p.Migrated=true;
             next=JsonSerializer.SerializeToUtf8Bytes(copy,Options);
         }
-        if(prior==null)WriteAtomic(FilePath,next);
+        if(prior==null)SafeFile.Write(FilePath,next,false);
         else if(!prior.AsSpan().SequenceEqual(next)){
             Daily(prior);
             if(state.Quarantined){
                 string copy=Path.Combine(BackupFolder,"profiles-unreadable-"+Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(prior))[..12]+".json");
-                if(!File.Exists(copy))WriteAtomic(copy,prior);
+                if(!File.Exists(copy))SafeFile.Write(copy,prior,false);
             }
-            WriteAtomic(FilePath,next,FilePath+".bak");
+            // The backup first, then the record. Both in one step (ReplaceFile) could stop with no record in place, and the application did not open.
+            // Another program reading the backup does not hold up the player's change, today's copy is there.
+            try{SafeFile.Write(FilePath+".bak",prior);}catch(Exception e) when(e is IOException or UnauthorizedAccessException){}
+            SafeFile.Write(FilePath,next);
         }
         expected=next;loaded=true;
         foreach(var p in state.Profiles)p.Migrated=true;

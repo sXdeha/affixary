@@ -19,7 +19,15 @@ public static partial class Words {
     };
 }
 public static partial class Prompts {
-    public static bool English {get;internal set;}
+    static bool english;
+    [ThreadStatic] static bool always;
+    public static bool English {get=>always || english;internal set=>english=value;}
+    // The decision model is always asked in English. This holds for the calling thread only: a request that is prepared
+    // in the background once changed the language of the text the player was just looking at.
+    internal static T InEnglish<T>(Func<T> write){
+        bool before=always;always=true;
+        try{return write();}finally{always=before;}
+    }
     static readonly CultureInfo En=CultureInfo.GetCultureInfo("en-US"),Tr=CultureInfo.GetCultureInfo("tr-TR");
     public static CultureInfo Culture=>English?En:Tr;
 }

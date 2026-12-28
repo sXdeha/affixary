@@ -17,8 +17,9 @@ internal static class Verify
         if(part is "" or "workflow")VerifyWorkflow.Run(folder,check);
         if(part is "" or "polish")VerifyPolish.Run(folder,check);
         if(part is "" or "tools")VerifyTools.Run(folder,check);
+        if(part is "" or "audit")VerifyAudit.Run(folder,check);
     }
-    // LENS_PART splits the long run: "api", "decision", "workflow", "polish" and "tools" play the request flows, "views" is everything else. Empty runs both.
+    // LENS_PART splits the long run: "api", "decision", "workflow", "polish", "tools" and "audit" play the request flows, "views" is everything else. Empty runs both.
     sealed class Handless : IMessageFilter { public bool PreFilterMessage(ref Message m) => m.Msg is 0x0200 or 0x00A0 or 0x02A0 or 0x02A1 or 0x02A2 or 0x02A3; }
     internal static void PreviewLoot(string folder){
         // The pointer of whoever sits at this computer may rest over a window that is being checked. It touches nothing.

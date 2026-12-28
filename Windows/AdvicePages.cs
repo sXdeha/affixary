@@ -8,7 +8,7 @@ internal sealed partial class Home
     {
         if (P.PlanPending)
         {
-            int at = Nothing(BuildTabs(), Words.PlanRequired, Words.GoalFirstNote);
+            int at = Nothing(BuildTabs(), Words.PickGoalFirst, Words.GoalFirstNote);
             HeroButton(Words.PickGoal, W / 2, at, () => Go(3));
             return at + 60;
         }
@@ -126,7 +126,7 @@ internal sealed partial class Home
             string grade = FitGrade(row.Fit);
             bool tentative = P.Sources.GetValueOrDefault(row.Slot) == AutoGear.Drop || row.Fit.Estimated;
             body.Txt(tentative ? Words.Check : grade, W - 186, y + 10, 92, 13, tentative ? Warn : ink, true, 22, true);
-            body.Button(Words.Inspect, W - 80, y + 8, 80, () => app.Review(row.Slot), "", 28);
+            body.Button(Words.Inspect, W - 80, y + 8, 80, () => app.Review(row.Slot), "", 28).AccessibleName = Words.Inspect + ", " + row.Slot;
 
             var (why, goal) = health.Guidance(P, row);
             if (health.Targets.TryGetValue(row.Slot, out var stats) && !goal.Contains(stats, StringComparison.Ordinal) && !goal.Contains(" için " + stats.Split(',')[0], StringComparison.Ordinal))
@@ -173,7 +173,7 @@ internal sealed partial class Home
                 first = false;
                 body.SlotArt(fit.Slot, 0, y + 12, 36);
                 body.ItemTitle(item.Name, 54, y + 9, W - 150, 16, 24, item);
-                body.Button(Words.Inspect, W - 82, y + 16, 82, () => app.Recheck(item), "", 28);
+                body.Button(Words.Inspect, W - 82, y + 16, 82, () => app.Recheck(item), "", 28).AccessibleName = Words.Inspect + ", " + item.Name;
                 string summary = Evaluation.Facts(P, item)?.Reason ?? (fit.Current == null ? Words.NoBaseline : string.Join("  ·  ", new[] { fit.Slot, (fit.Gains + "   " + fit.Losses).Trim() }.Where(t => t != "")));
                 body.Txt(summary, 54, y + 33, W - 150, 13, Soft, false, 20);
                 y += 62;

@@ -37,7 +37,7 @@ public static class GemGrowth {
             double after=total+Rules.Own(p,item,slot,key)-Rules.Own(p,worn,slot,key)-(falls?[key]??0);
             if(after>=total)continue;
             foreach(var gem in p.Skills){
-                if(gem.Support || p.GemSeen.GetValueOrDefault(gem.Name)>=p.EffectiveLevel || gem.Required(key)>after)continue;
+                if(gem.Support || p.SeenNow(gem) || gem.Required(key)>after)continue;
                 // A level the character could not use today is not the one in the skill panel.
                 if(Next(gem,key,p.EffectiveLevel).FirstOrDefault(n=>n>after && n<=total) is >0 and var need)
                     return Words.GemMayNeed(gem.Name,need,ChatDraft.StatName(key),after);

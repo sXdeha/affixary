@@ -18,7 +18,8 @@ public abstract class Provider(string id,string label,string home,string keys,st
         HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden=>ApiError.Key,
         HttpStatusCode.TooManyRequests=>ApiError.Limit,
         HttpStatusCode.BadRequest or HttpStatusCode.NotFound=>ApiError.Configuration,
-        HttpStatusCode.InternalServerError or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout=>ApiError.Busy,
+        // 529 is how Claude says that it is overloaded. After any other code nobody knows whether the request was answered.
+        HttpStatusCode.InternalServerError or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout or (HttpStatusCode)529=>ApiError.Busy,
         _=>ApiError.Uncertain};
     static readonly string[] OtherTypes=["audio","live","vision-only","image","tts","transcribe","realtime","embedding","search","robotics","computer-use","deep-research","moderation","video","music","codex","agent","lyria","nano-banana"];
     // Explicit list action only. No prompt, user data, generation or retry.
@@ -28,7 +29,8 @@ public abstract class Provider(string id,string label,string home,string keys,st
             using var r=new HttpRequestMessage(HttpMethod.Get,models);
             Authorize(r,key);
             using var response=await client.SendAsync(r,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);
-            if(!response.IsSuccessStatusCode)return new(HttpError(response.StatusCode),[]);
+            // This request holds nothing but the key, and Google answers a wrong one with 400.
+            if(!response.IsSuccessStatusCode)return new(response.StatusCode==HttpStatusCode.BadRequest?ApiError.Key:HttpError(response.StatusCode),[]);
             await response.Content.LoadIntoBufferAsync(1048576,token).ConfigureAwait(false);
             using var doc=JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false));
             var options=Models(doc.RootElement).Where(x=>ModelOk(x) && !x.Contains(key,StringComparison.Ordinal)
@@ -139,7 +141,8 @@ public abstract class Provider(string id,string label,string home,string keys,st
         protected override IEnumerable<string> Models(JsonElement root)=>root.GetProperty("data").EnumerateArray()
             .Select(x=>x.GetProperty("id").GetString()??"").Where(x=>x.StartsWith("claude-",StringComparison.Ordinal));
         public override HttpRequestMessage Create(string model,string key,string prompt){
-            var r=Post("https://api.anthropic.com/v1/messages",new{model,max_tokens=4096,messages=new[]{new{role="user",content=prompt}}});
+            // What it thinks counts against this limit too. At 4096 a longer thought would cut the answer off, paid for and unreadable.
+            var r=Post("https://api.anthropic.com/v1/messages",new{model,max_tokens=16000,messages=new[]{new{role="user",content=prompt}}});
             Authorize(r,key);return r;
         }
         protected override string Extract(JsonElement root)=>root.GetProperty("stop_reason").GetString()=="end_turn"

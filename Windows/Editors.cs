@@ -21,8 +21,15 @@ internal sealed partial class Home
         }
         return menu;
     }
+#if VERIFY_UI
+    // A test picks an entry without a menu on the screen.
+    internal static int? TestPick;
+#endif
     internal static void Choose(Action<int> choose, IEnumerable<string> values, Control anchor, bool centered = false)
     {
+#if VERIFY_UI
+        if (TestPick is int pick) { choose(pick); return; }
+#endif
         int dpi = anchor.Parent is Sheet page ? page.ScaleDpi : anchor.DeviceDpi;
         var menu = BuildMenu(choose, values, dpi, centered ? D96(120, dpi) : 0);
         var parent = anchor.FindForm() as Control ?? anchor;
@@ -36,13 +43,19 @@ internal sealed partial class Home
     static int D96(int n, int dpi) => (int)Math.Round(n * dpi / 96d);
 
     // The form in progress. Showing or hiding the optional part rebuilds the page around the same values.
-    sealed record ProfileDraft(Dictionary<string, string> Values, string Plan, string Set, string Kind, bool Pending, bool Reviewing, bool Confirmed, string Before);
+    sealed record ProfileDraft(Dictionary<string, string> Values, string Plan, string Set, string Kind, bool Pending, bool Reviewing, bool Confirmed, string Before, Dictionary<string, string> Start, Dictionary<string, string> Other);
     ProfileDraft? profileDraft;
     bool profileMore;
     static readonly string[] MainTotals = ["Fire res", "Cold res", "Lightning res", "Chaos res", "Cap", "Life", "ES"];
     static readonly string[] MoreTotals = ["Str", "Dex", "Int", "Mana", "Armour", "Evasion", "Spirit"];
     static readonly string[] MoreFields = ["Act", "Area", "League", .. MoreTotals, "Notes"];
 
+    static string Recorded(Profile p, string key) => key switch
+    {
+        "Level" => p.EffectiveLevel == 0 ? "" : p.EffectiveLevel.ToString(),
+        "Cap" => p.Cap.ToString(),
+        _ => p.Totals.TryGetValue(key, out int n) ? n.ToString() : ""
+    };
     int Builds()
     {
         bool add = draft == S.Profiles.Count;
@@ -67,12 +80,14 @@ internal sealed partial class Home
         var values = kept?.Values ?? new Dictionary<string, string>
         {
             ["Name"] = p.Name, ["Class"] = p.Class, ["Ascendancy"] = p.Ascendancy,
-            ["Level"] = p.EffectiveLevel == 0 ? "" : p.EffectiveLevel.ToString(),
+            ["Level"] = Recorded(p, "Level"),
             ["Goal"] = p.PlanPending ? "" : p.Plan, ["Act"] = p.Act, ["Area"] = p.Area, ["League"] = p.League, ["Notes"] = p.Notes
         };
         if (kept == null)
-            foreach (var k in MainTotals.Concat(MoreTotals))
-                values[k] = k == "Cap" ? p.Cap.ToString() : p.Totals.TryGetValue(k, out int n) ? n.ToString() : "";
+            foreach (var k in MainTotals.Concat(MoreTotals)) values[k] = Recorded(p, k);
+        // What the form showed at first, and the totals typed for the weapon set that is not shown.
+        var start = kept?.Start ?? new Dictionary<string, string>(values);
+        var other = kept?.Other ?? new Dictionary<string, string>();
         var boxes = new Dictionary<string, TextBox>();
         TextBox Input(string key, string title, int x, int y, int w, int length, bool mono = false)
         {
@@ -131,14 +146,15 @@ internal sealed partial class Home
         model.Click += (_, _) => Choose(id =>
         {
             pending = false; plan = Profile.Plans[id]; goalBox.Text = plan;
-            if (add || values["Class"] is "Ranger" or "Monk")
+            // Two presets belong to one Class. The others say nothing about it, and a typed Class is never erased.
+            if (id < 2 && values["Class"].Trim() is "" or "Ranger" or "Monk")
             {
-                Put("Class", id == 0 ? "Monk" : id == 1 ? "Ranger" : "");
-                Put("Ascendancy", id == 0 ? "Acolyte of Chayula" : id == 1 ? "Deadeye" : "");
+                Put("Class", id == 0 ? "Monk" : "Ranger");
+                Put("Ascendancy", id == 0 ? "Acolyte of Chayula" : "Deadeye");
             }
         }, Profile.Plans, model);
         if (side > 0) body.Label("Weapon set", W - 118, 186, 118);
-        var swap = body.Button("Set " + set + "  ▾", W - 118, 208, 118, () => { }, "", 30);
+        var swap = body.Button("Set " + set, W - 118, 208, 118, () => { }, "", 30);
         swap.Visible = side > 0;
 
         body.Label(Words.ResistanceForm, 0, 268, W - 162);
@@ -158,7 +174,7 @@ internal sealed partial class Home
             keepForm!();
             RefreshPage();
         }
-        keepForm = () => profileDraft = new(values, plan, set, kind, pending, reviewing, confirm?.Checked == true, beforeEdit);
+        keepForm = () => profileDraft = new(values, plan, set, kind, pending, reviewing, confirm?.Checked == true, beforeEdit, start, other);
         if (p.LastSheet.Count > 0 && !add) body.Button(Words.LoadPrevious, W - 150, 264, 150, () =>
         {
             reviewing = true;
@@ -199,8 +215,14 @@ internal sealed partial class Home
         }
         swap.Click += (_, _) =>
         {
-            set = set == "I" ? "II" : "I"; swap.Text = "Set " + set + "  ▾";
-            foreach (var k in MainTotals.Concat(MoreTotals)) if (k != "Cap") Put(k, "");
+            set = set == "I" ? "II" : "I"; swap.Text = "Set " + set;
+            // The totals of one set say nothing about the other. Pressing again brings them back.
+            foreach (var k in MainTotals.Concat(MoreTotals))
+            {
+                if (k == "Cap") continue;
+                string shown = values[k];
+                Put(k, other.GetValueOrDefault(k, "")); other[k] = shown;
+            }
             ShowSummary();
         };
         body.Pad = pad; body.W = full;
@@ -237,13 +259,25 @@ internal sealed partial class Home
             }
             if (!add && beforeEdit != LiveBuild.Signature(p))
             {
-                OdakDialog.Show(this, Words.BuildChangedReopenBuildsTo); return;
+                // Gear or a Level arrived while the form was open. What was typed stays, the rest follows the character.
+                foreach (var k in MainTotals.Concat(MoreTotals).Append("Level"))
+                {
+                    // The totals of the set in use may be the ones out of sight. Level and the maximum belong to both.
+                    string now = Recorded(p, k); var held = set == p.Set || k is "Level" or "Cap" ? values : other;
+                    if (held.GetValueOrDefault(k, "") == start[k]) held[k] = now;
+                    start[k] = now;
+                }
+                beforeEdit = LiveBuild.Signature(p);
+                Rebuild(profileMore);
+                OdakDialog.Show(this, Words.BuildChangedWhileTyping); return;
             }
             if (!p.Name.Equals(name, StringComparison.OrdinalIgnoreCase) ||
                !p.Class.Equals(cls, StringComparison.OrdinalIgnoreCase))
             {
                 p.LastLogLevel = 0; p.Progress = null;
             }
+            // A new character may carry the name of an old one. A lower Level that was typed counts until the game logs another.
+            if (level != start["Level"] && lvl > 0 && lvl < p.EffectiveLevel) { p.LastLogLevel = 0; p.Progress = null; }
             bool recalibrate = confirm.Checked || stats.Count != p.Totals.Count || stats.Any(k => !p.Totals.TryGetValue(k.Key, out var v) || v != k.Value);
             if (recalibrate || p.Set != set) p.Undo.Clear();
             string typedPlan = values["Goal"].Trim();
@@ -337,7 +371,8 @@ internal sealed partial class Home
     int Settings()
     {
         var api = apiDraft ??= new() { ProviderId = S.ProviderId };
-        if (api.ProviderId != S.ProviderId) api.Reset(S.ProviderId);
+        // A service without a key is only looked at. The one in use goes on until a key for the new one is saved.
+        if (api.ProviderId != S.ProviderId && !api.PendingApi) api.Reset(S.ProviderId);
 
         bool sidePreview = settingsCategory == 2 && W >= 712;
         // Rows stay close enough to their switches to be read as one line in a wide window.
@@ -400,15 +435,15 @@ internal sealed partial class Home
         // Auto-save transaction helper for non-sensitive preferences
         bool AutoSave(Action apply, Action? rollback = null, bool changeProgress = false, bool changeMode = false,
             bool languagesChanged = false, bool rebind = false, bool failOnBindError = false, bool? manualForBind = null,
-            string? note = null, bool refresh = true)
+            string? note = null, bool refresh = true, string? newKey = null)
         {
             apply();
-            if (rebind && !app.Bind(manualForBind) && failOnBindError)
+            if (rebind && !app.Bind(manualForBind) && failOnBindError && (newKey == null || app.TakenKeys.Contains(newKey)))
             {
                 string error = app.KeyError;
                 rollback?.Invoke();
                 app.Bind();
-                settingsNote = error != "" ? error : Words.ChooseDistinctShortcutsAndA;
+                settingsNote = error != "" ? error : Words.ShortcutsMustDiffer;
                 settingsWarn = true;
                 ShowStatus(settingsNote, true);
                 if (refresh) RefreshPage();
@@ -457,7 +492,7 @@ internal sealed partial class Home
             S.ProviderId = providerId;
             // The button says that sending starts, so pressing it is the consent for this service.
             string oldSend = S.AutoSend;
-            if (enableApi) { S.ChatMode = true; S.UseApi = true; S.AutoSend = providerId; }
+            if (enableApi) { S.ChatMode = true; S.UseApi = true; S.AutoSend = providerId; app.Consent(); }
             if (!app.Save())
             {
                 app.SaveCredential(providerId, prior?.Model ?? "", prior?.Secret ?? "", prior == null);
@@ -634,7 +669,7 @@ internal sealed partial class Home
                 bool viewingStats = !S.ChatMode && !api.PendingApi;
                 bool viewingApi = api.PendingApi || (S.ChatMode && S.UseApi);
                 bool viewingManual = !viewingStats && !viewingApi;
-                var provider = Provider.Find(S.ProviderId) ?? Provider.All[0];
+                var provider = Provider.Find(api.PendingApi ? api.ProviderId : S.ProviderId) ?? Provider.All[0];
                 var stored = app.GetCredential(provider.Id);
                 bool hasStored = stored != null && Provider.ModelOk(stored.Model) && Provider.KeyOk(stored.Secret);
                 bool hasActiveModel = hasStored || (app.Configured && provider.Id == app.Service.Id);
@@ -650,7 +685,7 @@ internal sealed partial class Home
 
                 string summaryTitle = viewingStats
                     ? Words.StatsMode
-                    : provider.Label + "  ·  " + (viewingApi ? "API" : Words.ManualTransfer);
+                    : viewingApi ? provider.Label + "  ·  API" : provider.Label;
                 string summaryRight = viewingStats ? Words.StatsOnlyStatus
                     : viewingManual ? Words.ManualTransfer
                     : api.Dirty || api.PendingApi ? Words.SettingsPendingConfirm
@@ -677,11 +712,12 @@ internal sealed partial class Home
                     {
                         if (i == 0)
                         {
-                            api.Reset(S.ProviderId);
-                            if (S.ChatMode && !S.UseApi) { RefreshPage(); return; }
+                            string prevId = S.ProviderId;
+                            api.Reset(provider.Id);
+                            if (S.ChatMode && !S.UseApi && provider.Id == prevId) { RefreshPage(); return; }
                             bool prevChat = S.ChatMode, prevApi = S.UseApi;
-                            AutoSave(() => { S.ChatMode = true; S.UseApi = false; },
-                                () => { S.ChatMode = prevChat; S.UseApi = prevApi; },
+                            AutoSave(() => { S.ProviderId = provider.Id; S.ChatMode = true; S.UseApi = false; },
+                                () => { S.ProviderId = prevId; S.ChatMode = prevChat; S.UseApi = prevApi; },
                                 changeMode: true, rebind: true, manualForBind: true);
                         }
                         else if (i == 2)
@@ -705,7 +741,7 @@ internal sealed partial class Home
                             }
                             else
                             {
-                                api.Reset(S.ProviderId);
+                                api.Reset(provider.Id);
                                 api.PendingApi = true;
                                 settingsNote = "";
                                 settingsWarn = false;
@@ -725,13 +761,13 @@ internal sealed partial class Home
 
                 // Row 2: AI Provider (only shown when Manual or API is selected)
                 int provW = Math.Clamp(paneW - 220, 222, 264);
-                int provIndex = Math.Max(0, Array.FindIndex(Provider.All, p => p.Id == S.ProviderId));
+                int provIndex = Math.Max(0, Array.FindIndex(Provider.All, p => p.Id == provider.Id));
                 y = Row(y, Words.LabelProvider, Words.DescProvider, provW, (cx, ry, rh) =>
                 {
                     Segmented(cx, ry + (rh - 32) / 2, provW, Provider.All.Select(p => p.Label).ToArray(), provIndex, i =>
                     {
                         string nextId = Provider.All[i].Id;
-                        if (nextId == S.ProviderId) return;
+                        if (nextId == provider.Id) return;
                         string prevId = S.ProviderId;
                         bool prevChat = S.ChatMode, prevApi = S.UseApi;
                         var nextCred = app.GetCredential(nextId);
@@ -740,7 +776,8 @@ internal sealed partial class Home
                         api.Reset(nextId);
                         if (viewingApi)
                         {
-                            if (nextHasCred)
+                            if (nextId == prevId && prevApi) RefreshPage();
+                            else if (nextHasCred)
                             {
                                 AutoSave(() => { S.ProviderId = nextId; S.ChatMode = true; S.UseApi = true; },
                                     () => { S.ProviderId = prevId; S.ChatMode = prevChat; S.UseApi = prevApi; },
@@ -749,9 +786,9 @@ internal sealed partial class Home
                             else
                             {
                                 api.PendingApi = true;
-                                AutoSave(() => { S.ProviderId = nextId; S.ChatMode = true; S.UseApi = false; },
-                                    () => { S.ProviderId = prevId; S.ChatMode = prevChat; S.UseApi = prevApi; api.Reset(prevId); },
-                                    changeMode: true, rebind: true, manualForBind: true, note: "");
+                                settingsNote = "";
+                                settingsWarn = false;
+                                RefreshPage();
                             }
                         }
                         else
@@ -923,8 +960,8 @@ internal sealed partial class Home
                 {
                     var test=body.Button(Words.TestSound,cx,ry+(rh-28)/2,100,()=>{},"quiet",28);
                     test.Click+=(_,_)=>Choose(i=>Chime.Play(i>=20?i+3:i>=3?i+2:i+1,S.CrystalVolume,preview:true),
-                        (Words.English?"Equip|Sell|Do not equip|Recorded|Salvage|Disenchant|Stash|Skip|Buy|Temporary|Pass|Price|Equipped|Level|Identify|Wait|Wait to buy|Do not sell|Build Doctor|Error|Confirm|Updated|Stats|Upgradable":
-                        "Tak|Sat|Takma|Kaydedildi|Salvage|Disenchant|Sakla|Geç|Satın al|Geçici al|Satın alma|Fiyat|Takılı|Seviye|Tanımla|Henüz takma|Henüz alma|Satma|Build Doctor|Hata|Doğrula|Güncellendi|İstatistik|Geliştirilebilir").Split('|'),test);
+                        (Words.English?"Equip|Sell|Do not equip|Recorded|Salvage|Disenchant|Stash|Skip|Buy|Temporary|Pass|Price|Equipped|Level|Identify|Wait|Wait to buy|Do not sell|Build check|Error|Confirm|Updated|Stats|Upgradable":
+                        "Tak|Sat|Takma|Kaydedildi|Salvage|Disenchant|Sakla|Geç|Satın al|Geçici al|Satın alma|Fiyat|Takılı|Seviye|Tanımla|Henüz takma|Henüz alma|Satma|Eksikler|Hata|Doğrula|Güncellendi|İstatistik|Geliştirilebilir").Split('|'),test);
                     var sw = body.Switch(Words.Chime, S.ReplySound, cx + 108, ry + (rh - 26) / 2);
                     sw.CheckedChanged += (_, _) =>
                     {
@@ -936,10 +973,12 @@ internal sealed partial class Home
                 y = Row(y, Words.English?"Sound volume":"Ses seviyesi", "", 100, (cx,ry,rh)=>{
                     var level=body.Button($"{Words.Percent(S.CrystalVolume)}  ▾",cx,ry+(rh-28)/2,100,()=>{},"quiet",28);
                     level.Flush=1;
+                    void Named()=>level.AccessibleName=(Words.English?"Sound volume":"Ses seviyesi")+"   "+Words.Percent(S.CrystalVolume);
+                    Named();
                     level.Click+=(_,_)=>Choose(i=>{
                         int old=S.CrystalVolume;
                         if(AutoSave(()=>S.CrystalVolume=i*10,()=>S.CrystalVolume=old,refresh:false))
-                            level.Text=$"{Words.Percent(S.CrystalVolume)}  ▾";
+                            {level.Text=$"{Words.Percent(S.CrystalVolume)}  ▾";Named();}
                     },Enumerable.Range(0,11).Select(i=>Words.Percent(i*10)),level);
                 });
                 y = Row(y, Words.PanelPosition, Words.DescOverlayPosition, 176, (cx, ry, rh) =>
@@ -1025,7 +1064,7 @@ internal sealed partial class Home
                 }
 
                 NumericDurationRow(Words.LabelLocalDuration, Words.DescLocalDuration, S.Seconds, 2, 30,
-                    v => S.Seconds = v, () => S.Seconds, Words.ChooseDistinctShortcutsAndA);
+                    v => S.Seconds = v, () => S.Seconds, Words.UseTwoToThirtySeconds);
                 NumericDurationRow(Words.LabelReplyDuration, Words.DescReplyDuration, S.ReplySeconds, 0, 120,
                     v => S.ReplySeconds = v, () => S.ReplySeconds, Words.UseToSecondsOrTo);
 
@@ -1111,15 +1150,15 @@ internal sealed partial class Home
                     string prev = get();
                     set(next);
                     string[] all = [S.Inspect, S.Confirm, S.ImportKey, S.WebKey, S.VendorKey];
-                    if (all.Distinct().Count() != all.Length || !all.All(KeySink.Allowed))
+                    if (all.Distinct().Count() != all.Length || !all.All(KeySink.Allowed) || KeySink.Writes(next))
                     {
                         set(prev);
-                        settingsNote = Words.ChooseDistinctShortcutsAndA;
+                        settingsNote = all.Distinct().Count() != all.Length ? Words.ShortcutsMustDiffer : KeySink.Allowed(next) && KeySink.Writes(next) ? Words.ShortcutWrites : Words.ShortcutNotAllowed;
                         settingsWarn = true;
                         RefreshPage();
                         return false;
                     }
-                    return AutoSave(() => { }, () => set(prev), rebind: true, failOnBindError: true, manualForBind: S.ChatMode && !S.UseApi);
+                    return AutoSave(() => { }, () => set(prev), rebind: true, failOnBindError: true, manualForBind: S.ChatMode && !S.UseApi, newKey: next);
                 }
 
                 bool manualActive = S.ChatMode && !S.UseApi;

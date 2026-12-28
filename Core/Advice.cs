@@ -95,7 +95,7 @@ public static class BuildDoctor
         var gear=p.Gear.Where(x=>Slots.Shared(x.Key)||Slots.Set(x.Key)==p.Set)
             .ToDictionary(x=>x.Key,x=>p.ReadSlot(x.Key)!);
         int floor=BuildFit.LevelFloor(p,gear);
-        var res=Item.Res.Select(k=>new Resistance(k,(int)gear.Values.Sum(i=>i[k]),p.Totals.TryGetValue(k,out int n)?n:null,p.Cap)).ToList();
+        var res=Item.Res.Select(k=>new Resistance(k,(int)gear.Values.Sum(i=>i[k]),p.Totals.TryGetValue(k,out int n)?n:null,p.CapOf(k))).ToList();
         var gap=res.Where(x=>x.Missing>0 && !p.Estimated).OrderByDescending(x=>x.Missing).FirstOrDefault();
         var missing=Slots.All.Where(s=>(Slots.Shared(s)||Slots.Set(s)==p.Set)&&!gear.ContainsKey(s)
             && !(s.StartsWith("Off") && !p.Bow && !p.Blade && !p.Casting)).ToList();
@@ -131,7 +131,7 @@ public static class BuildDoctor
                 };
                 if(gap!=null&&i[gap.Name]<=0){rank+=8;reason="No "+gap.Name+" on this item";}
             }
-            var preserve=res.Where(x=>i[x.Name]>0 && (x.Total==null||x.Total-i[x.Name]<p.Cap))
+            var preserve=res.Where(x=>i[x.Name]>0 && (x.Total==null||x.Total-i[x.Name]<x.Cap))
                 .OrderByDescending(x=>i[x.Name]).FirstOrDefault();
             if(preserve!=null)target+="   /   Keep "+i[preserve.Name]+"% "+preserve.Name;
             if(p.Sources.GetValueOrDefault(slot)==AutoGear.Drop){reason="Inferred swap. Verify slot";rank=-70;}

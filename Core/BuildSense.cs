@@ -116,8 +116,8 @@ public static class SpiritSense {
     }
     // The same swap seen from the item that would come back, with the Spirit that is known now.
     internal static string Back(Profile p,Item item,string slot){
-        int change=(int)Change(p,item,slot);bool en=Prompts.English;
-        try{Prompts.English=true;return Line(p,-change,!p.Estimated && p.Totals.TryGetValue("Spirit",out int total)?total+change:null,slot);}finally{Prompts.English=en;}
+        int change=(int)Change(p,item,slot);
+        return Prompts.InEnglish(()=>Line(p,-change,!p.Estimated && p.Totals.TryGetValue("Spirit",out int total)?total+change:null,slot));
     }
     static string Line(Profile p,int change,int? known,string slot){
         if(change==0)return "";
@@ -147,6 +147,9 @@ public static class SpiritSense {
 // A Unique can do the same to another slot, "Can't use Body Armour". Both are one kind of swap.
 public static class HandSwap {
     internal static bool Together(string main,string off)=>(main=="Bow")==(off=="Quiver") && !Slots.BothHands(main);
+    // Two wands or two sceptres cannot be held. The hand beside the first one is no place for a second.
+    internal static bool Twice(string kind,string? beside)=>kind is "Wand" or "Sceptre" && beside==kind;
+    internal static bool Twice(Profile p,Item item,string slot)=>p.Partner(slot) is string beside && Twice(item.Kind,p.ReadSlot(beside)?.Kind);
     // What is in a hand is known by its class, also when its modifiers are not identified yet.
     static bool Held(Profile p,string slot)=>p.Sources.GetValueOrDefault(slot)!=AutoGear.Drop && p.ReadSlot(slot)!=null;
     // The character already holds such a weapon in one hand, which only a passive allows.
@@ -175,13 +178,10 @@ public static class HandSwap {
     // What speaks against the swap once both hands are counted. Empty when nothing known does.
     public static string Guard(Profile p,Item next,string slot){
         if(Taken(p,next,slot) is {Length:>0} taken)return taken;
-        if(Falls(p,next,slot) is not Item other || p.ReadSlot(slot) is not Item worn)return "";
+        if(Falls(p,next,slot) is not Item other || p.ReadSlot(slot)==null)return "";
         var halts=Halt.Told(Halt.Swap(p,next,slot));
         string why=halts.Count>0?Words.Halted(halts,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0):"";
-        if(why=="" && !p.Estimated)foreach(string key in Item.Res)
-            if(p.Totals.TryGetValue(key,out int total) && (int)Math.Floor(total+Rules.Own(p,next,slot,key)-Rules.Own(p,worn,slot,key)-other[key]) is var after && ResistanceRisk.Loses(p,total,after) && !ResistanceRisk.Shifted(p,key,k=>Rules.Own(p,next,slot,k)-Rules.Own(p,worn,slot,k)-other[k])){
-                why=ResistanceRisk.Describe(p,key,total,after);break;
-            }
+        if(why=="")why=ResistanceRisk.Hole(p,next,slot);
         return why==""?"":Words.Falls(p,next,slot,other.Name)+" "+why;
     }
     // One calculated line of the request.
@@ -273,6 +273,9 @@ public sealed record Halt(string[] Who,bool Skill,string Key,int Need,double Lef
         bool gemsBound=!freeGems && (Rules.FreeGems(worn) || Rules.FreeGems(falls)),gearBound=!freeGear && (Rules.FreeGear(worn) || Rules.FreeGear(falls));
         double others=rest.Sum(x=>Rules.Raised(x.Item)),more=(1+others+Rules.Raised(item))/(1+others+Rules.Raised(worn)+Rules.Raised(falls));
         int Asks(int need)=>(int)Math.Ceiling(Math.Round(need*more,6));
+        // The same for a Unique that lifts only one requirement of the weapon.
+        Item?[] now=[worn,falls,..rest.Select(x=>x.Item)],then=[item,..rest.Select(x=>x.Item)];
+        double had=p.Totals.GetValueOrDefault("Str"),has=had+Rules.Own(p,item,slot,"Str")-Rules.Own(p,worn,slot,"Str")-(falls?["Str"]??0);
         foreach(string key in Item.Attr){
             if(!p.Totals.TryGetValue(key,out int recorded) || firm && !ResistanceRisk.Known(p,key))continue;
             int total=firm?ItemFacts.Total(p,item,key,recorded):recorded;
@@ -282,7 +285,8 @@ public sealed record Halt(string[] Who,bool Skill,string Key,int Need,double Lef
             int need=Rules.Asked(p,item,slot).GetValueOrDefault(key);
             if(need>after-own && (less || falls!=null || need>Rules.Asked(p,worn,slot).GetValueOrDefault(key)))here.Add(new([item.Name],false,key,need,after-own,total,recorded){Own=true});
             // Every item whose requirement breaks. The numbers are those of the one that lacks most, without its own bonus.
-            if(!freeGear && (less || more>1 || gearBound) && rest.Where(x=>x.Item.Needs.ContainsKey(key)).Select(x=>(x.Item.Name,Need:Asks(x.Item.Needs[key]),Left:after-Rules.Own(p,x.Item,x.Slot,key)))
+            if(!freeGear && rest.Where(x=>x.Item.Needs.TryGetValue(key,out int asks) && !Rules.Lifted(then,x.Item,x.Slot,key,Asks(asks),has) &&
+                (less || more>1 || gearBound || Rules.Lifted(now,x.Item,x.Slot,key,asks,had))).Select(x=>(x.Item.Name,Need:Asks(x.Item.Needs[key]),Left:after-Rules.Own(p,x.Item,x.Slot,key)))
                 .Where(x=>x.Need>x.Left).OrderByDescending(x=>x.Need-x.Left).ToArray() is {Length:>0} gear)
                 here.Add(new([..gear.Select(x=>x.Name).Distinct()],false,key,gear[0].Need,gear[0].Left,total,recorded));
             if(!freeGems && (less || more>1 || gemsBound)){
@@ -300,14 +304,15 @@ public sealed record Halt(string[] Who,bool Skill,string Key,int Need,double Lef
     }
     // Where the item itself lacks something, the highest value of that Attribute says it all.
     internal static List<Halt> Told(List<Halt> all)=>[..all.GroupBy(h=>h.Key).SelectMany(g=>g.Any(h=>h.Own)?[g.OrderByDescending(h=>h.Lacks).ThenByDescending(h=>h.Own).First()]:(IEnumerable<Halt>)g)];
-    internal static IEnumerable<Halt> Of(Profile p,string key,int total,int recorded,double after,IEnumerable<Item> rest,Item? next=null){
+    internal static IEnumerable<Halt> Of(Profile p,string key,int total,double after,(string Slot,Item Item)[] worn,double strength){
         // A gem that does not work today is not broken by the swap, and one that asks for nothing cannot be.
-        var gems=Rules.FreeGems(next) || rest.Any(Rules.FreeGems)?[]:p.Skills.Where(g=>g.Required(key)>after && g.Required(key)<=total).OrderByDescending(g=>g.Required(key)).ToArray();
-        if(gems.Length>0)yield return new([..gems.Select(g=>g.Name).Distinct()],true,key,gems[0].Required(key),after,total,recorded);
+        var rest=worn.Select(x=>x.Item);
+        var gems=rest.Any(Rules.FreeGems)?[]:p.Skills.Where(g=>g.Required(key)>after && g.Required(key)<=total).OrderByDescending(g=>g.Required(key)).ToArray();
+        if(gems.Length>0)yield return new([..gems.Select(g=>g.Name).Distinct()],true,key,gems[0].Required(key),after,total,total);
         // Every item whose requirement breaks. The numbers are those of the one that lacks most, without its own bonus.
-        if(Rules.FreeGear(next) || rest.Any(Rules.FreeGear))yield break;
-        var gear=rest.Where(i=>i.Needs.TryGetValue(key,out int need) && need>after-i[key]).OrderByDescending(i=>i.Needs[key]+i[key]).ToArray();
-        if(gear.Length>0)yield return new([..gear.Select(i=>i.Name).Distinct()],false,key,gear[0].Needs[key],after-gear[0][key],total,recorded);
+        if(rest.Any(Rules.FreeGear))yield break;
+        var gear=worn.Where(x=>x.Item.Needs.TryGetValue(key,out int need) && need>after-x.Item[key] && !Rules.Lifted(rest,x.Item,x.Slot,key,need,strength)).Select(x=>x.Item).OrderByDescending(i=>i.Needs[key]+i[key]).ToArray();
+        if(gear.Length>0)yield return new([..gear.Select(i=>i.Name).Distinct()],false,key,gear[0].Needs[key],after-gear[0][key],total,total);
     }
 }
 

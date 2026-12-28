@@ -227,6 +227,8 @@ internal sealed class GearDock : Control
     void Frame(double now)
     {
         if (IsDisposed) { Sleep(); return; }
+        // Beside the game a jump of a few tiles does not need every frame of a fast screen.
+        if (last >= 0 && now - last < 12 && Form.ActiveForm == null) return;
         double span = last < 0 ? 0 : Math.Clamp((now - last) / 1000, 0, .024); last = now; time += span * 1000;
         pointer += (mouse - pointer) * (1 - Math.Exp(-span / .022));
         // While the next page is being made nothing can move evenly, so the change starts together with the page.
@@ -241,11 +243,12 @@ internal sealed class GearDock : Control
             if (!waits) for (int i = 0; i < pick.Length; i++) pick[i].Step(dt, 19, .58);
         }
         // The last step has to stay below what an eye can see on a sharp edge, a few hundredths of a pixel.
-        bool rests = gain.Rests(.0005) && risen == (Wanted ? 1 : 0) && press.Rests(.002) && label.Rests(.004) &&
-            labelX.Rests(.04) && labelW.Rests(.04) && Math.Abs(mouse - pointer) < .04;
+        bool still = gain.Rests(.0005) && risen == (Wanted ? 1 : 0) && press.Rests(.002) && label.Rests(.004) &&
+            labelX.Rests(.04) && labelW.Rests(.04) && Math.Abs(mouse - pointer) < .04 && pick.All(p => p.Rests(.001)), rests = still;
+        var jumping = Rectangle.Empty;
         for (int i = 0; i < pick.Length; i++)
         {
-            rests &= pick[i].Rests(.001);
+            if (still && (hop[i] >= 0 || lands[i] >= 0)) jumping = jumping.IsEmpty ? Column(i) : Rectangle.Union(jumping, Column(i));
             if (lands[i] >= 0) { if (time - lands[i] >= RingMs) lands[i] = -1; else rests = false; }
             if (hop[i] < 0) continue;
             rests = false;
@@ -254,9 +257,12 @@ internal sealed class GearDock : Control
         }
         if (rests) Settle();
         if (!Wanted && risen <= 0) { Settle(); Visible = false; }
-        Fit();
-        Touch();
+        bool same = lastCut.Item1 == Width && tall; Fit();
+        // When nothing else moves, only the jumping tiles are painted again.
+        if (still && !rests && same && !Gliding && !jumping.IsEmpty) Invalidate(jumping); else Touch();
     }
+    // The room a tile and the ring of its landing need.
+    Rectangle Column(int i) => sized[i] <= 0 ? ClientRectangle : Rectangle.Intersect(ClientRectangle, new((int)((lefts[i] - 16) * unit), 0, (int)Math.Ceiling((sized[i] + 32) * unit), Height));
     // Tiles and names keep to the middle of a wide window. Its empty ends are not painted again in every frame.
     internal void Touch()
     {
@@ -580,7 +586,7 @@ internal sealed class GearDock : Control
     }
 
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (!Visible) { gain.Goal = 0; label.Goal = 0; inside = false; hovered = -1; Settle(); } }
-    protected override void Dispose(bool disposing) { if (disposing) { Sleep(); plate?.Dispose(); } base.Dispose(disposing); }
+    protected override void Dispose(bool disposing) { if (disposing) { Sleep(); plate?.Dispose(); Drop(); } base.Dispose(disposing); }
 
     protected override AccessibleObject CreateAccessibilityInstance() => new Reader(this);
     RectangleF TileBounds(int i) { Arrange(); return new((float)lefts[i] * unit, (Baseline - (float)sized[i]) * unit, (float)sized[i] * unit, (float)sized[i] * unit); }

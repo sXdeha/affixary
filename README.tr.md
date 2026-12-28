@@ -100,7 +100,7 @@ Oyunda çalışan tuşları **Ayarlar → Kısayollar** bölümünden değiştir
 
 ## Güncelleme
 
-Yeni sürüm çıkınca pencerenin üstünde **Güncelle** düğmesi belirir. Bir kez basman yeter: Affixary güncellemeyi bu sayfadan indirir, doğrular ve yeniden açılır. Karakterlerin ve ayarların yerinde kalır. Otomatik denetimi **Ayarlar → Genel → Sistem** bölümünden kapatabilirsin.
+Yeni sürüm çıkınca pencerenin üstünde **Güncelle** düğmesi belirir. Bir kez basman yeter: Affixary güncellemeyi bu sayfadan indirir, doğrular ve yeniden açılır. Karakterlerin ve ayarların yerinde kalır. Otomatik denetimi **Ayarlar → Sistem** bölümünden kapatabilirsin.
 
 ## Gizlilik
 

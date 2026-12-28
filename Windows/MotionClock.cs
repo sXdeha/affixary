@@ -157,6 +157,7 @@ internal static class MotionClock
                 // A panel that stopped halfway would stay on top of the game with no way to finish.
                 Unsubscribe(snapshot[i]);
                 if (snapshot[i].Target is Popup { IsDisposed: false, IsHandleCreated: true } panel) panel.BeginInvoke(panel.Close);
+                else Session.Live?.Window?.Recover();
                 Session.Live?.Fault();
             }
         }

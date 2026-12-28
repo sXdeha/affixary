@@ -42,8 +42,8 @@ public static partial class Words
     public static string DescOverlayPosition => English ? "Where new panels appear." : "Yeni panelin açılacağı köşe.";
     public static string DescOverlayScale => English ? "Scales text and icons together." : "Yazı ve simgeleri birlikte büyütür.";
     public static string DescOverlayPrimary => English ? "Turn off to follow the game across displays." : "Kapalıysa panel oyunun bulunduğu ekranı izler.";
-    public static string LabelLocalDuration => English ? "Item details" : "Eşya bilgilerinin gösterim süresi";
-    public static string DescLocalDuration => English ? "Offline comparisons stay open for 2 to 30 seconds." : "Çevrimdışı karşılaştırma, 2 ile 30 saniye.";
+    public static string LabelLocalDuration => English ? "Stats only result" : "Yalnız statların gösterim süresi";
+    public static string DescLocalDuration => English ? "A comparison without AI stays open for 2 to 30 seconds." : "Yapay zekâsız karşılaştırma 2 ile 30 saniye açık kalır.";
     public static string LabelReplyDuration => English ? "Decision duration" : "Kararın gösterim süresi";
     public static string DescReplyDuration => English ? "Set to 0 to keep the panel open." : "Süresiz açık kalması için 0 yaz.";
     public static string SecondsShort => English ? "s" : "sn";

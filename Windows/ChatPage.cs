@@ -72,6 +72,8 @@ internal sealed partial class Home
     }
     void VendorChip(List<Quiet> row)
     {
+        // Without an AI service there is nothing that could compare vendor items.
+        if (!S.ChatMode) return;
         row.Add(new(app.VendorMode ? Words.VendorMode + "  ✕" : Words.VendorMode, app.ToggleVendor, null,
             (app.VendorMode ? Words.ReturnToGearTracking : Words.CompareVendorItemsTogether) + (app.VendorKeyBusy ? "" : "  (" + S.VendorKey + ")"), app.VendorMode ? "on" : "", Words.CompareVendor(app.VendorMode)));
     }

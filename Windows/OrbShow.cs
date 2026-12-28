@@ -494,9 +494,9 @@ internal sealed class OrbView : Control
     void Frame(double now)
     {
         if (IsDisposed || !Visible) { running = false; MotionClock.Unsubscribe(tick); return; }
-        // A slow turn does not need every frame of a fast screen.
+        // A slow turn does not need every frame of a fast screen, and a waiting glass beside the game needs fewer still.
         float next = from + (float)time.Step(now);
-        if (next - Ms < 11 && next < Show.Tail) return;
+        if (next - Ms < (Scene.Waiting && Form.ActiveForm == null ? 30 : 11) && next < Show.Tail) return;
         Ms = Math.Min(next, Show.Tail);
         Invalidate(); Sync();
     }

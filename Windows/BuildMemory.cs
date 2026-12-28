@@ -14,8 +14,10 @@ internal sealed partial class Session {
         // The key that confirms a swap also adds this gem, so nobody has to look for the right page.
         copiedGem=tracked?null:gem;copiedAt=Environment.TickCount64;
         if(!PersistMemory())return true;
+        // An answer that waits belongs to the build before this copy. The same gem once more changes nothing a shown verdict says.
+        CheckMemory(held);
         Status(tracked?held?Words.GemAlreadyTracked:Words.GemUpdated:Words.GemCopiedAddItIn,false);
-        if(Window?.Page==7)Window.RefreshPage();
+        if(Window?.Page is 7 or 12)Window.RefreshPage();
         if(S.ShowOverlay && Overlay is not ({IsAnswer:true} or {IsLoading:true}))
             ShowGearNotice(new("",gem.Name,null,P.Name,tracked?held?Words.GemKnownTitle:Words.GemUpdatedTitle:Words.GemCopiedTitle,
                 tracked?held?Words.GemKnownDetail(gem.Requirements):Words.GemUpdatedDetail(gem.Requirements):
@@ -37,16 +39,18 @@ internal sealed partial class Session {
         if(Window?.Page is 7 or 12)Window.RefreshPage();
         if(S.ShowOverlay)ShowGearNotice(new("",gem.Name,null,P.Name,Words.GemAddedTitle,Words.GemUpdatedDetail(gem.Requirements),false,false,false){Context=Words.GemContext(gem.Level),Cue=24,Stone=gem.Requirements});
     }
-    internal void CheckMemory(){
+    internal void CheckMemory(bool keep=false){
         var fresh=LiveBuild.Signature(P);
         if(memorySnapshot==fresh)return;
         Interlocked.Increment(ref memoryVersion);
         cachedBuild=null;ClearManual();
         memorySnapshot=fresh;
-        bool hadReply=AnswerText!="";
-        Replies.Clear();
-        suggestions=[];answeredDraft=ReplyTime=AnswerText=BatchDraft="";
-        if(Overlay is {IsAnswer:true,Demo:false})Overlay.Close();
+        bool hadReply=AnswerText!="";BatchDraft="";
+        if(!keep){
+            Replies.Clear();
+            suggestions=[];answeredDraft=ReplyTime=AnswerText="";
+            if(Overlay is {IsAnswer:true,Demo:false})Overlay.Close();
+        }
         int removed=Queue.RemoveWorn(P);
         if(removed>0)Checkpoint();
         if(Backlog==0 && !Asking){
@@ -74,14 +78,14 @@ internal sealed partial class Session {
         }
     }
     internal void SwitchProfile(int index){
-        if(index<0 || index>=S.Profiles.Count)return;
-        StopSending(false);
+        if(index<0 || index>=S.Profiles.Count || Answer())return;
+        bool sending=AutoAsk;StopSending(false);
         ClearConversation();Reset();Recent.Clear();S.Index=index;copiedGem=null;
         LastSuccess=LastFailure="";LastResult=Words.Ready;Retry=Words.None;
         Reviews=LoadReviews();LoadRoute();
         memorySnapshot=LiveBuild.Signature(P);
         Interlocked.Increment(ref memoryVersion);
-        if(!Save())return;
+        if(!Save()){stoppedBySave|=sending;return;}
         LinkProgress();ResumeSending(false);
         if(Window!=null){Window.SelectChatTab(0);Window.Go(0);}
     }
@@ -89,8 +93,10 @@ internal sealed partial class Session {
         if(P.SelectedSkill=="")P.PrimarySkill="";
         if(!Save())return;
         CheckMemory();
-        Window?.Go(7);
+        ShowBuild();
     }
+    // Skills and Guide have a page of their own. A press there stays there.
+    void ShowBuild(){if(Window?.Page is 12 or 13)Window.RefreshPage();else Window?.Go(7);}
     internal bool SaveTargetBuild(BuildBlueprint? blueprint){
         if(blueprint!=null){
             if(!blueprint.Normalize(out _))return false;
@@ -101,7 +107,7 @@ internal sealed partial class Session {
         }
         if(!Save())return false;
         CheckMemory();
-        Window?.Go(7);
+        ShowBuild();
         return true;
     }
     static readonly Lazy<HttpClient> guideClient=new(()=>new HttpClient(new SocketsHttpHandler{

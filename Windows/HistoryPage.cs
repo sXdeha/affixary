@@ -60,7 +60,7 @@ internal sealed partial class Home
         int y = TabRoom;
         if (showChanges)
         {
-            if (app.CanUndo) { QuietRow(y - 2, [new(Words.UndoLastRecord, app.UndoAutomatic)], out y); y += 8; }
+            if (app.CanUndo) { QuietRow(y - 2, [new(Words.UndoRecord(P.Undo[0].Slot), app.UndoAutomatic)], out y); y += 8; }
             return Changes(y) + 14;
         }
         if (!log.Available) y = body.CenterText(Words.HistoryUnreadableTheOriginalFile, W / 2, y, W - 40, 14, Warn) + 12;

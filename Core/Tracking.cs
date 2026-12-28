@@ -82,7 +82,7 @@ public static class AutoGear
             p.SeenAt[slot]=DateTimeOffset.UtcNow;
             return true;
         }
-        var restore=new AutoChange(slot,previous,origin,new(p.Totals),p.SeenAt.TryGetValue(slot,out var seen)?seen:null,p.SheetDerived,p.Held.Find(h=>h.Slot==slot),new(p.Carried));
+        var restore=Before(p,slot);
         var history=p.Undo.ToList();
         p.Record(slot,item,previous!=null);
         if(drop && previous==null){p.Totals.Clear();p.Carried.Clear();}
@@ -90,6 +90,14 @@ public static class AutoGear
         history.Insert(0,restore);p.Undo=history.Take(12).ToList();
         return true;
     }
+    // Deleting a record ends the totals, because nobody knows what is worn there now. It can be undone like any other change.
+    public static void Forget(this Profile p,string slot){
+        if(!p.Gear.ContainsKey(slot) && p.Held.All(h=>h.Slot!=slot))return;
+        var restore=Before(p,slot);var history=p.Undo.ToList();
+        p.Record(slot,null);
+        history.Insert(0,restore);p.Undo=history.Take(12).ToList();
+    }
+    static AutoChange Before(Profile p,string slot)=>new(slot,p.Gear.GetValueOrDefault(slot),p.Sources.GetValueOrDefault(slot),new(p.Totals),p.SeenAt.TryGetValue(slot,out var seen)?seen:null,p.SheetDerived,p.Held.Find(h=>h.Slot==slot),new(p.Carried));
     public static bool Revert(this Profile p){
         if(p.Undo.Count==0)return false;
         var change=p.Undo[0];

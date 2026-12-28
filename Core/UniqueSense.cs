@@ -28,6 +28,7 @@ public static class Rules {
         NoMana=new(@"^Blood Magic$",Any),Battery=new(@"^Eldritch Battery$",Any),
         NoResistance=new(@"^You have no (Elemental|Fire|Cold|Lightning) Resistances?$|^(Chaos) Resistance is zero$",Any),
         Needs=new(@"^Equipment and Skill Gems have (\d+)% increased Attribute Requirements$",Any),FreeGem=new(@"^Skill Gems have no Attribute Requirements$",Any),FreeGearLine=new(@"^Equipment has no Attribute Requirements$",Any),
+        FreeMainLine=new(@"^Ignore Strength Requirements of main hand Weapon$",Any),StrengthLine=new(@"^Strength can satisfy other Attribute Requirements of Melee Weapons and Melee Skills$",Any),
         NoSkill=new(@"^Cannot use (Projectile Attacks|Shield Skills|Warcries)$",Any),
         Socket=new(@"^(?<what>.+?) per Socket filled$",Any),Number=new(@"\d+(?:\.\d+)?",Any),
         // What takes something away. On the card it belongs to the losses of the item that has it.
@@ -215,8 +216,8 @@ public static class Rules {
             }
             return sum;
         }
-        // What would be there without the rule that sets it. Only a character that does not have the rule today shows it.
-        double Raw(string key)=>from==null?0:from.Fixed().ContainsKey(key)?Sum(key):Base(key)??Sum(key);
+        // What would be there without the rule that sets it. A character that has the rule today shows nothing of it, so the gear tells how much that is.
+        double Raw(string key)=>from==null?Fixed().ContainsKey(key)?Sum(key):0:from.Fixed().ContainsKey(key)?Sum(key):Base(key)??Sum(key);
     }
     static string Key(string word)=>word.ToLowerInvariant() switch{"strength"=>"Str","dexterity"=>"Dex","intelligence"=>"Int","maximum life"=>"Life","maximum mana"=>"Mana",
         "maximum energy shield" or "energy shield"=>"ES","evasion rating"=>"Evasion","armour"=>"Armour","spirit"=>"Spirit",_=>word};
@@ -292,7 +293,7 @@ public static class Rules {
         if(Has(item,NoSpiritLine) && !before.Gear.Any(x=>Has(x.Item,NoSpiritLine)) && SpiritSense.On(p) is {Length:>0} buffs)parts.Add(Words.SpiritGone(buffs));
         if(Has(item,NoResistance)){
             var was=before.Fixed();
-            var gone=after.Fixed().Keys.Where(k=>Item.Res.Contains(k) && !was.ContainsKey(k) && ResistanceRisk.Known(p,k) && ResistanceRisk.Loses(p,p.Totals[k],0,false)).OrderBy(k=>Array.IndexOf(Item.Res,k)).ToArray();
+            var gone=after.Fixed().Keys.Where(k=>Item.Res.Contains(k) && !was.ContainsKey(k) && ResistanceRisk.Known(p,k) && ResistanceRisk.Loses(p,k,p.Totals[k],0,false)).OrderBy(k=>Array.IndexOf(Item.Res,k)).ToArray();
             if(gone.Length>0)parts.Add(Words.ResistanceGone([..gone.Select(k=>(ChatDraft.StatName(k),p.Totals[k]))]));
         }
         if(Fit.Stops(p,item,slot) is {Length:>0} idle)parts.Insert(0,Words.WrongWeapon(idle,item.Kind));
@@ -308,7 +309,22 @@ public static class Rules {
     // The item is one the character already has on. A record in a slot another item closes is not worn.
     internal static bool Wears(Profile p,Item item)=>p.Gear.Any(x=>x.Value==item.Raw && ClosedBy(p,x.Key)==null);
     // The Attributes an item asks for once it is worn in this slot. Nothing next to a Unique that lifts the requirements.
-    public static IReadOnlyDictionary<string,int> Asked(Profile p,Item item,string slot)=>FreeGear(item) || InUse(p).Any(s=>s!=slot && Worn(p,s) && FreeGear(p.ReadSlot(s)))?nothing:item.Needs;
+    public static IReadOnlyDictionary<string,int> Asked(Profile p,Item item,string slot){
+        if(item.Needs.Count==0)return item.Needs;
+        var others=InUse(p).Where(s=>s!=slot && Worn(p,s)).Select(s=>p.ReadSlot(s)!).ToArray();
+        if(FreeGear(item) || others.Any(FreeGear))return nothing;
+        if(!others.Any(Lifting))return item.Needs;
+        // What comes off with the worn item takes its Strength along.
+        double strength=p.Totals.GetValueOrDefault("Str")-Own(p,p.ReadSlot(slot),slot,"Str")-(HandSwap.Falls(p,item,slot)?["Str"]??0);
+        return item.Needs.Where(n=>!Lifted(others,item,slot,n.Key,n.Value,strength)).ToDictionary(n=>n.Key,n=>n.Value);
+    }
+    // Some gloves lift one requirement of the weapon in the hand and leave all others alone.
+    internal static bool Lifting(Item? i)=>Has(i,FreeMainLine) || Has(i,StrengthLine);
+    static bool Melee(string kind)=>kind is "Dagger" or "Claw" or "Spear" or "Flail" or "Quarterstaff" or "Mace" or "Sword" or "Axe" or "Great mace" or "Great sword" or "Great axe";
+    internal static bool Lifted(IEnumerable<Item?> worn,Item target,string slot,string key,int need,double strength)=>
+        (key=="Str"?slot.StartsWith("Main",StringComparison.Ordinal):strength>=need) && Liftable(worn.Where(o=>!ReferenceEquals(o,target)),target,key);
+    // Whether gloves of this kind say anything about this requirement. Then the item is no proof of the Attribute.
+    internal static bool Liftable(IEnumerable<Item?> worn,Item target,string key)=>target.Weapon && (key=="Str"?worn.Any(o=>Has(o,FreeMainLine)):Melee(target.Kind) && worn.Any(o=>Has(o,StrengthLine)));
     static readonly Dictionary<string,int> nothing=new();
     // The same, and what more Attributes would solve.
     internal static string Guard(Profile p,Item item,string slot){
@@ -352,7 +368,7 @@ public static class Rules {
                 var keys=Item.Res.Where(k=>line.Contains("Elemental",StringComparison.OrdinalIgnoreCase)?k!="Chaos res":line.Contains(k.Split(' ')[0],StringComparison.OrdinalIgnoreCase)).ToArray();
                 string text=string.Join(", ",keys.Select(k=>k.Split(' ')[0]))+(keys.Length>1?" Resistances stay":" Resistance stays")+" 0, whatever the gear gives";
                 if(today || !keys.All(k=>now.Today(k)!=null))return text;
-                double[] totals=[..keys.Select(k=>Math.Min(now.Today(k)!.Value,k=="Chaos res"?75:p.Cap))];
+                double[] totals=[..keys.Select(k=>Math.Min(now.Today(k)!.Value,p.CapOf(k)))];
                 return text+F($", now {string.Join(", ",totals.Select(t=>F($"{t:0}%")))}")+(totals.Max() is >0 and var most?F($", so that damage hits up to {100/(100-most):0.#} times as hard"):totals.Max()<0?", so this is a gain":"");
             }
             if(NoShield.IsMatch(line) && !Battery.IsMatch(line)){

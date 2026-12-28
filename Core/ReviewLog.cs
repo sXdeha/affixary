@@ -23,7 +23,7 @@ public sealed class ReviewLog {
         Recover();
         if(!File.Exists(file))return;
         try{
-            expected=File.ReadAllBytes(file);
+            expected=SafeFile.Read(file);
             var data=JsonSerializer.Deserialize<ReviewEntry[]>(Encoding.UTF8.GetString(expected).TrimStart('\uFEFF'))??throw new JsonException();
             if(data.Length>Limit || data.Any(r=>r is not {Reply:{Name:not null,Verdict:not null,Reason:not null,Gains:not null,Losses:not null,Unreadable:false},Count:>0 and <=VendorOffer.Limit}))throw new JsonException();
             rows.AddRange(data);
@@ -48,7 +48,7 @@ public sealed class ReviewLog {
     static string Digest(object value)=>Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
     // Dates of identical slot rechecks and private notes have no bearing on comparison.
     public static string BuildKey(Profile p)=>Digest(new{
-        version=27,spare=Fit.Spare(p),gems=p.Skills.Select(g=>p.GemSeen.GetValueOrDefault(g.Name)>=p.EffectiveLevel),pool=p.Carried.OrderBy(x=>x.Key,StringComparer.Ordinal),phase=p.TargetBuild?.ResolveProgression(p),p.Act,p.Focus,p.SelectedSkill,p.SheetLevel,p.SheetAt,p.MemoryId,p.Class,p.Ascendancy,Plan=p.PlanPending?null:p.PlanKey,p.Set,p.EffectiveLevel,p.Estimated,p.Cap,
+        version=28,spare=Fit.Spare(p),gems=p.Skills.Select(p.SeenNow),pool=p.Carried.OrderBy(x=>x.Key,StringComparer.Ordinal),phase=p.TargetBuild?.ResolveProgression(p),p.Act,p.Focus,p.SelectedSkill,p.SheetLevel,p.SheetAt,p.MemoryId,p.Class,p.Ascendancy,Plan=p.PlanPending?null:p.PlanKey,p.Set,p.EffectiveLevel,p.Estimated,p.Cap,
         target=p.TargetBuild is {HasData:true} tb?tb.Digest():null,
         stats=p.Totals.OrderBy(x=>x.Key,StringComparer.Ordinal),skills=p.Skills.OrderBy(x=>x.Name,StringComparer.Ordinal).Select(Gem.Identity),
         gear=LiveBuild.SlotsFor(p).Select(slot=>new{slot,raw=p.Gear.GetValueOrDefault(slot),source=p.Sources.GetValueOrDefault(slot)})
@@ -73,22 +73,20 @@ public sealed class ReviewLog {
         try{
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             var data=JsonSerializer.SerializeToUtf8Bytes(rows,options);
-            using(var stream=new FileStream(file+".tmp",FileMode.CreateNew,FileAccess.Write,FileShare.None)){
-                stream.Write(data);stream.Flush(true);
-            }
-            if(expected==null ? File.Exists(file) : !File.Exists(file) || !expected.AsSpan().SequenceEqual(File.ReadAllBytes(file))){
+            if(expected==null ? File.Exists(file) : !File.Exists(file) || !expected.AsSpan().SequenceEqual(SafeFile.Read(file))){
                 Available=false;return false;
             }
-            File.Move(file+".tmp",file,expected!=null);expected=data;
+            SafeFile.Write(file,data,expected!=null,file+".tmp");expected=data;
             return true;
-        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){Available=false;return false;}
+        // A locked file is no reason to end the history. The next reply writes these rows too.
+        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){return false;}
     }
     public bool Clear(){
         try{
-            if(Directory.Exists(Path.GetDirectoryName(file))){File.Delete(file);File.Delete(file+".tmp");}
+            if(Directory.Exists(Path.GetDirectoryName(file)))foreach(string end in new[]{".unfinished",".tmp",""})SafeFile.Patient(()=>{File.Delete(file+end);return true;});
             rows.Clear();expected=null;Available=true;return true;
         }
-        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){Available=false;return false;}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){return false;}
     }
     // Do not put arbitrary old model responses into a new prompt. Only bounded labels and matching kinds.
     internal void AppendRelevant(StringBuilder text,Profile p,IReadOnlyList<Item> items,UniversalRequest? request=null){

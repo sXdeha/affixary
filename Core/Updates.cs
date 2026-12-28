@@ -56,7 +56,9 @@ public static class Updates
         return request;
     }
 
-    public static async Task<UpdateCheck> Check(HttpClient client,Version current,CancellationToken token){
+    public static async Task<UpdateCheck> Check(HttpClient client,Version current,CancellationToken stop){
+        // The limit of the client ends with the head of the reply. The rest has to arrive in the same time.
+        using var limit=CancellationTokenSource.CreateLinkedTokenSource(stop);limit.CancelAfter(client.Timeout);var token=limit.Token;
         try{
             using var request=Get(Feed,"application/vnd.github+json");
             using var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);

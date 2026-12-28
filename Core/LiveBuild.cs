@@ -18,6 +18,8 @@ public sealed partial class Profile {
     public Dictionary<string,DateTimeOffset> SeenAt {get;set;}=new();
     public List<Gem> Skills {get;set;}=[];
     public List<Gem> CopiedGems {get;set;}=[];
+    // Copied at this level, so its requirement is the one of today.
+    internal bool SeenNow(Gem g)=>GemSeen.GetValueOrDefault(g.Name)>=EffectiveLevel;
     // The character level at which a tracked gem was last copied. Without one it may be an old record.
     public Dictionary<string,int> GemSeen {get;set;}=new(StringComparer.OrdinalIgnoreCase);
     // own: the player copied it in the game, not from a trade listing. A tracked gem is then brought up to date, never down.
@@ -81,6 +83,9 @@ public sealed record Gem(string Name,int Level=0,bool Support=false,string Requi
         var n=parsedNeeds.GetValue(this,static g=>new(g));
         return key switch{"Str"=>n.Str,"Dex"=>n.Dex,"Int"=>n.Int,_=>0};
     }
+    // "Spectre: Lost Soul" is kept without the colon. 1.23.4 and older versions refuse a whole record that has one in a gem name.
+    public static string Plain(string name)=>name.Replace(": "," ");
+    public static bool Same(string a,string b)=>Plain(a).Equals(Plain(b),StringComparison.OrdinalIgnoreCase);
     // Something offered for trade carries a note with its price.
     public static bool Offered(string raw)=>raw.Contains("\nNote:",StringComparison.Ordinal);
     // A copied gem may be in the bag or at a vendor. It can be suggested, never silently equipped.
@@ -88,7 +93,7 @@ public sealed record Gem(string Name,int Level=0,bool Support=false,string Requi
         // Some places in the game copy a gem without its class line.
         if(raw!=null && raw.StartsWith("Rarity: Gem",StringComparison.Ordinal))raw="Item Class: Gems\n"+raw;
         if(raw==null || raw.Length>16384 || !raw.StartsWith("Item Class: ",StringComparison.Ordinal))return null;
-        var lines=raw.ReplaceLineEndings("\n").Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
+        var lines=Reader.Usable(raw.ReplaceLineEndings("\n")).Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
         if(lines.Length<5 || lines[0] is not ("Item Class: Skill Gems" or "Item Class: Support Gems" or "Item Class: Spirit Gems" or "Item Class: Gems") ||
             lines[1]!="Rarity: Gem" || !lines[3].StartsWith("-----") || lines[2].StartsWith("Uncut ") ||
             lines.Skip(1).Any(l=>l.StartsWith("Item Class:")))return null;
@@ -106,7 +111,7 @@ public sealed record Gem(string Name,int Level=0,bool Support=false,string Requi
             if(requirements)foreach(Match n in Attribute.Matches(l))req.Add(n.Value);
 
         }
-        var gem=new Gem(lines[2],level,support,string.Join(", ",req)){Tags=tags};
+        var gem=new Gem(Plain(lines[2]),level,support,string.Join(", ",req)){Tags=tags};
         return gem.Valid?gem:null;
     }
 }
@@ -120,7 +125,7 @@ public sealed class LiveBuild {
     public readonly string SkillBonuses;
     public readonly string Context;
     public static string Signature(Profile p)=>JsonSerializer.Serialize(new{
-        p.MemoryId,p.Class,p.Ascendancy,p.Set,Plan=p.PlanPending?null:p.PlanKey,p.Act,p.Focus,p.PrimarySkill,phase=p.TargetBuild?.ResolveProgression(p),p.EffectiveLevel,p.Totals,p.Carried,p.Cap,p.SheetDerived,p.SheetLevel,p.SheetAt,Skills=p.Skills.Select(Gem.Identity),
+        p.MemoryId,p.Class,p.Ascendancy,p.Set,Plan=p.PlanPending?null:p.PlanKey,p.Act,p.Focus,p.PrimarySkill,phase=p.TargetBuild?.ResolveProgression(p),p.EffectiveLevel,p.Totals,p.Carried,p.Cap,p.SheetDerived,p.SheetLevel,p.SheetAt,Skills=p.Skills.Select(Gem.Identity),seen=p.Skills.Select(p.SeenNow),
         target=p.TargetBuild is {HasData:true} tb?tb.Digest():null,
         spare=Fit.Spare(p),
         gear=SlotsFor(p).Select(s=>new{raw=p.Gear.GetValueOrDefault(s),source=p.Sources.GetValueOrDefault(s),time=p.SeenAt.GetValueOrDefault(s)})});

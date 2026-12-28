@@ -50,7 +50,7 @@ public static partial class Words {
         English?"Gemini is not answering right now. Press the button again in a moment.":"Gemini şu an yanıt vermiyor. Biraz sonra düğmeye tekrar bas.":
         e==ApiError.Format?ExplainFailed:ApiFailure(e);
     public static string ExplainFailed=>English?"No usable explanation came back. The decision stands.":"Kullanılabilir bir açıklama gelmedi. Karar geçerli.";
-    public static string KeyInvalid=>English?"Check your API key and model ID in Settings > AI.":"Ayarlar > Yapay Zekâ bölümünde API anahtarını ve model kimliğini kontrol et.";
+    public static string KeyInvalid=>English?"Check your API key and model ID in Settings > Item analysis.":"Ayarlar > Eşya analizi bölümünde API anahtarını ve model kimliğini kontrol et.";
     public static string KeyError120=>English?"Windows could not protect or read these credentials.":"Windows bağlantı bilgilerini koruyamadı veya okuyamadı.";
     public static string ApiReady => English ? "Connection not tested yet" : "Bağlantı henüz denenmedi";
     public static string ApiSuccess=>English?"Response verified":"Yanıt doğrulandı";
@@ -59,6 +59,7 @@ public static partial class Words {
     public static string ResumeConsent=>English?"The last request may have reached the provider. Send pending items again? This can incur another charge.":"Son istek sağlayıcıya ulaşmış olabilir. Bekleyen eşyalar yeniden gönderilsin mi? Tekrar ücret alınabilir.";
     public static string PendingQueue=>English?"Pending items paused. Check the queue before resuming.":"Bekleyenler duraklatıldı. Devam etmeden önce sırayı kontrol et.";
     public static string SettingChanged=>English?"A setting changed, so the answer was not used. The item is still in the queue.":"Ayar değiştiği için gelen yanıt kullanılmadı. Eşya sırada bekliyor.";
+    public static string QueueSetAside=>English?"Waiting items could not be read. Copy them again.":"Bekleyen eşyalar okunamadı. Tekrar kopyala.";
     public static string JournalError=>English?"Cannot save or load the queue. Sending stopped.":"Sıra kaydedilemedi veya okunamadı. Gönderim durdu.";
     public static string ApiFailure(ApiError e)=>e switch{
         ApiError.Limit=>English?"Usage limit reached. No automatic retry.":"Kullanım sınırına ulaşıldı. Otomatik tekrar yok.",

@@ -45,6 +45,8 @@ public sealed class Item
     internal static string Unnoted(string raw)=>raw.Contains("Note:",StringComparison.OrdinalIgnoreCase)?Regex.Replace(Regex.Replace(raw,@"\n-{5,}[ \t]*(?:\n[ \t]*Note:[^\n]*)+(?=\n-{5,}|$)","",RegexOptions.IgnoreCase),@"\n[ \t]*Note:[^\n]*","",RegexOptions.IgnoreCase):raw;
     public int Level, Ilvl, Sockets, Quality, Prefixes, Suffixes;
     public bool Corrupt, Unidentified;
+    // Nothing can be changed on it any more, for a reason other than corruption.
+    internal bool Final;
     // How far a melee weapon hits, 0 when it does not say. No number on the card, but a shorter one is a loss, see Dominance.
     internal double Reach;
     public Dictionary<string,int> Needs = new();
@@ -72,7 +74,7 @@ public sealed class Item
     public double Rate => Hit*this["APS"]*(1-Weaker/100.0);
     // "40% less Attack Damage" on the weapon itself. The damage printed on it does not have this in it.
     internal int Weaker {get{
-        foreach(string line in Unknown)if(line.EndsWith("% less Attack Damage",StringComparison.OrdinalIgnoreCase) && int.TryParse(line[..line.IndexOf('%')],NumberStyles.None,CultureInfo.InvariantCulture,out int less) && less<100)return less;
+        foreach(string line in Unknown.Select(Reader.Clean))if(line.EndsWith("% less Attack Damage",StringComparison.OrdinalIgnoreCase) && int.TryParse(line[..line.IndexOf('%')],NumberStyles.None,CultureInfo.InvariantCulture,out int less) && less<100)return less;
         return 0;
     }}
     public static readonly string[] Types=["Physical","Lightning","Cold","Fire","Chaos","Elemental"];
@@ -106,10 +108,17 @@ public static class Reader
         new Regex(pattern,RegexOptions.IgnoreCase|RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(150))).Match(l);
     static double D(string s) => double.Parse(s,CultureInfo.InvariantCulture);
     static int N(string s) => int.Parse(s,CultureInfo.InvariantCulture);
+    // The line that closes the bracket opened here, or -1 when the section or the modifier ends before.
+    static int NoteEnd(string[] lines,int at){
+        for(int n=at,open=0;n<lines.Length && (n==at || !lines[n].StartsWith("-----") && !lines[n].StartsWith("{ "));n++)
+            if((open+=lines[n].Count(c=>c=='(')-lines[n].Count(c=>c==')'))<=0)return n;
+        return -1;
+    }
     public static Item Parse(string? text)
     {
         if(string.IsNullOrWhiteSpace(text) || text.Length>16384 || text.Contains('\0')) throw Bad();
-        string raw=text.Trim().Replace("\r","").TrimStart('\uFEFF');
+        // The game writes this above the name of an item the character cannot use now. The item is the same one without it.
+        string raw=Unusable.Replace(text.Trim().Replace("\r","").TrimStart('\uFEFF'),"$1");
         var lines=raw.Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries);
         if(lines.Length<5 || lines.Length>200 || lines.Any(l=>l.Length>400)) throw Bad();
         int stop=Array.FindIndex(lines,l=>l.StartsWith("-----"));
@@ -117,21 +126,31 @@ public static class Reader
         if(!Slots.Kinds.TryGetValue(lines[0][12..].Trim(),out var kind)) throw new FormatException("Unsupported equipment class. Copy an English gear tooltip.");
         var i=new Item {Raw=raw, Name=lines[2], Base=lines[stop-1], Kind=kind,Rarity=lines[1][8..].Trim()};
         if(i.Rarity is not ("Normal" or "Magic" or "Rare" or "Unique") || i.Name.Length>110 || i.Base.Length>110) throw Bad();
+        var (story,ends)=i.Rarity=="Unique"?Story(lines):(lines.Length,lines.Length);
+        double raised=0;
         for(int at=stop+1;at<lines.Length;at++)
         {
             string line=lines[at];
+            // An explanation in brackets below a modifier, on one line or more. The last section of a Unique may tell a story.
+            // One that never closes is read like any other line, so it cannot take the modifiers below it along.
+            if(line.StartsWith('(') && !(line.Length>1 && char.IsDigit(line[1])) && NoteEnd(lines,at) is >=0 and var last){at=last;continue;}
+            if(at>=story && at<ends)continue;
+            // Every quiver ends with this. As an unread modifier it switched off every check of Attributes and Resistances.
+            if(line.Equals("Can only be equipped if you are wielding a Bow.",StringComparison.OrdinalIgnoreCase))continue;
             // The price is read on its own. As an unread modifier it switched off the resistance check of every offer.
             if(VendorOffer.CostLines(lines,at) is >0 and var cost){at+=cost-1;continue;}
             if(line.StartsWith("-----") || line==i.Kind) continue;
             if(line.StartsWith('{') && line.EndsWith('}')){
-                if(line.StartsWith("{ Prefix")) i.Prefixes++;
-                if(line.StartsWith("{ Suffix")) i.Suffixes++;
+                if(Rx(line,@"^\{ (?:\w+ )?Prefix Modifier\b").Success) i.Prefixes++;
+                if(Rx(line,@"^\{ (?:\w+ )?Suffix Modifier\b").Success) i.Suffixes++;
+                raised=Rx(line,@"— (\d{1,3})% Increased \}$") is {Success:true} by?D(by.Groups[1].Value):0;
                 continue;
             }
             string l=Clean(line);
-            if(l=="Corrupted"){i.Corrupt=true;continue;}
+            if(l is "Corrupted" or "Twice Corrupted"){i.Corrupt=true;continue;}
+            if(l is "Sanctified" or "Unmodifiable"){i.Final=true;continue;}
             if(l=="Unidentified" || Rx(l,@"^Unidentified \(Tier \d{1,2}\)$").Success){i.Unidentified=true;continue;}
-            if(l is "Requirements:" or "Requires:" or "Mirrored" or "Sanctified" or "Split" or "Fractured Item")continue;
+            if(l is "Requirements:" or "Requires:" or "Mirrored" or "Split" or "Fractured Item")continue;
             if(l.StartsWith("Note:",StringComparison.OrdinalIgnoreCase) || l.StartsWith("Reload Time:",StringComparison.OrdinalIgnoreCase))continue;
             if(Rx(l,@"^Weapon Range: (\d+(?:\.\d+)?) metres?(?: \(augmented\))?$") is {Success:true} reach){i.Reach=D(reach.Groups[1].Value);continue;}
             if(l.StartsWith("Grants Skill: ")){i.Grants.Add(l);continue;}
@@ -173,6 +192,11 @@ public static class Reader
                 }
                 continue;
             }
+            // A catalyst names the modifiers it raises.
+            m=Rx(l,@"^Quality(?: \([A-Za-z ]+\))?: \+?(\d{1,3})%(?: \([A-Za-z ]+\))?$");
+            if(m.Success){i.Quality=N(m.Groups[1].Value);continue;}
+            // The detailed view shows such a modifier without the part the catalyst adds. Only the line above it tells how much that is.
+            if(raised>0 && !line.EndsWith(Fixed,StringComparison.Ordinal))l=Raise(l,raised);
             i.Lines.Add(l);
             if(!Mod(i,l)) i.Unknown.Add(line);
         }
@@ -185,8 +209,41 @@ public static class Reader
     // These bases have no defences of their own, so nothing is missing from the copy.
     static bool Bare(string name)=>name.EndsWith("Garment",StringComparison.Ordinal) || name.EndsWith("Featherweight Boots",StringComparison.Ordinal) || name.EndsWith("Fists of Stone",StringComparison.Ordinal) ||
         Rx(name,@"\bGolden (?:Plate|Caligae|Greaves|Bracers|Wreath|Visage)\b").Success;
+    // Records of older versions still hold that line.
+    internal static string Usable(string raw)=>Unusable.Replace(raw,"$1");
+    static readonly Regex Unusable=new(@"\A(Item Class: [^\n]*\n\s*Rarity: [^\n]*\n)\s*You cannot use this item\b[^\n]*\n\s*-{5,}[^\n]*\n",RegexOptions.CultureInvariant),
+        Roll=new(@"(?<![\d.])\d+(?:\.\d+)?",RegexOptions.CultureInvariant);
+    const string Fixed=" — Unscalable Value";
+    static string Raise(string line,double by)=>Roll.Replace(line,x=>{
+        bool parts=x.Value.Contains('.');
+        double value=D(x.Value)*(100+by)/100;
+        // The game cuts, it does not round.
+        return (parts?Math.Floor(value*100+1e-6)/100:Math.Floor(value+1e-6)).ToString("0.##",CultureInfo.InvariantCulture);
+    });
+    static readonly string[] States=["Corrupted","Twice Corrupted","Mirrored","Sanctified","Unmodifiable","Split","Fractured Item"];
+    // Where the story of a Unique stands: its last section, below another one with modifiers. In the detailed view every modifier has a line above it.
+    // Otherwise a line that is known or holds a number is a modifier, and the section is read like any other.
+    static (int From,int To) Story(string[] lines){
+        int level=Array.FindIndex(lines,l=>l.StartsWith("Item Level:",StringComparison.Ordinal));
+        var nothing=(lines.Length,lines.Length);
+        if(level<0)return nothing;
+        bool heads=lines.Any(l=>l.StartsWith("{ ",StringComparison.Ordinal));
+        for(int to=lines.Length;to>level;){
+            int from=Array.FindLastIndex(lines,to-1,to-level,l=>l.StartsWith("-----"))+1;
+            if(from==to){to=from-1;continue;}
+            if(from<=level+1)return nothing;
+            var part=lines[from..to];
+            if(VendorOffer.CostLines(lines,from)==part.Length || part.All(l=>States.Contains(l) || l.StartsWith("Note:",StringComparison.OrdinalIgnoreCase) || l.StartsWith("Can only be equipped",StringComparison.Ordinal))){to=from-1;continue;}
+            if(lines[(level+1)..(from-1)].All(l=>l.StartsWith("-----")))return nothing;
+            bool story=!part.Any(l=>l.StartsWith("{ ",StringComparison.Ordinal) || l.StartsWith("Grants Skill",StringComparison.Ordinal) || l.EndsWith("(rune)",StringComparison.Ordinal) || l.EndsWith("(enchant)",StringComparison.Ordinal) || l.EndsWith("(implicit)",StringComparison.Ordinal)) &&
+                (heads || !part.Any(l=>l.Any(char.IsDigit) || GameLines.Knows(Clean(l)) || Mod(new Item{Raw="",Name="",Base="",Kind="Ring",Rarity="Unique"},Clean(l))));
+            return story?(from,to):nothing;
+        }
+        return nothing;
+    }
     internal static string Clean(string line){
-        string l=Regex.Replace(line,@"\((?:augmented|implicit|rune|enchant|crafted|corrupted|fractured|desecrated|sanctified|mirrored|unmet|fire|cold|lightning|chaos|physical|\d+(?:\.\d+)?\s*[-–]\s*\d+(?:\.\d+)?)\)","",RegexOptions.IgnoreCase).Trim();
+        if(line.EndsWith(Fixed,StringComparison.Ordinal))line=line[..^Fixed.Length];
+        string l=Regex.Replace(line,@"\((?:augmented|implicit|rune|added rune|enchant|crafted|corrupted|fractured|desecrated|sanctified|mirrored|unmet|fire|cold|lightning|chaos|physical|[+-]?\d+(?:\.\d+)?\s*[-–]\s*[+-]?\d+(?:\.\d+)?)\)","",RegexOptions.IgnoreCase).Trim();
         // A removed marker leaves two spaces, as in "36 (augmented) Dex".
         while(l.Contains("  "))l=l.Replace("  "," ");
         return l;

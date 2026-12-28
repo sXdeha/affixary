@@ -197,6 +197,8 @@ public static partial class Words
         ? English ? "It has the same values as the one you wear." : "Değerleri üzerindekiyle aynı."
         : English ? "Nothing on it is better than on the one you wear." : "Hiçbir değeri üzerindekinden iyi değil.";
     public static string OnlyBetter => English ? "Nothing on it is worse than on the one you wear." : "Hiçbir değeri üzerindekinden kötü değil.";
+    public static string KeepForGuide(string item) => English ? $"Keep {item}. Your guide requires it." : $"{item} rehberinde gerekli. Sakla.";
+    public static string OneSided => English ? "The reverse comparison did not answer, so this was judged from one side." : "Ters yönde karşılaştırma yanıt vermedi, karar tek yönlü verildi.";
     public static string NoWorseLine => English ? "Nothing on it is worse than on the one you wear, so do not sell it yet." : "Hiçbir değeri üzerindekinden kötü değil. Şimdilik elinden çıkarma.";
     public static string WeaponAddsNoDamage(string name, bool minions) => English
         ? $"{name} adds nothing to your {(minions ? "minions" : "spells")}" : $"{name} {(minions ? "minion" : "Spell")} hasarına bir şey katmıyor";

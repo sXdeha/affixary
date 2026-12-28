@@ -69,7 +69,7 @@ public sealed class WrongCalls(string folder) {
         try{
             if(!File.Exists(path))return [];
             var rows=JsonSerializer.Deserialize<WrongCall[]>(File.ReadAllText(path));
-            return rows==null || rows.Any(r=>r is not {Item:not null,Gear:not null,Totals:not null,Verdict:not null,Slot:not null})?null:rows;
+            return rows==null || rows.Any(r=>r is not {Item:not null,Gear:not null,Totals:not null,Verdict:not null,Slot:not null} || r.Gear.Values.Any(g=>g==null))?null:rows;
         }catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException){return null;}
     }
     // Null when the file is there but cannot be read.
@@ -80,16 +80,11 @@ public sealed class WrongCalls(string folder) {
         // Records from before 1.23.3 may still hold what was written on an item.
         rows=[..rows.Select(r=>r with{Item=Lens.Item.Unnoted(r.Item),With=Lens.Item.Unnoted(r.With??""),Gear=r.Gear.ToDictionary(g=>g.Key,g=>Lens.Item.Unnoted(g.Value))})];
         var next=rows.Where(r=>r.Item!=call.Item || r.Slot!=call.Slot || r.Verdict!=call.Verdict || r.Level!=call.Level).Prepend(call).Take(Limit).ToArray();
-        string temp=FilePath+"."+Guid.NewGuid().ToString("N")+".tmp";
         try{
             Directory.CreateDirectory(folder);
-            using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
-                stream.Write(JsonSerializer.SerializeToUtf8Bytes(next,options));stream.Flush(true);
-            }
-            File.Move(temp,FilePath,true);
+            SafeFile.Write(FilePath,JsonSerializer.SerializeToUtf8Bytes(next,options));
             return true;
         }catch(Exception e) when(e is IOException or UnauthorizedAccessException){return false;}
-        finally{try{File.Delete(temp);}catch(Exception e) when(e is IOException or UnauthorizedAccessException){}}
     }
     public bool Clear(){
         try{File.Delete(FilePath);return true;}catch(Exception e) when(e is IOException or UnauthorizedAccessException){return false;}

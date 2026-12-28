@@ -7,10 +7,18 @@ function Select-LensText([string]$Local,[string]$English) {
 function Clear-LensRecords([string]$Data) {
     $resolved=[IO.Path]::GetFullPath($Data)
     if($resolved -ne (Join-Path $root 'Data')){throw 'Data'}
-    foreach($dir in @($resolved,(Join-Path $resolved 'Backups'))){
+    $draft='(\.[0-9a-f]{32}\.tmp)?'
+    $known=@{
+        ''="^(autoask-status\.txt|profiles\.json(\.bak)?$draft|profiles\.before-\d+\.\d+\.\d+\.json$draft|reviews-[0-9a-f]{32}\.json(\.tmp|\.unfinished)?|wrong-verdicts\.json$draft)$"
+        'Backups'="^profiles-(\d{4}-\d{2}-\d{2}|unreadable-[0-9A-F]{12})\.json$draft$"
+        # The key of the AI service and the items that wait for it.
+        'Private'="^(api|pending-[0-9a-f]{32})-[a-z]+\.dat(\.unreadable|$draft)$"
+    }
+    foreach($part in $known.Keys){
+        $dir=if($part){Join-Path $resolved $part}else{$resolved}
         if(!(Test-Path -LiteralPath $dir -PathType Container)){continue}
         if((Get-Item -LiteralPath $dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw $dir}
-        $pattern=if($dir -eq $resolved){'^(autoask-status\.txt|profiles\.json(\.bak|\.[0-9a-f]{32}\.tmp)?|profiles\.before-\d+\.\d+\.\d+\.json|reviews-[0-9a-f]{32}\.json(\.tmp)?)$'}else{'^profiles-(\d{4}-\d{2}-\d{2}|unreadable-[0-9A-F]{12})\.json$'}
+        $pattern=$known[$part]
         foreach($file in (Get-ChildItem -LiteralPath $dir -File -Force)){
             if($file.Name -match $pattern -and !($file.Attributes -band [IO.FileAttributes]::ReparsePoint)){
                 Remove-Item -LiteralPath $file.FullName
@@ -63,7 +71,7 @@ if ($Uninstall) {
         $data=Join-Path $root 'Data'
         if (!(Test-Path -LiteralPath $data -PathType Container)) { continue }
         Write-Output $data
-        $choice=Read-Host (Select-LensText 'Profilleri, ayarları, geçmişi ve yedekleri KALICI olarak silmek için DELETE DATA yaz. Korumak için Enter' 'Type DELETE DATA to permanently erase profiles, settings, history and backups. Press Enter to keep them')
+        $choice=Read-Host (Select-LensText 'Profilleri, ayarları, API anahtarlarını, geçmişi ve yedekleri KALICI olarak silmek için DELETE DATA yaz. Korumak için Enter' 'Type DELETE DATA to permanently erase profiles, settings, API keys, history and backups. Press Enter to keep them')
         if ($choice -ceq 'DELETE DATA') {
             Clear-LensRecords $data
             Write-Output (Select-LensText 'Bilinen kayıt dosyaları kaldırıldı.' 'Known record files removed.')

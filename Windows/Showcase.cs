@@ -213,7 +213,7 @@ internal static class Showcase
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr hdc, uint flags);
 
     // Skills, a guide, a history and an evening, so that no page of the pictures is empty. All invented.
-    static void Fill(Session app, string dir)
+    internal static void Fill(Session app, string dir)
     {
         var p = app.P;
         foreach (var gem in new[] { new Gem("Lightning Arrow", 17, false, "Level 58, 112 Dex"), new Gem("Lightning Rod", 15, false, "Level 52, 98 Dex"), new Gem("Barrage", 12, false, "Level 45, 86 Dex"), new Gem("Scattershot", 0, true, ""), new Gem("Martial Tempo", 0, true, "") }) p.Track(gem);

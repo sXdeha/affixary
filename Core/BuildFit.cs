@@ -52,7 +52,7 @@ public static class BuildFit
             foreach(var piece in remaining)sum+=piece[stat];
             return sum;
         }
-        double Room(string k)=>active && intent.ConfirmedSheet && p.Totals.TryGetValue(k,out var total)?Math.Max(0,p.Cap-(total-(old?[k]??0))):double.PositiveInfinity;
+        double Room(string k)=>active && intent.ConfirmedSheet && p.Totals.TryGetValue(k,out var total)?Math.Max(0,p.CapOf(k)-(total-(old?[k]??0))):double.PositiveInfinity;
         string? missing=Item.Res.Where(k=>double.IsFinite(Room(k)) && Room(k)>i[k]).OrderByDescending(k=>Room(k)-i[k]).FirstOrDefault();
         string def=missing??(p.Blade?"evasion or energy shield":"evasion and life");
         string target=p.Casting && (i.Weapon||i.Kind is "Focus" or "Amulet")?(p.Caster?"Spell Damage, Spell Skill Levels and Cast Speed":"Minion Damage, Minion Skill Levels and Spirit"):

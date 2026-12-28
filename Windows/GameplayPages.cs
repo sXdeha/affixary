@@ -37,7 +37,7 @@ internal sealed partial class Home
         if (!beside) { y += 6; body.Mark(y, 1, body.Columns(cells, cx, y, Math.Min(W, 660))); y += 66; }
         body.Mark(y);
         var row = new List<Quiet> { new(Words.RecentResults, app.BrowseRecent) };
-        if (app.CanUndo) row.Add(new(Words.UndoLastRecord, app.UndoAutomatic));
+        if (app.CanUndo) row.Add(new(Words.UndoRecord(P.Undo[0].Slot), app.UndoAutomatic));
         row.Add(new(Words.NewSession, app.NewRun, null, Words.ForThisCharacterAndPlay));
         QuietRow(y, row, out y); y += 14;
         if (!run.Latest.Any()) return y;

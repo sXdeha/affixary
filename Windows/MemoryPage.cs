@@ -111,8 +111,8 @@ internal sealed partial class Home
                     if (g != P.CopiedGems[0]) body.Rule(y);
                     bool update = P.Skills.Any(s => s.Name.Equals(g.Name, StringComparison.OrdinalIgnoreCase));
                     GemLine(g, y, W - 208);
-                    body.Button(Words.Ignore, W - 84, y + 11, 84, () => { P.CopiedGems.Remove(g); app.SaveSkills(); }, "", 30);
-                    body.Button(update ? Words.Update : Words.AddShort, W - 192, y + 11, 100, () => { P.Track(g); app.SaveSkills(); }, "primary", 30);
+                    body.Button(Words.Ignore, W - 84, y + 11, 84, () => { P.CopiedGems.Remove(g); app.SaveSkills(); }, "", 30).AccessibleName = Words.Ignore + ", " + g.Name;
+                    body.Button(update ? Words.Update : Words.AddShort, W - 192, y + 11, 100, () => { P.Track(g); app.SaveSkills(); }, "primary", 30).AccessibleName = (update ? Words.Update : Words.AddShort) + ", " + g.Name;
                     y += 52;
                 }
                 return y;
@@ -152,8 +152,8 @@ internal sealed partial class Home
                 if (!first) body.Rule(y);
                 first = false;
                 GemLine(gem, y, W - 190);
-                body.Button(Words.Edit, W - 170, y + 11, 82, () => EditGem(gem), "", 30);
-                body.Button(Words.Remove, W - 82, y + 11, 82, () => { P.Skills.Remove(gem); if (P.PrimarySkill == gem.Name) P.PrimarySkill = ""; app.SaveSkills(); }, "", 30);
+                body.Button(Words.Edit, W - 170, y + 11, 82, () => EditGem(gem), "", 30).AccessibleName = Words.Edit + ", " + gem.Name;
+                body.Button(Words.Remove, W - 82, y + 11, 82, () => { P.Skills.Remove(gem); if (P.PrimarySkill == gem.Name) P.PrimarySkill = ""; app.SaveSkills(); }, "", 30).AccessibleName = Words.Remove + ", " + gem.Name;
                 y += 52;
             }
             return y;
@@ -226,7 +226,7 @@ internal sealed partial class Home
             mismatch || unknown || !stage.Certain ? Warn : Soft) + 12);
         if (tb.PrimarySkills.Count > 0)
         {
-            int matched = tb.PrimarySkills.Count(name => P.Skills.Any(g => !g.Support && name.Equals(g.Name, StringComparison.OrdinalIgnoreCase)));
+            int matched = tb.PrimarySkills.Count(name => P.Skills.Any(g => !g.Support && Gem.Same(name, g.Name)));
             rowY = Paragraph(Words.GuideSkillCount(matched, tb.PrimarySkills.Count) + "   ·   " + string.Join(", ", tb.PrimarySkills.Take(3)),
                 16, rowY, W - 24, Odak.Note, Soft) + 12;
         }
@@ -290,7 +290,7 @@ internal sealed partial class Home
         {
             int n = 0;
             if (level.Text.Trim() != "" && (!int.TryParse(level.Text, out n) || n is < 1 or > 100)) { error.Text = Words.CheckTheLevelOrLeave; return; }
-            var gem = new Gem(name.Text.Trim(), n, support.Checked, needs.Text.Trim());
+            var gem = new Gem(Gem.Plain(name.Text.Trim()), n, support.Checked, needs.Text.Trim());
             if (old != null && gem.Support == old.Support && gem.Name.Equals(old.Name, StringComparison.OrdinalIgnoreCase)) gem = gem with { Tags = old.Tags };
             if (!gem.Valid) { error.Text = Words.CheckTheNameAndRequirements; return; }
             if (owner != P) { dialog.Close(); return; }

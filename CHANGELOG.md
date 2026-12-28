@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.23.5
+
+A large round of fixes. If you use a bow, open your character once after updating and check that your Resistances and Attributes are filled in. Equipping a quiver used to clear them.
+
+- **Quivers no longer wipe your character values.** The line "Can only be equipped if you are wielding a Bow." was taken for an unknown effect, so the app forgot your Resistances and Attributes and stopped warning you about losing them.
+- **Better reading of item text.** Negative rolls, catalyst quality, "Unscalable Value" and the story text on Uniques now give the same result in the simple and the detailed copy.
+- **Two-handed weapons show the whole loss.** The Resistance on the shield or focus that comes off is counted, even when your values are only an estimate.
+- **No more second wand or sceptre.** The app could suggest a pair the game does not let you wear.
+- **A lost connection never destroys an item.** An item the AI liked could still get "Disenchant" when a follow-up question failed. Now it is kept, and the card says why.
+- **Fairer groups.** Only the item that causes a problem is turned down, not everything you copied with it. Two good offers for the same slot no longer cancel each other out without a reason.
+- **What you type stays.** Copying an item in the game, switching tabs or minimising the window no longer clears a form you are filling in. A deleted gear record can be undone.
+- **Safer saving.** If the app or the computer stops in the middle of a save, Affixary opens again. An update or installation that was cut short can be finished by running it again.
+- **"DELETE DATA" deletes everything.** Your encrypted API key and a few records used to stay behind after uninstalling. Uninstalling also works with the default Windows script settings now.
+- **Lighter while it thinks.** With the window open, waiting for an answer takes about half the processor time it did.
+
 ## 1.23.4
 
 This update is about build guides. If you imported a long guide before, import it again. Only its first part was read back then.

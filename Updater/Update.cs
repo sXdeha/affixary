@@ -19,6 +19,12 @@ internal static class Update {
     const string Title="Affixary "+Release.Version;
 #endif
     static readonly string[] Files={Brand+".Core.dll",Brand+".dll",Brand+".deps.json",Brand+".runtimeconfig.json","README.md","Setup.ps1",Brand+".exe"};
+    // The way out belongs to an installation, a portable copy has none. 1.23.4 and older put one there that Windows blocks.
+    const string Exit="Uninstall.cmd";
+    static IEnumerable<string> Parts(string dir){
+        foreach(var name in Files)yield return name;
+        if(File.Exists(Path.Combine(dir,".lens-install")) && Assembly.GetExecutingAssembly().GetManifestResourceInfo("payload."+Exit)!=null)yield return Exit;
+    }
     static string FormerName(string name){return name.StartsWith(Brand+".")?Former+name.Substring(Brand.Length):name;}
     sealed class Step {
         // Fresh is null when a file under the former name is only set aside.
@@ -82,10 +88,10 @@ internal static class Update {
         var plans=new List<Step>();
         var retired=new List<Step>();
         foreach(var dir in found){
-            foreach(var name in Files){
+            foreach(var name in Parts(dir)){
                 string path=Path.Combine(dir,name),former=Path.Combine(dir,FormerName(name));
                 bool here=File.Exists(path),before=former!=path && File.Exists(former);
-                if(!here && !before)throw new FileNotFoundException(Runtime.T("Program dosyası eksik. ","Program file missing. ")+former);
+                // This package carries every file, so one that is missing is put back. Find has already seen the mark of an installation.
                 foreach(var file in new[]{here?path:null,before?former:null}){
                     if(file==null)continue;
                     Check(file);

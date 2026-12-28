@@ -95,11 +95,13 @@ public static class BuildGuide
     public const int MaxDownloadBytes = 1572864; // 1.5 MiB
     public const int MaxSavedFileBytes = 2621440; // 2.5 MiB for Ctrl+S saved HTML/MHTML files
 
-    static readonly Regex ScriptOrStyle = new(@"<(script|style|noscript|svg|iframe|nav|footer|aside)\b[^>]*>[\s\S]*?</\1>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    static readonly Regex MainContent = new(@"<(main|article)\b[^>]*>([\s\S]*?)</\1>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    static readonly Regex HtmlComment = new(@"<!--[\s\S]*?-->", RegexOptions.Compiled);
-    static readonly Regex BlockTag = new(@"</?(?:p|div|li|tr|h[1-6]|br|section|article|header|footer|ul|ol|table|td|th)\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    static readonly Regex AnyTag = new(@"<(?:/?[a-z]|[!?])[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // A page is text of somebody else. Thousands of tags that never close would keep the window busy for more than a minute.
+    static readonly TimeSpan Patience = TimeSpan.FromSeconds(1);
+    static readonly Regex ScriptOrStyle = new(@"<(script|style|noscript|svg|iframe|nav|footer|aside)\b[^>]*>[\s\S]*?</\1>", RegexOptions.IgnoreCase | RegexOptions.Compiled, Patience);
+    static readonly Regex MainContent = new(@"<(main|article)\b[^>]*>([\s\S]*?)</\1>", RegexOptions.IgnoreCase | RegexOptions.Compiled, Patience);
+    static readonly Regex HtmlComment = new(@"<!--[\s\S]*?-->", RegexOptions.Compiled, Patience);
+    static readonly Regex BlockTag = new(@"</?(?:p|div|li|tr|h[1-6]|br|section|article|header|footer|ul|ol|table|td|th)\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled, Patience);
+    static readonly Regex AnyTag = new(@"<(?:/?[a-z]|[!?])[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled, Patience);
     // A copied text has no tags, but it may say "Life < 1200" and "Spirit > 90". Only a real page is cleaned of them.
     static readonly Regex Page = new(@"<!doctype\b|<!--|</(?:html|head|body|div|main|article|section|table|ul|ol|li|h[1-6]|p|span|strong|em|b|i|u|a)>|<br\s*/?>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     static readonly Regex MultiSpace = new(@"[ \t]{2,}", RegexOptions.Compiled);
@@ -180,7 +182,8 @@ public static class BuildGuide
 
     static string DecodeQuotedPrintable(string input)
     {
-        var sb = new StringBuilder(input.Length);
+        // One letter can be written as several bytes, so the bytes are read as UTF-8 only at the end.
+        var bytes = new MemoryStream(input.Length);
         for (int i = 0; i < input.Length; i++)
         {
             char c = input[i];
@@ -192,14 +195,37 @@ public static class BuildGuide
                     Uri.IsHexDigit(input[i + 1]) && Uri.IsHexDigit(input[i + 2]))
                 {
                     int val = Convert.ToInt32(input.Substring(i + 1, 2), 16);
-                    sb.Append((char)val);
+                    bytes.WriteByte((byte)val);
                     i += 2;
                     continue;
                 }
             }
-            sb.Append(c);
+            if (c < 128) { bytes.WriteByte((byte)c); continue; }
+            int length = char.IsHighSurrogate(c) && i + 1 < input.Length ? 2 : 1;
+            bytes.Write(Encoding.UTF8.GetBytes(input.Substring(i, length)));
+            i += length - 1;
         }
-        return sb.ToString();
+        return Encoding.UTF8.GetString(bytes.GetBuffer(), 0, (int)bytes.Length);
+    }
+
+    static string WithoutTags(string text)
+    {
+        if (!Page.IsMatch(text)) return text;
+        text = HtmlComment.Replace(text, " ");
+        // Prefer <main> or <article> block when it contains substantial content to drop global site nav.
+        var mainMatches = MainContent.Matches(text);
+        if (mainMatches.Count > 0)
+        {
+            var best = mainMatches.Cast<Match>().OrderByDescending(m => m.Groups[2].Length).First();
+            string candidate = ScriptOrStyle.Replace(best.Groups[2].Value, " ");
+            string stripped = AnyTag.Replace(BlockTag.Replace(candidate, "\n"), " ");
+            if (stripped.Trim().Length >= 300)
+                text = best.Groups[2].Value;
+        }
+        text = ScriptOrStyle.Replace(text, " ");
+        text = BlockTag.Replace(text, "\n");
+        text = AnyTag.Replace(text, " ");
+        return WebUtility.HtmlDecode(text);
     }
 
     public static string SanitizeUntrustedText(string? raw, out bool injectionFiltered, int maxChars = MaxGuideChars) => SanitizeUntrustedText(raw, out injectionFiltered, out _, maxChars);
@@ -209,24 +235,9 @@ public static class BuildGuide
         if (string.IsNullOrWhiteSpace(raw)) return "";
 
         string text = ExtractMhtmlHtml(raw);
-        if (Page.IsMatch(text))
-        {
-            text = HtmlComment.Replace(text, " ");
-            // Prefer <main> or <article> block when it contains substantial content to drop global site nav.
-            var mainMatches = MainContent.Matches(text);
-            if (mainMatches.Count > 0)
-            {
-                var best = mainMatches.Cast<Match>().OrderByDescending(m => m.Groups[2].Length).First();
-                string candidate = ScriptOrStyle.Replace(best.Groups[2].Value, " ");
-                string stripped = AnyTag.Replace(BlockTag.Replace(candidate, "\n"), " ");
-                if (stripped.Trim().Length >= 300)
-                    text = best.Groups[2].Value;
-            }
-            text = ScriptOrStyle.Replace(text, " ");
-            text = BlockTag.Replace(text, "\n");
-            text = AnyTag.Replace(text, " ");
-            text = WebUtility.HtmlDecode(text);
-        }
+        try { text = WithoutTags(text); }
+        // Told like a page without text, with the advice to copy it by hand.
+        catch (RegexMatchTimeoutException) { return ""; }
 
         text = text.ReplaceLineEndings("\n");
         var lines = text.Split('\n');
@@ -353,6 +364,9 @@ public static class BuildGuide
     public static bool LooksLikeAntiBotChallenge(string body) =>
         AntiBotMarkers.Any(marker => body.Contains(marker, StringComparison.OrdinalIgnoreCase));
 
+    // A complete page may carry the scripts of a barrier too. Only a page without a guide is one.
+    static bool Barrier(string raw, string clean) => LooksLikeAntiBotChallenge(raw) && clean.Length < 1200 && !(AnalyzeCoverage(clean) is { HasSkills: true, HasGear: true });
+
     // Read a user-chosen saved webpage file (.html, .htm, .mhtml, .txt) safely as untrusted data.
     public static GuideFetchResult LoadSavedFile(string filePath, string sourceKindHint = "manual", string sourceUrlHint = "")
     {
@@ -362,9 +376,9 @@ public static class BuildGuide
             if (!info.Exists) return new(false, GuideFetchIssue.Unreachable, sourceKindHint, sourceUrlHint, "");
             if (info.Length > MaxSavedFileBytes) return new(false, GuideFetchIssue.TooLarge, sourceKindHint, sourceUrlHint, "");
             string raw = File.ReadAllText(filePath, Encoding.UTF8);
-            if (LooksLikeAntiBotChallenge(raw))
-                return new(false, GuideFetchIssue.BlockedOrChallenge, sourceKindHint, sourceUrlHint, "");
             string clean = SanitizeUntrustedText(raw, out bool filtered, out bool clipped, MaxGuideChars);
+            if (Barrier(raw, clean))
+                return new(false, GuideFetchIssue.BlockedOrChallenge, sourceKindHint, sourceUrlHint, "");
             if (clean.Length < 80)
                 return new(false, GuideFetchIssue.EmptyOrDynamic, sourceKindHint, sourceUrlHint, "", filtered);
             return new(true, GuideFetchIssue.None, sourceKindHint, sourceUrlHint, clean, filtered, AnalyzeCoverage(clean), clipped);
@@ -402,10 +416,9 @@ public static class BuildGuide
                 return new(false, GuideFetchIssue.EmptyOrDynamic, check.SourceKind, check.NormalizedUrl, "");
 
             string raw = Encoding.UTF8.GetString(bytes);
-            if (LooksLikeAntiBotChallenge(raw))
-                return new(false, GuideFetchIssue.BlockedOrChallenge, check.SourceKind, check.NormalizedUrl, "");
-
             string clean = SanitizeUntrustedText(raw, out bool filtered, out bool clipped, MaxGuideChars);
+            if (Barrier(raw, clean))
+                return new(false, GuideFetchIssue.BlockedOrChallenge, check.SourceKind, check.NormalizedUrl, "");
             if (clean.Length < 120)
                 return new(false, GuideFetchIssue.EmptyOrDynamic, check.SourceKind, check.NormalizedUrl, "", filtered);
 

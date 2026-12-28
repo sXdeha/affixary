@@ -51,7 +51,7 @@ public static class Compare
         if(p.Partner(slot) is string partner && gear.TryGetValue(partner,out Item? other)){
             var main=slot.StartsWith("Main")?n:other;
             var off=main==n?other:n;
-            if((main.Kind=="Bow")!=(off.Kind=="Quiver") || Slots.BothHands(main.Kind))
+            if((main.Kind=="Bow")!=(off.Kind=="Quiver") || Slots.BothHands(main.Kind) || HandSwap.Twice(main.Kind,off.Kind))
                 Stop("Check pairing with "+partner+" ("+other.Kind+").");
             else if(off.Weapon && (main.Kind!="Dagger" || off.Kind!="Dagger"))warn.Add("Dual wield rules need review.");
         }
@@ -63,7 +63,7 @@ public static class Compare
                 int diff=Delta(k);
                 if(diff>=0)continue;
                 if(!intent.ConfirmedSheet || !p.Totals.TryGetValue(k,out int total))warn.Add($"Loses {-diff} {k}. Enter uncapped total.");
-                else if(total+diff<p.Cap)Stop($"{k} falls from {total}% to {total+diff}% (cap {p.Cap}%).");
+                else if(total+diff<p.CapOf(k))Stop($"{k} falls from {total}% to {total+diff}% (cap {p.CapOf(k)}%).");
             }
             foreach(string k in Item.Attr){
                 int need=Rules.Asked(p,n,slot).GetValueOrDefault(k);

@@ -94,7 +94,7 @@ internal sealed class FirstRun : Form
         AcceptButton = s.Button(Words.Start, 431, 446, 153, () =>
         {
             if (!Configure(state, name, cls, asc, level, plan, position, overlay, customPlan)) { error.Text = Words.BadHero; return; }
-            DialogResult = DialogResult.OK;
+            ConnectRequested = state.ProviderId == "google"; DialogResult = DialogResult.OK;
         }, "primary", 36);
         ResumeLayout(true); input.Focus();
     }

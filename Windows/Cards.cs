@@ -175,7 +175,7 @@ internal sealed partial class Home
         rail?.Update();
     }
     void Edge() => edge?.Go(host.AutoScrollPosition.Y < 0 ? 1 : 0, 160);
-    IEnumerable<Control> Everything => (rail?.Controls.Cast<Control>() ?? []).Concat(body.Controls.Cast<Control>());
+    internal IEnumerable<Control> Everything => (rail?.Controls.Cast<Control>() ?? []).Concat(body.Controls.Cast<Control>());
 
     // Page choices as one centered bar, sized by their names.
     ActionButton[] Tabs(string id, int y, IReadOnlyList<string> labels, int active, Action<int> pick, int h = 36)

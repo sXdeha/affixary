@@ -45,10 +45,12 @@ internal sealed partial class Session {
     void Acknowledge(){
         if(S.ReplySound)Chime.Confirm(LensCue.Known,testing?0:S.CrystalVolume);
         if(Asking || !Queue.Paused)Loading();
+        // Nothing is sent before the player says so, and the sound alone would tell the opposite.
+        else Status(Words.PendingQueue,true,true);
     }
     bool loadingDismissed;
     void Loading(){
-        if(!S.ShowOverlay || Overlay is {IsAnswer:true} or {IsLoading:true})return;
+        if(!S.ShowOverlay || Overlay is {IsAnswer:true,Leaving:false} or {IsLoading:true,Leaving:false})return;
         loadingDismissed=false;
         ShowResult(null,Popup.Pending);
         if(Overlay is Popup panel)panel.FormClosed+=(_,_)=>loadingDismissed=true;
@@ -97,7 +99,7 @@ internal sealed partial class Session {
         if(Replies.Count>0)ShowCards(Replies,true);
         else if(AnswerText!="")ShowResult(null,"GPT  /  "+AnswerText);
     }
-    void ShowCards(IEnumerable<LootReply> replies,bool replace=false,bool demo=false){
+    internal void ShowCards(IEnumerable<LootReply> replies,bool replace=false,bool demo=false){
         if(!replace && Overlay is { IsAnswer:true,HasCards:true,Demo:false,Standalone:false,Leaving:false } current){
             current.Receive(replies);return;
         }

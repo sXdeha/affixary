@@ -36,6 +36,6 @@ public sealed record SwapTotal(string Key,int Before,int After,int Cap,bool Esti
         var unclear=SheetEffect.Unclear(next);unclear.UnionWith(SheetEffect.Unclear(worn));
         if(other!=null)unclear.UnionWith(SheetEffect.Unclear(other));
         return Item.Res.Where(k=>!unclear.Contains(k) && p.Totals.ContainsKey(k))
-            .Select(k=>new SwapTotal(k,p.Totals[k],p.Totals[k]+(int)(next[k]-worn[k]-(other?[k]??0)),p.Cap,p.Estimated)).ToArray();
+            .Select(k=>new SwapTotal(k,p.Totals[k],p.Totals[k]+(int)(next[k]-worn[k]-(other?[k]??0)),p.CapOf(k),p.Estimated)).ToArray();
     }
 }

@@ -76,7 +76,7 @@ internal sealed partial class Home : Form
     {
         if (disposing) { StopSampling(); StopGlide(); StopArrival(); prepared?.Dispose(); pause?.Dispose(); stone?.Dispose(); EndMorph(); ready = false; hints.Dispose(); Compositor.Forget(); }
         base.Dispose(disposing);
-        if (disposing) { Light.Dispose(); strip?.Dispose(); }
+        if (disposing) { Light.Dispose(); strip?.Dispose(); lit?.Dispose(); lit = null; }
     }
 
     internal Home(Session session, int start)
@@ -133,7 +133,7 @@ internal sealed partial class Home : Form
             if (flight != null) return;
             EndMorph();
             if (WindowState == FormWindowState.Minimized) { minimized = true; return; }
-            if (minimized && Page == 0) { minimized = false; RefreshPage(); return; }
+            if (minimized && (Page == 0 || missed)) { minimized = false; if (Page == 0) RefreshPage(); else Rebuild(); return; }
             bool jumped = WindowState != lastWindowState; lastWindowState = WindowState;
             if (WindowState == FormWindowState.Normal) resting = Bounds; else if (jumped) resting = RestoreBounds;
             minimized = false;
@@ -575,7 +575,7 @@ internal sealed partial class Home : Form
 
     internal List<(string Title, Action Run)> WhoActions()
     {
-        var list = S.Profiles.Select((p, i) => (p.Name + (i == S.Index ? "   ✓" : ""), (Action)(() => { if (i != S.Index) { Switch(i); if (Page == 3) Go(7); } }))).ToList();
+        var list = S.Profiles.Select((p, i) => (p.Name + (i == S.Index ? "   ✓" : ""), (Action)(() => { if (i == S.Index) return; bool form = Page == 3; Switch(i); if (form) Go(7); }))).ToList();
         list.Add((P.PlanPending ? Words.PickGoal : Words.EditProfile, () => Go(3)));
         return list;
     }
@@ -625,7 +625,7 @@ internal sealed partial class Home : Form
         navState = state; navSection = section; navAuto = auto;
         int w = Logical(Extent.Width), h = NavHeight;
         int left = (w - LayoutWidth) / 2;
-        nav = new Sheet(UiDpi, Black, app.Fonts) { W = w, Bounds = new(0, 0, Extent.Width, D(h)), Bar = Framed };
+        nav = new Sheet(UiDpi, Black, app.Fonts) { W = w, Bounds = new(0, 0, Extent.Width, D(h)), Bar = Framed, TabIndex = 0 };
         // A thin line of gold closes the bar.
         float mid = Extent.Width / 2f, reach = Math.Min(Extent.Width * .46f, D(560)), at = D(h) - D(5);
         nav.Behind(g => { Orb.Rule(g, mid - reach, mid + reach, at, UiDpi / 96f, .55f); if (!bareMenu) stone?.Paint(g, at); });
@@ -807,10 +807,21 @@ internal sealed partial class Home : Form
         return picture;
     }
 
+    // Something changed while the window was minimized. The page is built anew as soon as it is seen again.
+    bool missed;
+    // A movement that failed would leave its picture over the page. What is being typed stays. One that fails again and again is left alone.
+    long recovered = -5000;
+    internal void Recover()
+    {
+        if (IsDisposed || !IsHandleCreated || Environment.TickCount64 - recovered < 5000) return;
+        recovered = Environment.TickCount64; BeginInvoke(() => { navFromKeyboard = true; Rebuild(); });
+    }
     internal void RefreshPage()
     {
         if ((morph != null || flight != null) && !morphing) EndMorph();
-        if (!ready || IsDisposed || WindowState == FormWindowState.Minimized) return;
+        if (!ready || IsDisposed) return;
+        if (WindowState == FormWindowState.Minimized) { missed = true; return; }
+        missed = false;
         // The page is laid out as soon as the hand on the edge rests.
         if (morph is { Pulled: true } && !morphing) return;
         if (pressing) { pageWaits = true; SyncNavigation(); return; }
@@ -1207,8 +1218,8 @@ internal sealed partial class Home : Form
 
     void RemoveGear(string slot)
     {
-        if (OdakDialog.Show(this, Words.RemoveLocalRecordFor + slot + Words.ThisDoesNotAffectThe, Words.EquipmentPage, MessageBoxButtons.OKCancel) != DialogResult.OK) return;
-        P.Record(slot, null); app.Reset(); if (app.Save()) { app.LinkProgress(); Go(1); }
+        if (OdakDialog.Show(this, Words.RemoveRecordQuestion(slot, P.Totals.Count > 0 && LiveBuild.SlotsFor(P).Contains(slot)), Words.EquipmentPage, MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+        P.Forget(slot); app.Reset(); if (app.Save()) { app.LinkProgress(); Go(1); }
     }
 
     int Equipment()
@@ -1265,7 +1276,7 @@ internal sealed partial class Home : Form
         if (item != null) row.Add(new(Words.Inspect, () => app.Review(slot), null, "", "primary"));
         if (item != null) row.Add(new(open ? Words.Close : Words.Details, () => { expanded = open ? null : slot; RefreshPage(); }));
         if (item != null || held != null) row.Add(new(Words.RemoveRecord, () => RemoveGear(slot)));
-        if (app.CanUndo) row.Add(new(Words.UndoLastRecord, app.UndoAutomatic));
+        if (app.CanUndo) row.Add(new(Words.UndoRecord(P.Undo[0].Slot), app.UndoAutomatic));
         foreach (string spare in Slots.All.Where(s => !Slots.Shared(s) && Slots.Set(s) != P.Set && gear.ContainsKey(s)))
             row.Add(new(Words.OtherWeapon(spare, gear[spare].Name), () => OpenSlot(spare), spare == slot ? White : Muted));
         body.Mark(y);
@@ -1391,7 +1402,7 @@ internal sealed partial class Home : Form
         body.Rect(leftW + 10, splitY + 10, 1, Math.Max(140, dy - splitY), Hairline);
         body.Label(Words.ITEMDETAILS, rightX, splitY + 14, rightW);
         int ry = splitY + 38;
-        foreach (var t in new[] { Caption(r.Next), "Quality " + r.Next.Quality + "%   ·   Sockets " + r.Next.Sockets, "Craft   ·   " + r.Craft, Words.MarketNoPriceData })
+        foreach (var t in new[] { Caption(r.Next), "Quality " + r.Next.Quality + "%   ·   Sockets " + r.Next.Sockets, Words.MarketNoPriceData })
         {
             body.Txt(t, rightX, ry, rightW, 12, Soft, false, 22, false, true);
             ry += 25;

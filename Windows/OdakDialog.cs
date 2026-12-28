@@ -12,10 +12,17 @@ internal static class OdakDialog
         MessageBoxButtons buttons = MessageBoxButtons.OK, MessageBoxIcon icon = MessageBoxIcon.None,
         MessageBoxDefaultButton initial = MessageBoxDefaultButton.Button1)
     {
+        #if VERIFY_UI
+        if (Answer != null) return Answer(message, buttons);
+        #endif
         using var prompt = Create(owner?.DeviceDpi ?? Application.OpenForms.OfType<Home>().FirstOrDefault()?.DeviceDpi ?? 96,
             message, title, buttons, icon, initial);
         return owner == null ? prompt.ShowDialog() : prompt.ShowDialog(owner);
     }
+
+    #if VERIFY_UI
+    internal static Func<string, MessageBoxButtons, DialogResult>? Answer;
+    #endif
 
     internal static Form Create(int dpi, string message, string title, MessageBoxButtons buttons,
         MessageBoxIcon icon, MessageBoxDefaultButton initial)

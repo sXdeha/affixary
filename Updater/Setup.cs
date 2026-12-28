@@ -28,15 +28,21 @@ internal static class Setup {
                     throw new InvalidDataException(name);
         }
     }
+    static string Former(string stage,string path){return Path.Combine(stage,"previous."+Path.GetFileName(path));}
+    static bool Ours(string file){return File.Exists(file) && FileVersionInfo.GetVersionInfo(file).ProductName=="Affixary.Core";}
     static void Install(string dest){
         // Records of an existing Exile Lens installation move with the Update package. Setup must not split them.
         if(File.Exists(Path.Combine(Path.GetDirectoryName(dest),"ExileLens",".lens-install")))
             throw new IOException(Runtime.T("Exile Lens kurulu. Affixary'ye geçmek için Update paketini kullan.","Exile Lens is installed. Use the Update package to move to Affixary."));
         bool kept=Directory.Exists(dest);
+        // A reinstall that stopped before its mark leaves program files without one. Update does not know such a folder, so Setup finishes it.
+        bool stopped=kept && !File.Exists(Path.Combine(dest,".lens-install")) && Ours(Path.Combine(dest,Files[0]));
+        var left=new List<string>();
         if(kept){
             Check(dest);
             foreach(var path in Directory.GetFileSystemEntries(dest)){
                 Check(path);
+                if(stopped && File.Exists(path) && Array.IndexOf(Files,Path.GetFileName(path))>=0){left.Add(path);continue;}
                 if(!Directory.Exists(path)||!String.Equals(Path.GetFileName(path),"Data",StringComparison.OrdinalIgnoreCase))
                     throw new IOException(Runtime.T("Klasör kullanımda. Mevcut kurulum için Update paketini kullan.","Folder in use. For an existing installation use the Update package."));
             }
@@ -47,8 +53,12 @@ internal static class Setup {
             foreach(var name in Files)Stage(Path.Combine(stage,name),name);
             if(!kept){Directory.Move(stage,dest);return;}
             // Reinstall alongside a retained Data directory. Never move, open or copy user records.
-            var installed=new Stack<string>();
+            // What a stopped reinstall left waits in the stage until the new files are in place. The library that tells whose folder
+            // this is leaves last and arrives first, so a stop at any moment can be finished by the next run.
+            var installed=new Stack<string>();var aside=new Stack<string>();
+            left.Sort((a,b)=>Array.IndexOf(Files,Path.GetFileName(b))-Array.IndexOf(Files,Path.GetFileName(a)));
             try{
+                foreach(var path in left){File.Move(path,Former(stage,path));aside.Push(path);}
                 foreach(var name in Files){
                     var path=Path.Combine(dest,name);
                     File.Move(Path.Combine(stage,name),path);
@@ -56,12 +66,17 @@ internal static class Setup {
                 }
             }catch{
                 while(installed.Count>0)File.Delete(installed.Pop());
+                while(aside.Count>0){var path=aside.Pop();File.Move(Former(stage,path),path);}
                 throw;
             }
         }finally{
             if(Directory.Exists(stage)){
                 foreach(var name in Files)File.Delete(Path.Combine(stage,name));
-                Directory.Delete(stage);
+                // Windows keeps the old file of a program that still runs. That is no reason to call the setup failed.
+                try{
+                    foreach(var name in Files)File.Delete(Former(stage,name));
+                    Directory.Delete(stage);
+                }catch(IOException){}catch(UnauthorizedAccessException){}
             }
         }
     }

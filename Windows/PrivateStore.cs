@@ -16,7 +16,7 @@ internal sealed class PrivateStore(string folder){
     public T? Read<T>(string name) where T:class {
         var file=Path.Combine(folder,name+".dat");
         byte[] encrypted;
-        try{encrypted=File.ReadAllBytes(file);}
+        try{encrypted=SafeFile.Read(file);}
         catch(FileNotFoundException){return null;}
         catch(DirectoryNotFoundException){return null;}
         byte[] raw=ProtectedData.Unprotect(encrypted,Salt(name),DataProtectionScope.CurrentUser);
@@ -30,12 +30,14 @@ internal sealed class PrivateStore(string folder){
         byte[] raw=JsonSerializer.SerializeToUtf8Bytes(value);
         try{
             byte[] data=ProtectedData.Protect(raw,Salt(name),DataProtectionScope.CurrentUser);
-            string next=file+"."+Guid.NewGuid().ToString("N")+".tmp";
-            using(var target=new FileStream(next,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
-                target.Write(data);target.Flush(true);
-            }
-            File.Move(next,file,true);
+            SafeFile.Write(file,data);
         }finally{CryptographicOperations.ZeroMemory(raw);}
+    }
+    // What cannot be read any more is kept under another name, so it stands in nobody's way.
+    public bool SetAside(string name){
+        string file=Path.Combine(folder,name+".dat");
+        try{SafeFile.Patient(()=>{File.Move(file,file+".unreadable",true);return true;});return true;}
+        catch(Exception e) when(StorageError(e)){return false;}
     }
     internal static bool StorageError(Exception e)=>e is CryptographicException or UnauthorizedAccessException or IOException or
         System.Security.SecurityException or JsonException or InvalidDataException or PlatformNotSupportedException;
@@ -83,7 +85,12 @@ internal sealed partial class Session {
             Queue.RemoveWorn(P);Queue.PauseAfterSleep(false);
             if(Queue.Paused)AskStatus=Words.PendingQueue;
         }catch(Exception ex) when(PrivateStore.StorageError(ex)||ex is FormatException or System.Text.RegularExpressions.RegexMatchTimeoutException){
-            queueUnavailable=true;Queue.Reset();Connection=Words.JournalError;Failure(Connection);
+            Queue.Reset();
+            // A damaged list of waiting items ended sending for good. Without it only those items are lost, and the player is told.
+            // A list that is only held by another program is whole and stays.
+            queueUnavailable=ex is IOException or UnauthorizedAccessException || !vault.SetAside(QueueFile);
+            Connection=queueUnavailable?Words.JournalError:Words.QueueSetAside;Failure(Connection);
+            if(!queueUnavailable){AskStatus=Connection;AskWarning=true;}
         }
     }
     bool Checkpoint(){

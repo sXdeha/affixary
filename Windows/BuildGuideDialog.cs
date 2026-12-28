@@ -28,7 +28,11 @@ internal sealed class BuildGuideDialog : Form
 
     BlueprintPrompt.Request? manualRequest;
     string manualSource="";
+    // As it was read or saved, and as the player changed it since. The first one stays, saving compares the two.
     BuildBlueprint draft;
+    BuildBlueprint? edited;
+    Action? typed;
+    void Open(BuildBlueprint read) { draft = read; edited = null; typed = null; }
 
     internal BuildBlueprint? Result { get; private set; }
 
@@ -97,6 +101,8 @@ internal sealed class BuildGuideDialog : Form
         int dialogH = Math.Min(D(616), area.Height - D(64));
         ClientSize = new Size(dialogW, dialogH);
 
+        // Another tab builds the form again. What was typed is kept first.
+        typed?.Invoke(); typed = null;
         SuspendLayout();
         scrollHost?.Dispose();
         int pad = 22;
@@ -323,6 +329,7 @@ internal sealed class BuildGuideDialog : Form
 
     int RenderBlueprintEditor(Sheet s, int w, int y)
     {
+        var shown = edited ?? draft;
         s.Txt(Words.GuideVerifyHeading, 0, y, w, 15, White, true, 24);
         string hint = Words.GuideVerifySub + " " + Words.BpCommaHint;
         int high = s.TextHeight(hint, w, 12);
@@ -347,75 +354,81 @@ internal sealed class BuildGuideDialog : Form
         int half = (w - 16) / 2;
         int right = half + 16;
 
-        var title = s.Field(Words.BpTitle, draft.Title, 0, y, half, 100);
-        var gameVer = s.Field(Words.BpGameVersion, draft.GameVersion, right, y, half, 32);
+        var title = s.Field(Words.BpTitle, shown.Title, 0, y, half, 100);
+        var gameVer = s.Field(Words.BpGameVersion, shown.GameVersion, right, y, half, 32);
         y += 62;
 
-        var cls = s.Field("Class", draft.Class, 0, y, half, 48);
-        var asc = s.Field("Ascendancy", draft.Ascendancy, right, y, half, 48);
+        var cls = s.Field("Class", shown.Class, 0, y, half, 48);
+        var asc = s.Field("Ascendancy", shown.Ascendancy, right, y, half, 48);
         y += 62;
 
-        var skills = s.Field(Words.BpPrimarySkills, JoinList(draft.PrimarySkills), 0, y, half, 400);
-        var supports = s.Field(Words.BpSupportGems, JoinList(draft.SupportGems), right, y, half, 400);
+        var skills = s.Field(Words.BpPrimarySkills, JoinList(shown.PrimarySkills), 0, y, half, 400);
+        var supports = s.Field(Words.BpSupportGems, JoinList(shown.SupportGems), right, y, half, 400);
         y += 62;
 
-        var scaling = s.Field(Words.BpScaling, JoinList(draft.DamageScaling), 0, y, half, 400);
-        var priorities = s.Field(Words.BpPriorities, JoinList(draft.StatPriorities), right, y, half, 400);
+        var scaling = s.Field(Words.BpScaling, JoinList(shown.DamageScaling), 0, y, half, 400);
+        var priorities = s.Field(Words.BpPriorities, JoinList(shown.StatPriorities), right, y, half, 400);
         y += 62;
 
-        var reqGear = s.Field(Words.BpRequiredGear, JoinList(draft.RequiredGear), 0, y, half, 500);
-        var optGear = s.Field(Words.BpOptionalGear, JoinList(draft.OptionalGear), right, y, half, 500);
+        var reqGear = s.Field(Words.BpRequiredGear, JoinList(shown.RequiredGear), 0, y, half, 500);
+        var optGear = s.Field(Words.BpOptionalGear, JoinList(shown.OptionalGear), right, y, half, 500);
         y += 62;
 
-        var uniques = s.Field(Words.BpUniques, JoinList(draft.UniqueDependencies), 0, y, half, 400);
-        var defenses = s.Field(Words.BpDefenses, JoinList(draft.DefensiveRequirements), right, y, half, 400);
+        var uniques = s.Field(Words.BpUniques, JoinList(shown.UniqueDependencies), 0, y, half, 400);
+        var defenses = s.Field(Words.BpDefenses, JoinList(shown.DefensiveRequirements), right, y, half, 400);
         y += 62;
 
-        var leveling = s.Field(Words.BpLevelingGoal, draft.LevelingGoal, 0, y, w, BuildBlueprint.MaxGoalLength);
+        var leveling = s.Field(Words.BpLevelingGoal, shown.LevelingGoal, 0, y, w, BuildBlueprint.MaxGoalLength);
         y += 62;
 
-        var endgame = s.Field(Words.BpEndgameGoal, draft.EndgameGoal, 0, y, w, BuildBlueprint.MaxGoalLength);
+        var endgame = s.Field(Words.BpEndgameGoal, shown.EndgameGoal, 0, y, w, BuildBlueprint.MaxGoalLength);
         y += 62;
 
-        var avoid = s.Field(Words.BpAvoidStats, JoinList(draft.AvoidStats), 0, y, half, 400);
-        var variants = s.Field(Words.BpVariants, JoinList(draft.Variants), right, y, half, 400);
+        var avoid = s.Field(Words.BpAvoidStats, JoinList(shown.AvoidStats), 0, y, half, 400);
+        var variants = s.Field(Words.BpVariants, JoinList(shown.Variants), right, y, half, 400);
         y += 62;
 
-        var synergies = s.Field(Words.BpSynergies, JoinList(draft.Synergies), 0, y, w, 400);
+        var synergies = s.Field(Words.BpSynergies, JoinList(shown.Synergies), 0, y, w, 400);
         y += 70;
 
         y += 4;
         s.Button(Words.Cancel2, 0, y, 100, () => Close(), "", 32);
-        s.Button(Words.ConfirmAndSaveBlueprint, w - 178, y, 178, () =>
+        // A field nobody touched keeps its entries, also those with a comma inside.
+        static List<string> Take(TextBox field, List<string> old) => field.Text == JoinList(old) ? old : SplitList(field.Text);
+        BuildBlueprint Entered()
         {
-            if (owner != app.P) { Close(); return; }
-            // A field nobody touched keeps its entries, also those with a comma inside.
-            static List<string> Take(TextBox field, List<string> old) => field.Text == JoinList(old) ? old : SplitList(field.Text);
-            var next = draft.Clone();
+            var next = shown.Clone();
             next.Title = title.Text;
             next.GameVersion = gameVer.Text;
             next.Class = cls.Text;
             next.Ascendancy = asc.Text;
-            next.PrimarySkills = Take(skills, draft.PrimarySkills);
-            next.SupportGems = Take(supports, draft.SupportGems);
-            next.DamageScaling = Take(scaling, draft.DamageScaling);
-            next.StatPriorities = Take(priorities, draft.StatPriorities);
-            next.RequiredGear = Take(reqGear, draft.RequiredGear);
-            next.OptionalGear = Take(optGear, draft.OptionalGear);
-            next.UniqueDependencies = Take(uniques, draft.UniqueDependencies);
-            next.DefensiveRequirements = Take(defenses, draft.DefensiveRequirements);
+            next.PrimarySkills = Take(skills, shown.PrimarySkills);
+            next.SupportGems = Take(supports, shown.SupportGems);
+            next.DamageScaling = Take(scaling, shown.DamageScaling);
+            next.StatPriorities = Take(priorities, shown.StatPriorities);
+            next.RequiredGear = Take(reqGear, shown.RequiredGear);
+            next.OptionalGear = Take(optGear, shown.OptionalGear);
+            next.UniqueDependencies = Take(uniques, shown.UniqueDependencies);
+            next.DefensiveRequirements = Take(defenses, shown.DefensiveRequirements);
             next.LevelingGoal = leveling.Text;
             next.EndgameGoal = endgame.Text;
-            next.AvoidStats = Take(avoid, draft.AvoidStats);
-            next.Variants = Take(variants, draft.Variants);
-            next.Synergies = Take(synergies, draft.Synergies);
+            next.AvoidStats = Take(avoid, shown.AvoidStats);
+            next.Variants = Take(variants, shown.Variants);
+            next.Synergies = Take(synergies, shown.Synergies);
+            return next;
+        }
+        typed = () => edited = Entered();
+        s.Button(Words.ConfirmAndSaveBlueprint, w - 178, y, 178, () =>
+        {
+            if (owner != app.P) { Close(); return; }
+            var next = Entered();
             if (string.IsNullOrWhiteSpace(next.SourceKind)) next.SourceKind = sourceKind;
             if (string.IsNullOrWhiteSpace(next.SourceUrl)) next.SourceUrl = sourceUrl;
             next.AnalyzedAt ??= DateTimeOffset.Now;
 
             if (!next.Normalize(out bool filtered))
             {
-                draft = next;
+                edited = next; typed = null;
                 statusText = Words.BlueprintNeedFields;
                 statusWarn = true;
                 LayoutView();
@@ -568,7 +581,7 @@ internal sealed class BuildGuideDialog : Form
             LayoutView();
             return true;
         }
-        draft = read;
+        Open(read);
         sourceKind = read.SourceKind; sourceUrl = ""; urlText = "";
         guideText = ""; coverage = null; clipped = false; manualRequest = null;
         browserAssisted = browserOpened = false;
@@ -676,7 +689,7 @@ internal sealed class BuildGuideDialog : Form
             return;
         }
 
-        draft = outcome.parsed.Blueprint;
+        Open(outcome.parsed.Blueprint);
         BuildGuide.MergeExplicitGoals(draft,snapshot);
         Note(request);
         statusText = "";
@@ -736,7 +749,7 @@ internal sealed class BuildGuideDialog : Form
             LayoutView();
             return;
         }
-        draft = parsed.Blueprint;
+        Open(parsed.Blueprint);
         BuildGuide.MergeExplicitGoals(draft,manualSource);
         Note(manualRequest);
         manualRequest = null;

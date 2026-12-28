@@ -17,7 +17,7 @@ public static class UpgradePath {
             .Where(x=>x.v>=Least).OrderByDescending(x=>x.v).Select(x=>x.t).ToArray();
     }
     public static Disposal? For(Profile p,Item item,string slot){
-        if(item.Vendor || item.Unidentified || item.Corrupt || item.Special || item.Rarity is not ("Magic" or "Rare") || item.Raw.Contains("\nMirrored",StringComparison.Ordinal))return null;
+        if(item.Vendor || item.Unidentified || item.Corrupt || item.Final || item.Special || item.Rarity is not ("Magic" or "Rare") || item.Raw.Contains("\nMirrored",StringComparison.Ordinal))return null;
         if(item.Level>p.EffectiveLevel && p.EffectiveLevel>0)return null;
         var steps=Steps(item);
         if(steps.Length==0 || Wanted(p,item,slot).Length<2)return null;
