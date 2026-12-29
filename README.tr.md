@@ -52,7 +52,7 @@ Windows 10 veya 11 (64 bit) ve ücretsiz [.NET 10 Desktop Runtime](https://dotne
 
 1. [Son sürümden](https://github.com/sXdeha/affixary/releases/latest) **AffixarySetup** dosyasını indirip çalıştır.
 2. Uygulama İngilizce açılır. Sağ üstten **Türkçe**'yi seç. Sonradan **Ayarlar → Genel** bölümünden de değiştirebilirsin.
-3. İlk ekranda **Ücretsiz anahtarı kur**'a bas. Önerdiğimiz seçenek Gemini Decision 2'dir: hızlı cevap verir ve Google ona ücretsiz kota tanır. Ayrıntısı [Gemini ile ücretsiz karar](#gemini-ile-ücretsiz-karar) bölümünde.
+3. İlk ekranda **Ücretsiz anahtarı kur**'a bas. Önerdiğimiz seçenek Gemini Decision 2'dir: hızlı cevap verir ve Google ona ücretsiz kota tanır. Google'ın koşulları 18 yaş ve üzeri, profesyonel kullanım içindir ve Avrupa Ekonomik Alanı, Birleşik Krallık ve İsviçre'de ücretli plan ister. Ayrıntısı [Gemini ile ücretsiz karar](#gemini-ile-ücretsiz-karar) bölümünde.
 4. Oyunda üzerindeki her parçaya gelip **Ctrl+C**'ye bas. Affixary artık ekipmanını biliyor.
 5. **Build → Karakter** sayfasında Resistance, Life ve Energy Shield değerlerini bir kez gir. Bunlar olmadan Affixary cap için uyaramaz, en büyük vuruşu hesaplayamaz ve birlikte takılacak eşyaları bulamaz.
 6. Bulduğun eşyayı kopyala. Karar oyunun üzerinde görünür.
@@ -104,7 +104,9 @@ Yeni sürüm çıkınca pencerenin üstünde **Güncelle** düğmesi belirir. Bi
 
 ## Gizlilik
 
-- Affixary yalnız Ctrl+C ile panoya gelen metni okur. Oyunun belleğini okumaz, tuşa basmaz, oyunda senin yerine bir şey yapmaz.
+- Affixary eşyaları Ctrl+C ile panoya gelen metinden okur. Oyunun belleğini okumaz, tuşa basmaz, oyunda senin yerine bir şey yapmaz.
+- Karakterinin adını, seviyesini ve bulunduğu bölgeyi oyunun `Client.txt` günlüğünden okur. **Ayarlar**'dan kapatabilirsin.
+- Çantandaki bir eşyayı kopyaladıktan sonra onu takıp takmadığını görmek için fareyi en fazla 12 saniye izler. Bunu da kapatabilirsin. Günlük ve fare hareketi hiçbir yere gönderilmez.
 - Karakterlerin, ekipmanın ve geçmişin bilgisayarında kalır. API anahtarın Windows hesabına özel şifrelenir.
 - Değerlendirme için eşya, ilgili ekipmanın ve build hedefin seçtiğin sağlayıcıya gider. Ücretsiz kullanımda bazı sağlayıcılar gönderilen metni ürünlerini geliştirmek için kullanabilir.
 - Güncelleme denetimi GitHub'a yalnız en yeni sürüm numarasını sorar.
@@ -115,7 +117,7 @@ Yeni sürüm çıkınca pencerenin üstünde **Güncelle** düğmesi belirir. Bi
 - "Birlikte tak" son 30 dakikada kopyaladıklarına bakar ve eşyaları ikişer dener. Birini sattıysan Affixary bunu göremez.
 - En büyük vuruş Life, Energy Shield ve Resistance değerlerinden tahmin edilir. Armour, Evasion ve Block hesaba katılmaz.
 - Affixary ticaret fiyatlarını bilmez. Nadir bir şeyi Salvage etmeden önce fiyatına bak.
-- Taktığın eşyanın kendiliğinden izlenmesi en iyi 16:9 ekranda çalışır.
+- Affixary takılı eşyayı yeni bulduğundan farenin yerine bakarak ayırır. Bu, 16:10 ile 21:9 arası ekranlarda çalışır. Daha geniş ekranda taktığın her parçayı kopyalayıp Affixary penceresinde **Diğer → Eşya inceleme → Takılı olarak kaydet**'e bas.
 
 Hata mı buldun? [Bildir](https://github.com/sXdeha/affixary/issues) ve eşya metnini ekle.
 

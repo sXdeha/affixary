@@ -70,7 +70,7 @@ internal static class Loadout {
         // A new weapon for both hands empties the other one, also when that hand was to get something new.
         string main="Main "+p.Set,off="Off "+p.Set;var gone=new Dictionary<string,Item>();
         if(next.TryGetValue(main,out var weapon)){
-            if(next.TryGetValue(off,out var second) && !HandSwap.Together(weapon.Kind,second.Kind))return Words.HandIsTaken(weapon.Name,second.Name);
+            if(next.TryGetValue(off,out var second) && !HandSwap.Together(weapon.Kind,second.Kind))return HandSwap.Busy(weapon,second);
         }
         foreach(var (slot,item) in next){
             // Two finds can close a slot for each other as well.

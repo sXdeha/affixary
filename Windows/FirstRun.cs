@@ -29,9 +29,9 @@ internal sealed class FirstRun : Form
         int D(int x) => s.Px(x);
         var area = Screen.FromControl(this).WorkingArea;
         SuspendLayout();
-        ClientSize = new(Math.Min(D(648), area.Width - D(32)), Math.Min(D(details ? 532 : 500), area.Height - D(68)));
+        ClientSize = new(Math.Min(D(648), area.Width - D(32)), Math.Min(D(details ? 532 : 524), area.Height - D(68)));
         old?.Dispose();
-        s.Bounds = new(D(24), D(18), D(584), D(details ? 500 : 468)); Controls.Add(s);
+        s.Bounds = new(D(24), D(18), D(584), D(details ? 500 : 492)); Controls.Add(s);
         Backdrop.Behind(this, s, details ? 40 : 90);
 
         void Switch(string code) { state.UiLanguage = state.ReplyLanguage = code; Words.Apply(state); LayoutForm(); }
@@ -58,6 +58,8 @@ internal sealed class FirstRun : Form
             var start = s.Button(free ? Words.FreeKey : Words.Begin, 192, 386, 200, () => Begin(free), "primary", 40);
             s.Button(free ? Words.NoKey : Words.ApiSetup, 92, 434, 190, () => Begin(!free), "", 32);
             s.Button(Words.EditLater, 302, 434, 190, () => { details = true; LayoutForm(); }, "", 32);
+            // GGG asks that the player knows when an application reads the log of the game.
+            s.Center(FocusArt.Caption(Words.ReadsWhat), 0, 474, 584, 18, 12, Muted);
             AcceptButton = start; ResumeLayout(true); if (Visible) s.ReleaseMarkers(); ActiveControl = start; return;
         }
         s.Txt(Words.Welcome, 0, 0, 400, 22, White, true, 32);

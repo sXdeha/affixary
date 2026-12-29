@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.23.7
+
+- **Ultrawide and 16:10 screens.** The app now records the gear you wear on screens from 16:10 to 21:9. Before, it only did so at 16:9 and judged your own gear as if you had just found it.
+- **The clipboard key gives a verdict.** With auto-send on, Ctrl+Shift+F8 and "Inspect clipboard" now judge the item. They used to read it and stop there.
+- **The question about sending is clear.** For ChatGPT, Claude and other Gemini models it said "for this session", but the choice is kept after a restart until you turn it off. Now it says so.
+- **A refused project is not called a wrong key.** If the provider turns down your project, the app points you to its access and billing.
+- **Quivers and shields show the weapon you give up.** The lost Weapon DPS comes first on the card, and a quiver says that it needs a Bow in the other hand.
+- **The first screen and the guide say what is read.** That is the items you copy and, unless you turn it off, the game's log file for your level.
+
 ## 1.23.6
 
 Mostly fixes for things that went wrong when a save failed or something changed at the wrong moment. If your build guide names the same item in more than one stage, import it again.

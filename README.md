@@ -49,7 +49,7 @@ Press **Ctrl+Shift+F7** in the game and copy what the vendor sells. Affixary com
 You need Windows 10 or 11 (64-bit) and the free [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (choose **Desktop Runtime**, **x64**).
 
 1. Download **AffixarySetup** from the [latest release](https://github.com/sXdeha/affixary/releases/latest) and run it.
-2. Press **Set up free key** on the first screen. This connects Gemini Decision 2, the option we recommend: it answers fast and Google offers it with a free quota. See [Free verdicts with Gemini](#free-verdicts-with-gemini).
+2. Press **Set up free key** on the first screen. This connects Gemini Decision 2, the option we recommend: it answers fast and Google offers it with a free quota. Google's terms are for professional use from age 18, and ask for a paid plan in the EEA, the UK and Switzerland. See [Free verdicts with Gemini](#free-verdicts-with-gemini).
 3. In the game, hover each piece you are wearing and press **Ctrl+C**. Affixary now knows your gear.
 4. Open **Build → Character** and enter your Resistances, Life and Energy Shield once. Without them Affixary cannot warn you about caps, work out the biggest hit or find pairs.
 5. Copy anything you find. The verdict appears over the game.
@@ -102,6 +102,8 @@ When a new version is out, an **Update** button appears at the top of the window
 ## Privacy and fair play
 
 - Affixary reads the text the game puts on your clipboard when you press Ctrl+C. It does not read game memory, press keys or act in the game for you.
+- It reads your character name, level and area from the game's log file, `Client.txt`. You can turn this off under **Settings**.
+- After you copy an item in your bag, it follows the mouse for up to 12 seconds to see whether you put the item on. You can turn this off as well. Neither the log nor the mouse movement is sent anywhere.
 - Characters, gear and history stay in a folder on your computer. API keys are encrypted for your Windows account.
 - To judge an item, the item, the relevant gear and your build goal go to the provider you chose. On free plans some providers may use what you send to improve their products.
 - The update check asks GitHub for the newest version number. There is no telemetry and no Affixary account.
@@ -112,7 +114,7 @@ When a new version is out, an **Update** button appears at the top of the window
 - "Equip together" looks at what you copied in the last 30 minutes, two items at a time. Affixary cannot see whether you have sold one of them.
 - The biggest hit is an estimate from Life, Energy Shield and Resistances. It leaves out Armour, Evasion and Block.
 - Affixary does not know trade prices. Look up anything rare before you salvage it.
-- Automatic tracking of what you equip works best at 16:9.
+- Affixary tells worn items from found ones by where the mouse is, on screens from 16:10 to 21:9. On wider ones, copy each piece you wear and press **More → Item Inspector → Record as worn** in the Affixary window.
 
 Found a bug or an item it misreads? [Open an issue](https://github.com/sXdeha/affixary/issues) and paste the item text.
 

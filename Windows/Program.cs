@@ -541,6 +541,11 @@ internal sealed partial class Session : ApplicationContext
         if(gameOnly && worn==null && !item.Vendor && S.QuickChecks && TryLocal(item))return;
         // A clipboard writer can lose the lock after a successful read. Auto Ask already has the verified item.
         if(gameOnly && worn==null && AutoAsk && (ready || id!=0 && IsCurrentGameCopy(id))){Enqueue(item);return;}
+        // The key and the button for the clipboard are a press of the player. With sending on they ask like a copy in the game.
+        if(!gameOnly && worn==null && AutoAsk){
+            if(item.Vendor || !S.QuickChecks || !TryLocal(item))Enqueue(item);
+            return;
+        }
         if(Api){
             if(!AutoAsk && worn==null && TryCache(item.Vendor?manualOffers.ToArray():[item]))return;
             if(!Asking)Status(!Configured?Words.KeyInvalid:AutoAsk?Words.NoAnswer:Words.ApiOff,true,!Configured);

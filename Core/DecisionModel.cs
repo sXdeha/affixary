@@ -235,6 +235,8 @@ public static class DecisionModel {
             }
             // What the guide needs is kept, whatever the answer was.
             if(code=="KEEP" && !held && note=="" && !row.Item.Vendor && BuildProgress.Needed(p,row.Item))note=Words.KeepForGuide(row.Item.Name);
+            // It could not be held next to the weapon anyway. The verdict is the model's own, so this is no obstacle in its way.
+            if(!lacking && !held && note=="" && code is "KEEP" or "PASS")note=HandSwap.Taken(p,row.Item,row.Slot);
             // No line is lower, but what it has more of does not count for this build. The answer stands, and nothing is destroyed for it.
             if(way is {Upgrade:false} && Dominance.Of(row.Item,p.ReadSlot(row.Slot))>0){way=null;if(note=="")note=Words.NoWorseLine;}
             picks[i]=new(row.Certainty,note,lacking && taken=="",way,held && !lacking && !row.Item.Vendor,row.Counted);
@@ -565,7 +567,7 @@ public static class ItemFacts {
     internal static (string Gain,string Loss,string Next) Subjects(Item item,Item? worn,Profile? p=null,string slot=""){
         if(worn==null || worn.Unidentified || item.Unidentified)return ("","","");
         var rows=Ranked(item,worn,p,slot);
-        double rate=item.Weapon && worn.Weapon?Math.Round(item.Rate)-Math.Round(worn.Rate):0;
+        double rate=item.Weapon || worn.Weapon?Math.Round(item.Rate)-Math.Round(worn.Rate):0;
         string Name(string key)=>ChatDraft.StatName(key).TrimEnd('%',' ');
         string First(bool up)=>rate!=0 && rate>0==up?"Weapon DPS":rows.Where(x=>x.Delta>0==up).Select(x=>Name(x.Key)).FirstOrDefault()??"";
         var lost=rows.Where(x=>x.Delta<0).ToArray();
@@ -608,7 +610,8 @@ public static class ItemFacts {
             if(only.Length-named.Length is >0 and int rest)Put(.4,rest+(rest==1?" Special Effect":" Special Effects"));
         }
         double rate=Math.Round(item.Rate)-Math.Round(worn.Rate);
-        if(item.Weapon && worn.Weapon && rate!=0)rows.Insert(0,(rate,9,Math.Abs(rate).ToString("0",CultureInfo.InvariantCulture)+" Weapon DPS"));
+        // A weapon for a shield, a focus or a quiver, or the other way round, brings or takes all of its damage.
+        if((item.Weapon || worn.Weapon) && rate!=0)rows.Insert(0,(rate,9,Math.Abs(rate).ToString("0",CultureInfo.InvariantCulture)+" Weapon DPS"));
         // The reader refuses a field over 480 characters.
         string Side(bool gain){
             string text="";

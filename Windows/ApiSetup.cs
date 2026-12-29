@@ -113,7 +113,7 @@ internal sealed class ApiSetup : Form
                 note.ForeColor = Warn;
                 note.Text = result.Error switch
                 {
-                    ApiError.Key => Words.CheckKey, ApiError.Limit => Words.ApiFailure(ApiError.Limit),
+                    ApiError.Key => Words.CheckKey, ApiError.Limit or ApiError.Access => Words.ApiFailure(result.Error),
                     ApiError.Format or ApiError.Configuration => Words.CatalogUnavailable, _ => Words.CatalogOffline
                 };
                 return;

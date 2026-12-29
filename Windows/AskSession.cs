@@ -39,7 +39,7 @@ internal sealed partial class Session {
 
     // Only remap known application status labels. Never search and replace in user text or a reply.
     string[] StatusLabels()=>[Words.ManualGuide,Words.ApiOn,Words.ApiOff,Words.KeyInvalid,Words.ApiSuccess,Words.StatsMode,Words.ApiReady,
-        Words.ApiFailure(ApiError.Limit),Words.ApiFailure(ApiError.Busy),Words.ApiFailure(ApiError.Timeout),Words.ApiFailure(ApiError.Uncertain),Words.ApiFailure(ApiError.Format),
+        Words.ApiFailure(ApiError.Limit),Words.ApiFailure(ApiError.Access),Words.ApiFailure(ApiError.Busy),Words.ApiFailure(ApiError.Timeout),Words.ApiFailure(ApiError.Uncertain),Words.ApiFailure(ApiError.Format),
         Words.CopiedPrompt,Words.JournalError,Words.QueueSetAside,Words.PendingQueue,Words.SettingChanged,Words.OpenFailed,Words.CopyResponse,Words.NoAnswer,
         Words.NoCopyYet,Words.ClipboardBusy,Words.LastItemRead,Words.UnreadableCopy,Words.CouldNotCopyDraft,
         Words.NotTestedYet,Words.Connecting,Words.ConnectionVerified,Words.DraftPreserved,Words.ConnectionNotVerified,

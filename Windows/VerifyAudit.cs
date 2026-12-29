@@ -195,6 +195,15 @@ internal static class VerifyAudit
                 using (var next = new Session(new Store(dir), new Store(dir).Load(), () => "")) { next.ResumeSending(); check(!next.AutoAsk, "off is still off after a restart when the save of it failed"); next.ToggleAsk(); check(next.AutoAsk, "the switch works after it"); }
                 using (var third = new Session(new Store(dir), new Store(dir).Load(), () => "")) { third.ResumeSending(); check(third.AutoAsk, "and on is kept as well"); }
             });
+            With(0, (app, home, dir) =>
+            {
+                // The key and the button promise a verdict for the item on the clipboard.
+                var service = new Service(); using var client = new HttpClient(service); app.Window = null;
+                using var next = new Session(new Store(dir), new Store(dir).Load(), () => Trail("Board Trail", 95).Raw) { Simulation = client }; next.S.ShowOverlay = false;
+                next.Inspect(true); Wait(300); check(service.Calls == 0, "nothing on the clipboard is sent while sending is off");
+                next.ResumeSending(); next.Inspect(true);
+                check(Until(() => service.Calls > 0 && !next.Asking && next.Replies.Count > 0, 9000) && next.Replies[0].Name == "Board Trail", $"the item on the clipboard is judged: {service.Calls} {next.Replies.Count}");
+            });
             With(1, (app, home, _) =>
             {
                 // Another pair is put on while the question about the old one is open.

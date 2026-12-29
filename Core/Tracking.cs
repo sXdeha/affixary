@@ -1,11 +1,13 @@
 namespace Lens;
 
 // Client coordinates measured in logical 1280 x 720 units. No desktop coordinates persisted.
+// The inventory is as high as the window and stands at its right edge, so X is counted from there. A wider picture has negative X on its left.
 public readonly record struct InventoryPoint(double X,double Y)
 {
     public static InventoryPoint? FromClient(int width,int height,int x,int y){
-        if(height<540 || Math.Abs((double)width/height-16d/9)>.02 || x<0 || y<0 || x>=width || y>=height)return null;
-        return new(1280d*x/width,720d*y/height);
+        // Past 21:9 the game puts black bars beside the picture, and where those end is not known here.
+        if(height<540 || (double)width/height is <1.59 or >2.41 || x<0 || y<0 || x>=width || y>=height)return null;
+        return new(1280-720d*(width-x)/height,720d*y/height);
     }
     public bool InBag=>X>=849 && X<=1266 && Y>=396 && Y<=568;
     public bool Near(InventoryPoint other)=>Math.Abs(X-other.X)<28 && Math.Abs(Y-other.Y)<28;

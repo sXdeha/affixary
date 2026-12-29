@@ -100,6 +100,7 @@ public static partial class Words
         ApiError.Format => English ? "The answer could not be used. Your text is still here, you can analyze it again." : "Gelen yanıt kullanılamadı. Metnin duruyor, yeniden analiz edebilirsin.",
         ApiError.Configuration => English ? $"This key could not use the model. Press “{GuideCopyPrompt}” and ask any AI chat, or choose another model in Settings." : $"Bu anahtar modeli kullanamadı. “{GuideCopyPrompt}” deyip bir yapay zekâ sohbetine sor veya Ayarlar'dan başka bir model seç.",
         ApiError.Key => KeyInvalid,
+        ApiError.Access => ApiFailure(e),
         _ => English ? "The connection was interrupted. Your text is still here, you can analyze it again." : "Bağlantı kesildi. Metnin duruyor, yeniden analiz edebilirsin."
     };
     public static string GuideCopyPrompt => English ? "Copy the request" : "İsteği kopyala";

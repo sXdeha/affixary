@@ -10,6 +10,7 @@ public static partial class Words {
     public static string ServiceNote(string id)=>id=="google"?
         (English?"Recommended. Free with your own Google key, judges every item by itself.":"Önerilen. Kendi Google anahtarınla ücretsiz, her eşyayı kendiliğinden değerlendirir."):
         (English?"A key is billed by use. Without one, you paste each item into the chat yourself.":"Anahtar kullandıkça ücretlidir. Anahtarsız, her eşyayı sohbete kendin yapıştırırsın.");
+    public static string ReadsWhat=>English?"Affixary reads the items you copy and your level from the game’s log.":"Affixary kopyaladığın eşyaları ve oyun günlüğündeki seviyeni okur.";
     public static string FreeKey=>English?"Set up free key":"Ücretsiz anahtarı kur";
     public static string NoKey=>English?"Start without a key":"Anahtarsız başla";
     public static string ImportAnswer=>English?"Import reply":"Yanıtı al";
@@ -34,8 +35,8 @@ public static partial class Words {
     public static string SavedAndSending=>English?"Saved. Auto-send is on.":"Kaydedildi. Oto. gönder açık.";
     public static string ApiConfirm(string name,string model)=>ApiConsent(name,model)+(DecisionModel.Is("google",model)?BothWays+ExplainNotice:"");
     static string ApiConsent(string name,string model)=>English?
-        $"Allow sending copied items and build context to {name} ({model}) for this session? Your API account may be charged.":
-        $"Bu oturumda kopyaladığın eşyalar ve build bilgileri {name} ({model}) API hizmetine gönderilsin mi? API hesabına ücret yansıyabilir.";
+        $"Send copied items and build context to {name} ({model})? This stays on, also after a restart, until you turn it off. Your API account may be charged.":
+        $"Kopyaladığın eşyalar ve build bilgileri {name} ({model}) API hizmetine gönderilsin mi? Sen kapatana kadar açık kalır, uygulamayı yeniden açınca da sürer. API hesabına ücret yansıyabilir.";
     public static string DecisionAdvice=>English?"Suggested: gemini-decision-2. Free quota, fast verdicts.":"Öneri: gemini-decision-2. Ücretsiz kotası var, hızlı karar verir.";
     public static string BothWays=>English?" Each item takes two requests, a pair of items up to four more.":" Her eşya iki istek, birlikte denenen çift en çok dört istek daha demektir.";
     public static string ExplainNotice=>English?$" “See why” sends the item, and reading a guide sends its text, to {DecisionModel.Explainer}.":$" “Nedenini gör” dersen eşya, rehber okutursan metni {DecisionModel.Explainer} modeline gider.";
@@ -66,6 +67,7 @@ public static partial class Words {
         ApiError.Busy=>English?"Provider server temporarily busy. Copy again shortly.":"Sağlayıcı sunucusu geçici olarak meşgul. Biraz sonra tekrar kopyala.",
         ApiError.Timeout=>English?"Request timed out. Check your API account before retrying.":"Yanıt zaman aşımına uğradı. Tekrar denemeden önce API hesabını kontrol et.",
         ApiError.Configuration or ApiError.Key=>KeyInvalid,
+        ApiError.Access=>English?"The provider refused this project. Check its access and billing in your API account.":"Sağlayıcı bu projeyi kabul etmedi. API hesabında projenin erişimini ve faturalandırmasını kontrol et.",
         ApiError.Format=>English?"Invalid or mismatched response. Queue paused.":"Yanıt hatalı veya eşleşmedi. Sıra duraklatıldı.",
         _=>English?"Connection interrupted. Check your API account before retrying.":"Bağlantı kesildi. Tekrar denemeden önce API hesabını kontrol et."};
     public static string ConfirmAi=>English?"Confirm an AI suggestion after equipping":"Taktıktan sonra yapay zekâ önerisini onayla";

@@ -193,6 +193,7 @@ public static partial class Words
         ? "If you have leveled {0}, it may need {1} {2} and {3:0} would be left. Copy the gem to be sure."
         : "{0} seviye atladıysa {1} {2} isteyebilir, {3:0} kalır. Emin olmak için gem'i kopyala.", name, need, stat, left);
     public static string HandIsTaken(string main, string next) => English ? $"{main} leaves no free hand for {next}." : $"{main} iki elle tutuluyor, yanına {next} takılamaz.";
+    public static string QuiverNeedsBow(string quiver) => English ? $"{quiver} needs a Bow in the other hand." : $"{quiver} için diğer elde Bow gerekir.";
     public static string NoBetterLine(bool same) => same
         ? English ? "It has the same values as the one you wear." : "Değerleri üzerindekiyle aynı."
         : English ? "Nothing on it is better than on the one you wear." : "Hiçbir değeri üzerindekinden iyi değil.";

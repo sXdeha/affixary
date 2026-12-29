@@ -51,7 +51,7 @@ public static partial class Words
     public static string TitleAutoCopy => English ? "Inspect items with Ctrl+C" : "Ctrl+C ile eşyayı incele";
     public static string DescAutoCopy => English ? "Only while PoE 2 is in focus." : "Yalnızca PoE 2 açık ve ön plandayken çalışır.";
     public static string TitleAutoTrack => English ? "Track equipped items" : "Takılı eşyaları kaydet";
-    public static string DescAutoTrack => English ? "Records equipped items on copy and watches bag moves for 12 seconds (16:9)." : "Takılı eşyayı kopyalayınca kaydeder. Çantadan taşımayı 12 saniye izler (16:9).";
+    public static string DescAutoTrack => English ? "Records equipped items on copy and follows the mouse for 12 seconds to see a move from the bag. 16:10 to 21:9 screens." : "Takılı eşyayı kopyalayınca kaydeder. Çantadan taktığını görmek için fareyi 12 saniye izler. 16:10 ile 21:9 arası ekranlar.";
     public static string TitleQuickChecks => English ? "Check item requirements" : "Eşya gereksinimlerini kontrol et";
     public static string DescQuickChecks => English ? "Shows missing levels or attributes before sending." : "Göndermeden önce eksik seviye ve özellikleri gösterir.";
     public static string TitleLootSession => English ? "Session totals" : "Oturum özeti";

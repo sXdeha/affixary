@@ -43,7 +43,7 @@ static class UniversalTests {
             f.Response=Listing(stem+"-bad/../url");
             check(provider.ListModels(client,key,default).Result.Error==ApiError.Format,provider.Label+" unsafe model excluded");
             f.Code=HttpStatusCode.Forbidden;
-            check(provider.ListModels(client,key,default).Result.Error==ApiError.Key,provider.Label+" no authorization fallback for model listing");
+            check(provider.ListModels(client,key,default).Result.Error==ApiError.Access,provider.Label+" no authorization fallback for model listing");
             f.Code=HttpStatusCode.OK;
             var request=new UniversalRequest(p,s,model,[i],ChatDraft.Compose(p,i));
             string Row(string decision="CHECK",string slot="Main I")=>JsonSerializer.Serialize(new{id=request.Id,items=new[]{

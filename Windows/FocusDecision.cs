@@ -214,7 +214,7 @@ internal sealed partial class Home
         string? Value(Item? item, string name)
         {
             if (item == null || item.Unidentified) return "";
-            if (name.Equals("Weapon DPS", StringComparison.OrdinalIgnoreCase)) return item.Rate > 0 ? F(item.Rate) : "";
+            if (name.Equals("Weapon DPS", StringComparison.OrdinalIgnoreCase)) return item.Rate > 0 ? F(item.Rate) : item.Weapon ? "" : null;
             string? match = null;
             foreach (var (key, n) in item.Stats)
             {

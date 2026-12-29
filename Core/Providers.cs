@@ -15,7 +15,9 @@ public abstract class Provider(string id,string label,string home,string keys,st
     protected abstract void Authorize(HttpRequestMessage r,string key);
     protected abstract IEnumerable<string> Models(JsonElement root);
     static ApiError HttpError(HttpStatusCode code)=>code switch{
-        HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden=>ApiError.Key,
+        HttpStatusCode.Unauthorized=>ApiError.Key,
+        // The key was read. Its project or account may not use the service, for example without the free quota.
+        HttpStatusCode.Forbidden=>ApiError.Access,
         HttpStatusCode.TooManyRequests=>ApiError.Limit,
         HttpStatusCode.BadRequest or HttpStatusCode.NotFound=>ApiError.Configuration,
         // 529 is how Claude says that it is overloaded. After any other code nobody knows whether the request was answered.
@@ -149,7 +151,7 @@ public abstract class Provider(string id,string label,string home,string keys,st
             ?Text(root.GetProperty("content"),"text"):"";
     }
 }
-public enum ApiError {None,Configuration,Key,Limit,Busy,Timeout,Uncertain,Format}
+public enum ApiError {None,Configuration,Key,Limit,Busy,Timeout,Uncertain,Format,Access}
 public sealed record TransportResult(ApiError Error,string Text="",string Detail="");
 
 public sealed record ModelList(ApiError Error,string[] Names);

@@ -174,7 +174,9 @@ public static class HandSwap {
         return both;
     }
     internal static string Taken(Profile p,Item next,string slot)=>Rules.ClosedBy(p,slot) is Item owner?Words.SlotIsClosed(owner.Name,slot,next.Name):slot.StartsWith("Off",StringComparison.Ordinal) && p.Partner(slot) is string hand &&
-        Held(p,hand) && p.ReadSlot(hand) is Item main && !Together(main.Kind,next.Kind) && !OneHanded(p,main.Kind)?Words.HandIsTaken(main.Name,next.Name):"";
+        Held(p,hand) && p.ReadSlot(hand) is Item main && !Together(main.Kind,next.Kind) && !OneHanded(p,main.Kind)?Busy(main,next):"";
+    // A bow holds both hands. A dagger does not, only a quiver cannot be worn beside it.
+    internal static string Busy(Item main,Item next)=>next.Kind=="Quiver"?Words.QuiverNeedsBow(next.Name):Words.HandIsTaken(main.Name,next.Name);
     // What speaks against the swap once both hands are counted. Empty when nothing known does.
     public static string Guard(Profile p,Item next,string slot){
         if(Taken(p,next,slot) is {Length:>0} taken)return taken;

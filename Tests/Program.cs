@@ -78,7 +78,12 @@ Check(First(Knife(110,"+2 to maximum Life","Level 9, 2 Int")).Verdict!="EQUIP","
 InventoryPoint bag=new(985,535),left=new(989,204),right=new(1127,201),main=new(920,150),off=new(1190,150);
 Check(InventoryPoint.FromClient(2560,1440,1970,1070)==bag && bag.InBag,"1440p inventory coordinates");
 Check(InventoryPoint.FromClient(1920,1080,1692,303)?.Slot("I")=="Ring R","1080p right ring");
-Check(InventoryPoint.FromClient(3440,1440,2020,400)==null,"unsupported aspect ratio");
+// The panel is as high as the window and stands at its right edge, so a wider picture only adds room on the left.
+foreach(var (w,h,rx,ry,bx,by) in new[]{(3440,1440,3134,402,2850,1070),(2560,1080,2330,301,2117,802),(1920,1200,1665,335,1428,892),(3840,1600,3500,447,3184,1189)}){
+    Check(InventoryPoint.FromClient(w,h,rx,ry)?.Slot("I")=="Ring R" && InventoryPoint.FromClient(w,h,bx,by) is {InBag:true} at && at.Slot("I")==null,$"worn ring and bag at {w} x {h}");
+    Check(InventoryPoint.FromClient(w,h,w/4,ry) is {InBag:false} left2 && left2.Slot("I")==null,$"the left half is no slot at {w} x {h}");
+}
+Check(InventoryPoint.FromClient(5120,1440,4814,402)==null && InventoryPoint.FromClient(1280,1024,1127,286)==null,"unsupported aspect ratio");
 Check(new InventoryPoint(1058,207).Slot("I")=="Body" && new InventoryPoint(1058,112).Slot("I")=="Helmet" &&
       new InventoryPoint(1145,260).Slot("I")=="Boots" && new InventoryPoint(960,260).Slot("I")=="Gloves" &&
       new InventoryPoint(1058,284).Slot("I")=="Belt" && new InventoryPoint(1126,161).Slot("I")=="Amulet","armour and jewellery hit boxes");

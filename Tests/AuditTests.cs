@@ -29,11 +29,30 @@ static class AuditTests {
         if(slot!="")body["slot"]=new{choice=slot.Replace(' ','_'),probabilities=new Dictionary<string,double>{[slot.Replace(' ','_')]=.95}};
         return new UniversalRequest(p,S,DecisionModel.Id,[i]).Read(p,S,DecisionModel.Id,JsonSerializer.Serialize(body)).Single();
     }
-    internal static readonly Action<Action<bool,string>>[] Parts=[Items,Records,Verdicts,Services];
+    internal static readonly Action<Action<bool,string>>[] Parts=[Items,Records,Verdicts,Services,Hands];
     internal static void Run(Action<bool,string> check){
         bool english=Words.English;Words.Apply(S);
         foreach(var part in Parts)part(check);
         Words.Apply(new State{UiLanguage=english?"en":"tr",ReplyLanguage=english?"en":"tr"});
+    }
+    // A quiver beside two daggers: the card named small losses and neither the weapon that goes nor why it cannot be worn.
+    static void Hands(Action<bool,string> check){
+        Item Knife(string name)=>Make("Daggers","+5 to Dexterity","Physical Damage: 40-80\nCritical Hit Chance: 15.00%\nAttacks per Second: 2.00",name);
+        var quiver=Make("Quivers","Adds 5 to 10 Physical Damage to Attacks\n7% increased Attack Speed",name:"Far Stinger",tail:Help);
+        var shield=Make("Shields","+60 to maximum Life","Armour: 200\nBlock chance: 25%","Round Wall");
+        var p=Hero(3,Set(("Main I",Knife("First Fang")),("Off I",Knife("Second Fang"))));
+        var card=Judge(p,quiver,.1);
+        check(card.Verdict=="KORU" && card.Losses.StartsWith("120 Weapon DPS",StringComparison.Ordinal),"the weapon that goes leads the losses: "+card.Verdict+" "+card.Losses);
+        check(card.Reason=="Far Stinger needs a Bow in the other hand." && card.LocalGuard==null && card.Out!=null,"a quiver without a bow says why, and what to do with it stays: "+card.Reason);
+        check(!Judge(p,quiver).Reason.Contains("no free hand",StringComparison.Ordinal),"a dagger is not said to take both hands: "+Judge(p,quiver).Reason);
+        var beside=Judge(p,shield,.1);
+        check(beside.Losses.StartsWith("120 Weapon DPS",StringComparison.Ordinal) && !beside.Reason.Contains("needs a Bow",StringComparison.Ordinal),"a shield in its place loses the weapon as well: "+beside.Losses+" / "+beside.Reason);
+        check(ItemFacts.Sides(Knife("Second Fang"),shield).Gains.StartsWith("120 Weapon DPS",StringComparison.Ordinal),"and a weapon for a shield brings it");
+        var archer=Hero(0,Set(("Off I",Make("Quivers","6% increased Attack Speed",name:"Old Stinger",tail:Help))));
+        var better=Judge(archer,quiver,.1);
+        check(!better.Losses.Contains("Weapon DPS",StringComparison.Ordinal) && !better.Reason.Contains("needs a Bow",StringComparison.Ordinal),"with a bow a quiver is compared as before: "+better.Losses+" / "+better.Reason);
+        check(Judge(archer,shield,.1).Reason=="Old Bow leaves no free hand for Round Wall.","a shield beside a bow is told about both hands: "+Judge(archer,shield,.1).Reason);
+        check(DecisionModel.ExplainPrompt(p,quiver,card,"en").Contains("because of what it takes away: Weapon DPS",StringComparison.Ordinal),"an explanation starts from the same loss");
     }
     static Item Known(string line)=>Reader.Parse(File.ReadAllText(Corpus).Split("\n====\n").First(t=>t.Contains(line,StringComparison.Ordinal)));
     static readonly string Corpus=new[]{"Tests/Corpus/uniques.data","../Tests/Corpus/uniques.data","../../../../Tests/Corpus/uniques.data"}.Select(x=>Path.GetFullPath(x)).FirstOrDefault(File.Exists)??"uniques.data";
@@ -71,8 +90,18 @@ static class AuditTests {
         ApiError Listed(string provider,int code){using var client=new HttpClient(new Line((System.Net.HttpStatusCode)code,"{}"));return Provider.Find(provider)!.ListModels(client,"synthetic-test-token",default).GetAwaiter().GetResult().Error;}
         foreach(var provider in Provider.All){
             check(Sent(provider.Id,529)==ApiError.Busy && Sent(provider.Id,503)==ApiError.Busy && Sent(provider.Id,429)==ApiError.Limit && Sent(provider.Id,524)==ApiError.Uncertain && Sent(provider.Id,400)==ApiError.Configuration,provider.Id+" is busy when it says that it is overloaded");
+            check(Sent(provider.Id,403)==ApiError.Access && Listed(provider.Id,403)==ApiError.Access && Sent(provider.Id,401)==ApiError.Key,provider.Id+" refuses the project, not the key");
             check(Listed(provider.Id,400)==ApiError.Key && Listed(provider.Id,404)==ApiError.Configuration,provider.Id+" refuses a wrong key when it is asked for its models");
         }
+        bool wasEnglish=Words.English;
+        foreach(string language in new[]{"en","tr"}){
+            Words.Apply(new State{UiLanguage=language,ReplyLanguage=language});
+            string asked=Words.ApiConfirm("ChatGPT","model-test");
+            // The permission is kept until the switch is turned off, so the question must say so.
+            check(!asked.Contains("session") && !asked.Contains("oturum") && asked.Contains(language=="en"?"until you turn":"kapatana kadar"),"the question about sending says how long it lasts: "+language);
+            check(Words.ApiFailure(ApiError.Access)!=Words.KeyInvalid && Words.GuideReadProblem(ApiError.Access)==Words.ApiFailure(ApiError.Access),"a refused project is not called a wrong key: "+language);
+        }
+        Words.Apply(new State{UiLanguage=wasEnglish?"en":"tr",ReplyLanguage=wasEnglish?"en":"tr"});
         // What Claude thinks counts against the same limit as what it writes. Cut off, a reply is paid for and of no use.
         using(var asked=Provider.Find("anthropic")!.Create("model-test","synthetic-test-token","Which one?"))
             check(JsonDocument.Parse(asked.Content!.ReadAsStringAsync().GetAwaiter().GetResult()).RootElement.GetProperty("max_tokens").GetInt32()>=16000,"Claude has room to think before it answers");

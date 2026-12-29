@@ -197,6 +197,8 @@ internal static class Verify
                 Check(Obsidian.FromReply(normal with {Gains="1,5 Life, 2 Mana, 3 Dexterity"},3,true) is [{Delta:"+1,5"},_,{Positive:false}],
                     "decimal comma and loss retained at compact limit");
                 var boot=Reader.Parse("Item Class: Boots\nRarity: Magic\nLeather Boots\n--------\nItem Level: 19\n--------\n+12 to maximum Life");
+                var fang=Reader.Parse("Item Class: Daggers\nRarity: Rare\nTest Fang\nTest Base\n--------\nPhysical Damage: 40-80\nAttacks per Second: 2.00\n--------\nItem Level: 60\n--------\n+5 to Dexterity");
+                Check(Home.CompareValues(deltas[0] with{Label="Weapon DPS",Delta="-120"},fang,boot) is {Current:"120",Candidate:"0"},"a weapon that leaves for something else ends at no damage");
                 Check(Home.CompareValues(deltas[2],boot,boot) is {Current:"12",Candidate:"12"} && Home.CompareValues(deltas[0],null,boot) is {Current:"",Candidate:""},
                     "vendor cells use parsed values and leave unavailable values unknown");
                 var bare=Reader.Parse("Item Class: Boots\nRarity: Magic\nBare Boots\n--------\nItem Level: 19\n--------\n+5 to Strength");
