@@ -9,11 +9,15 @@
   <a href="README.md">English</a>
 </p>
 
+<p align="center">Ücretsiz, Windows 10 ve 11 için. Oyunun İngilizce sürümüyle çalışır.</p>
+
 <p align="center"><img src="docs/images/verdict.png" alt="Oyundaki kart sırayla Equip, Salvage ve Upgradable kararlarını gösteriyor" width="840"></p>
 
 Yerden bir Rare aldın ve hesap başladı. 34 Life, giden Cold Resistance'a değer mi? Cap'in bozuluyor mu? Build'in bunu istiyor mu?
 
 Eşyanın üzerinde **Ctrl+C**'ye bas. Affixary onu üzerindekiyle karşılaştırır, build'ine bakar ve cevabı oyundan çıkmadan ekrana getirir.
+
+Stat hesabını uygulama yapar, kararı bir yapay zekâ modeli verir. Bunun için kendi anahtarını kullanırsın, Gemini'nin ücretsiz kotası var. Path of Building kurman gerekmez.
 
 *Görseller İngilizce, uygulama Türkçe de çalışır.*
 
@@ -52,7 +56,7 @@ Windows 10 veya 11 (64 bit) ve ücretsiz [.NET 10 Desktop Runtime](https://dotne
 
 1. [Son sürümden](https://github.com/sXdeha/affixary/releases/latest) **AffixarySetup** dosyasını indirip çalıştır.
 2. Uygulama İngilizce açılır. Sağ üstten **Türkçe**'yi seç. Sonradan **Ayarlar → Genel** bölümünden de değiştirebilirsin.
-3. İlk ekranda **Ücretsiz anahtarı kur**'a bas. Önerdiğimiz seçenek Gemini Decision 2'dir: hızlı cevap verir ve Google ona ücretsiz kota tanır. Google'ın koşulları 18 yaş ve üzeri, profesyonel kullanım içindir ve Avrupa Ekonomik Alanı, Birleşik Krallık ve İsviçre'de ücretli plan ister. Ayrıntısı [Gemini ile ücretsiz karar](#gemini-ile-ücretsiz-karar) bölümünde.
+3. İlk ekranda **Ücretsiz anahtarı kur**'a bas. Önerdiğimiz seçenek Gemini Decision 2'dir: hızlı cevap verir ve Google ona ücretsiz kota tanır. [Anahtar nasıl alınır?](#gemini-ile-ücretsiz-karar)
 4. Oyunda üzerindeki her parçaya gelip **Ctrl+C**'ye bas. Affixary artık ekipmanını biliyor.
 5. **Build → Karakter** sayfasında Resistance, Life ve Energy Shield değerlerini bir kez gir. Bunlar olmadan Affixary cap için uyaramaz, en büyük vuruşu hesaplayamaz ve birlikte takılacak eşyaları bulamaz.
 6. Bulduğun eşyayı kopyala. Karar oyunun üzerinde görünür.
@@ -67,13 +71,14 @@ Oyunun dili İngilizce kalsın, Affixary İngilizce eşya metnini okur.
 2. Anahtarı Affixary'ye yapıştır ve **Modelleri getir**'e bas. **gemini-decision-2** seçili gelir.
 3. **Bu modeli kullan**'a bas. Artık kopyaladığın her eşya kendiliğinden değerlendirilir.
 
+Google'ın koşulları 18 yaş ve üzeri, profesyonel kullanım içindir. Avrupa Ekonomik Alanı, Birleşik Krallık ve İsviçre'de kullanılan uygulamalar için ücretli plan ister. [Buradan okuyabilirsin](https://aistudio.google.com/docs/terms).
+
 <details>
 <summary><b>Ücretsiz ne demek?</b></summary>
 
 - Kotayı Google belirler ve değiştirebilir. Dolduğunda Affixary haber verir, sonra devam edebilirsin. Bir eşya genelde iki soru harcar, umut veren bir ikili en fazla dört soru daha. [Güncel kotalar](https://aistudio.google.com/docs/rate-limits).
 - O Google projesinde faturalandırmayı açma. Açarsan Google kullanım için ücret alabilir.
 - Ücretsiz kotada Google, gönderdiğin eşya ve build metnini ürünlerini geliştirmek için kullanabilir ve bu metinleri insanlar okuyabilir.
-- [Google'ın koşulları](https://aistudio.google.com/docs/terms) API'yi 18 yaş ve üzeri kişilere, profesyonel kullanım için sunar. Avrupa Ekonomik Alanı, Birleşik Krallık ve İsviçre'de kullanılan uygulamalar için ücretli plan ister.
 
 </details>
 
@@ -116,8 +121,9 @@ Yeni sürüm çıkınca pencerenin üstünde **Güncelle** düğmesi belirir. Bi
 - Karar bir dil modelinin tavsiyesidir, Affixary okuyabildiği statlarla denetler. Özellikle sıra dışı Unique'lerde yanılabilir. Bir karar yanlış görünüyorsa **Karar yanlış mı?**'ya bas. Kayıt bilgisayarında kalır, istersen hata bildirimine eklersin.
 - "Birlikte tak" son 30 dakikada kopyaladıklarına bakar ve eşyaları ikişer dener. Birini sattıysan Affixary bunu göremez.
 - En büyük vuruş Life, Energy Shield ve Resistance değerlerinden tahmin edilir. Armour, Evasion ve Block hesaba katılmaz.
+- Affixary DPS'ini hesaplamaz. Pahalı bir eşya almadan önce [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) ile bak.
 - Affixary ticaret fiyatlarını bilmez. Nadir bir şeyi Salvage etmeden önce fiyatına bak.
-- Affixary takılı eşyayı yeni bulduğundan farenin yerine bakarak ayırır. Bu, 16:10 ile 21:9 arası ekranlarda çalışır. Daha geniş ekranda taktığın her parçayı kopyalayıp Affixary penceresinde **Diğer → Eşya inceleme → Takılı olarak kaydet**'e bas.
+- Affixary takılı eşyayı yeni bulduğundan farenin yerine bakarak ayırır. Bu, 16:10 ile 21:9 arası ekranlarda çalışır. 16:9 dışındakiler yeni ve gerçek bir ultrawide ekranda henüz denenmedi, ekipmanın kaydolmuyorsa lütfen bildir. 32:9 ekranda taktığın her parçayı kopyalayıp Affixary penceresinde **Diğer → Eşya inceleme → Takılı olarak kaydet**'e bas.
 
 Hata mı buldun? [Bildir](https://github.com/sXdeha/affixary/issues) ve eşya metnini ekle.
 
