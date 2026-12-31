@@ -200,6 +200,36 @@ internal static class VerifyTools {
         }
         p.Plan=plan;p.Gear.Clear();foreach(var g in gear)p.Gear[g.Key]=g.Value;p.Totals=totals;
     }
+    // 1.23.9. An effect without a number stands where the changes stand, as the item writes it and not as a count.
+    static void Effects(string folder,Session app,Action<bool,string> check,string lang){
+        var p=app.P;var gear=new Dictionary<string,string>(p.Gear);var totals=new Dictionary<string,int>(p.Totals);
+        Item Make(string name,string mods)=>Reader.Parse($"Item Class: Gloves\nRarity: Rare\n{name}\nTest Base\n--------\nEvasion Rating: 100\n--------\nItem Level: 53\n--------\n{mods}");
+        const string fresh="50% increased Damage while you have a Totem, as long as the Totem was summoned within the last five seconds",gone="Trigger Skills refund half of Energy Spent";
+        p.Record("Gloves",Make("Old Grip","+20 to maximum Life\n"+gone));
+        var next=Make("New Talons","+14 to maximum Life\n"+fresh);
+        var state=new State{UseApi=true,ProviderId="google",ReplyLanguage=lang,UiLanguage=lang};
+        var yes=new UniversalRequest(p,state,DecisionModel.Id,[next]).Read(p,state,DecisionModel.Id,"{\"decision\":{\"choice\":\"EQUIP\",\"probabilities\":{\"EQUIP\":0.83,\"KEEP\":0.17}}}").Single() with{Route=app.Route};
+        app.TestSuggest([next],[yes]);
+        check(yes.Reason==Words.EffectLine(fresh,true),"the effect is the reason of a verdict no number speaks for "+lang+" "+yes.Reason);
+        foreach(bool open in new[]{false,true}){
+            using var pop=new Popup(app,null,"GPT  /  ",[yes]){TestOffscreen=true};
+            pop.TestPicture(96).Dispose();if(pop.Expanded!=open)pop.ToggleDetails();
+            pop.TestPicture(120).Dispose();using var shot=pop.Whole(120);
+            shot.Save(Path.Combine(folder,$"tools-effects-{(open?"open":"small")}-{lang}.png"),ImageFormat.Png);
+            check(pop.TestEvery.Count(t=>t.Contains(fresh))==1 && pop.TestEvery.Any(t=>t.Contains(gone))==open && !pop.TestEvery.Contains(Words.OtherEffects),"the card writes the effects themselves, each once "+lang+open+" "+string.Join(" | ",pop.TestEvery));
+        }
+        foreach(var (width,height) in new[]{(1010,680),(620,560)}){
+            using var home=new Home(app,0);
+            home.PageCheck=(body,_)=>{
+                check(!body.Every.Any(t=>t.Contains(gone)) && body.Every.Count(t=>t.Contains(fresh))==1,"the decision page names the effect that decided "+lang+width);
+                body.Controls.OfType<ActionButton>().First(b=>b.Text.StartsWith(lang=="en"?"All changes":"Tüm farklar",StringComparison.Ordinal)).Exercise();
+                var all=home.TestBody.Every;
+                check(all.Contains(gone) && all.Contains(fresh) && all.Contains(Words.EffectWord(true)) && all.Contains(Words.EffectWord(false)) && !all.Contains(Words.OtherEffects),"the list of all changes writes the effects themselves "+lang+width+" "+string.Join(" | ",all));
+            };
+            home.Preview(Path.Combine(folder,$"tools-effects-home-{width}-{lang}.png"),width,height,0,0);
+        }
+        p.Gear.Clear();foreach(var g in gear)p.Gear[g.Key]=g.Value;p.Totals=totals;
+    }
     // 1.22.1. Below Armour and Evasion stands what they do, and the closed card gets no line of its own for it.
     static void Shields(string folder,Session app,Action<bool,string> check,string lang){
         var p=app.P;string plan=p.Plan;var gear=new Dictionary<string,string>(p.Gear);var totals=p.Totals;
@@ -252,7 +282,7 @@ internal static class VerifyTools {
             check(pop.TestPainted.Any(t=>t==rows[0].Text) && pop.TestPainted.Any(t=>t==rows[2].Text)==open && !pop.TestPainted.Any(t=>t==rows[3].Text) && pop.TestPainted.Any(t=>t.Contains(Words.BiggestHitsNote))==open,"the panel shows one hit, the details show every one that changes "+lang+open);
             check(!pop.TestPainted.Contains(Words.AfterSwap),"what is written under a number is not told twice "+lang+open);
         }
-        Lost(folder,app,check,lang);Shields(folder,app,check,lang);
+        Lost(folder,app,check,lang);Shields(folder,app,check,lang);Effects(folder,app,check,lang);
         app.TestSuggest([ring],[card]);
         foreach(bool small in new[]{false,true}){
             app.S.CompactView=small;

@@ -196,7 +196,7 @@ public static class BatchPrompt {
         if(Loadout.Lasting(p,item,slot) is {Length:>0} lasting)return Check(lasting);
         // Without a recorded level the requirement is written on the card, it does not turn a two sided verdict around.
         if(item.Level>(p.EffectiveLevel>0?p.EffectiveLevel:current.Level) && !(p.EffectiveLevel==0 && row.Certainty!=null))
-            return Check(Words.RequiresLevelVerifyCharacterLevel(item.Name,item.Level));
+            return Check(p.EffectiveLevel>0?Words.LevelShort(item.Name,item.Level,p.EffectiveLevel):Words.RequiresLevelVerifyCharacterLevel(item.Name,item.Level));
         // The game marks what the character lacks, also when no value was ever typed in. Gold is not spent on such an offer.
         if(item.Vendor && row.Certainty!=null && ItemFacts.Short(p,item,slot).Where(m=>m.Have==null).ToArray() is {Length:>0} marked)
             return Check(Words.OfferNotMet(item.Name,[..marked.Select(m=>(m.Key,m.Need))]));
@@ -219,16 +219,19 @@ public static class BatchPrompt {
         // With something else coming off, HandSwap.Guard says so and names the same values.
         var halts=HandSwap.Falls(p,item,slot)!=null?[]:Halt.Told(Halt.Swap(p,item,slot,firm));
         if(halts.Count>0)return Check(Words.Halted(halts,p.SheetLevel<p.EffectiveLevel?p.SheetLevel:0));
+        var gaps=new List<(string,int,int)>();
         foreach(string key in Item.Res)
             if(Rules.Own(p,item,slot,key)-Rules.Own(p,current,slot,key) is <0 and var less){
                 if(!ResistanceRisk.Known(p,key)){
                     if(firm)continue;
+                    if(gaps.Count>0)break;
                     return Check(Words.ConfirmUncappedBeforeChanging(slot,ChatDraft.StatName(key)));
                 }
                 // A confirmed sheet is judged in SwapProjection, after requirements.
                 int total=p.Totals[key],after=(int)Math.Floor(total+less);
-                if(p.Estimated && ResistanceRisk.Loses(p,key,total,after,!firm) && !ResistanceRisk.Shifted(p,key,k=>Rules.Own(p,item,slot,k)-Rules.Own(p,current,slot,k)))return Check(ResistanceRisk.Describe(p,key,total,after,reserve:!firm));
+                if(p.Estimated && ResistanceRisk.Loses(p,key,total,after,!firm) && !ResistanceRisk.Shifted(p,key,k=>Rules.Own(p,item,slot,k)-Rules.Own(p,current,slot,k)))gaps.Add((key,total,after));
             }
+        if(gaps.Count>0)return Check(ResistanceRisk.Tell(p,gaps,reserve:!firm));
         if(row.Gains=="?" || row.Losses=="?")return Check(Words.UnverifiedGainsOrLossesFor(slot));
         target=slot;
         return row;

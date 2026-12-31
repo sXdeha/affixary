@@ -29,15 +29,20 @@ internal sealed partial class Session {
             if(resumed)Status("Collecting gear",false);
             Acknowledge();RefreshChat();if(resumed)Schedule();return;
         }
-        if(!Checkpoint())return;
+        MotionClock.Mark("queued");
+        Jot();
         if(!Queue.Paused && !Asking){
-            Status(item.Vendor?Words.VendorModeComparingDifferentSlots:"Collecting gear",false);
             Loading();
+            // A question that leaves at once is on its way before the page could say that the item waits.
+            string waits=item.Vendor?Words.VendorModeComparingDifferentSlots:"Collecting gear";
+            if(Math.Max(nextSlot,Queue.Due)<=Environment.TickCount64){AskWarning=false;AskStatus=waits;}else Status(waits,false);
         }
         else if(Queue.Paused){
             Status(Words.PendingQueue,true,true);
         }
         else RefreshChat();
+        MotionClock.Mark("card made");
+        _=Follow();
         Schedule();
     }
     internal bool Swift=>DecisionModel.Is(S.ProviderId,Model);

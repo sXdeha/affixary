@@ -229,7 +229,7 @@ internal static partial class Orb
                 }
             }
             // The small orb of the card stays on one core, the others belong to the game.
-            if (N < 150) for (int y = 0; y < N; y++) Row(y); else Parallel.For(0, N, Row);
+            if (N < 150) for (int y = 0; y < N; y++) Row(y); else Rows.Share(0, N, N, (top, end) => { for (int y = top; y < end; y++) Row(y); }, heavy: true);
             return Image;
         }
         public void Dispose() => Image.Dispose();

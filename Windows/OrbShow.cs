@@ -511,6 +511,6 @@ internal sealed class OrbView : Control
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Sync(); }
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); Sync(); }
     protected override void Dispose(bool disposing) { if (disposing && running) { running = false; MotionClock.Unsubscribe(tick); } base.Dispose(disposing); }
-    protected override void OnPaintBackground(PaintEventArgs e) => Backdrop.Under(e.Graphics, this, Black);
+    protected override void OnPaintBackground(PaintEventArgs e) => Backdrop.Under(e.Graphics, this, Black, straight: true);
     protected override void OnPaint(PaintEventArgs e) { if (!Hidden) Show.Paint(e.Graphics, Ms, 0, 0, new(Width / 2, Height / 2)); }
 }

@@ -248,6 +248,13 @@ internal sealed partial class Sheet
             {
                 var row = rows[rIdx];
                 StatMark(row.Label, x, curY + iconY);
+                if (row.Line)
+                {
+                    int high = Whole(row, x, curY, w, cDelta, textY, rowH);
+                    curY += high;
+                    Rect(x, curY, w, 1, rIdx == rows.Count - 1 ? Hairline : Obsidian.RowDivider);
+                    continue;
+                }
                 Txt(Obsidian.Neat(row.Label), x + 26, curY + textY, cStat - 32, 14, Soft, false, 22);
                 Txt(row.Current == "" ? "—" : row.Current, x + cStat, curY + textY, cCur, 14, row.Current == "?" ? Dim : Muted, false, 22, true, true);
                 Txt(row.Candidate == "" ? "—" : row.Candidate, x + cStat + cCur, curY + textY, cCand, 14, White, false, 22, true, true);
@@ -265,17 +272,33 @@ internal sealed partial class Sheet
             {
                 var row = rows[rIdx];
                 StatMark(row.Label, x, curY + 7);
-                Txt(Obsidian.Neat(row.Label), x + 26, curY + 4, cStat - 26, 14, Soft, false, 22);
                 Color dInk = row.Positive == true ? Good : row.Positive == false ? Bad : Dim;
-                Txt(row.Delta, x + w - cDelta, curY + 4, cDelta, 15, dInk, true, 22, true, true, foot: Foot(14, 22));
-                curY += 32;
+                if (row.Line) curY += Whole(row, x, curY, w, 58, 4, 32);
+                else
+                {
+                    Txt(Obsidian.Neat(row.Label), x + 26, curY + 4, cStat - 26, 14, Soft, false, 22);
+                    Txt(row.Delta, x + w - cDelta, curY + 4, cDelta, 15, dInk, true, 22, true, true, foot: Foot(14, 22));
+                    curY += 32;
+                }
                 if (rIdx < rows.Count - 1) Rect(x, curY, w, 1, Obsidian.RowDivider);
             }
         }
         return curY;
     }
+    // A line of the item in one row of the table, on as many lines as it needs. Returns the height of the row.
+    int Whole(Obsidian.DeltaRow row, int x, int y, int w, int right, int textY, int rowH)
+    {
+        int room = w - 26 - right - 8, tall = TextHeight(row.Label, room, 14);
+        Txt(row.Delta, x + w - right, y + textY, right, 14, Dim, true, 22, true, true, foot: Foot(14, 22));
+        if (tall <= 24) { Txt(row.Label, x + 26, y + textY, room, 14, Soft, false, 22); return rowH; }
+        Say(row.Label);
+        WrappedSemantic(row.Label, 14, new Rectangle(Px(x + 26), Px(y + textY + 1), Px(room), Px(tall + 4)), Soft, null);
+        return Math.Max(rowH, tall + 2 * textY + 2);
+    }
     #if VERIFY_UI
     internal readonly List<string> Painted = [];
+    // The same with the plain texts of tables and rows.
+    internal readonly List<string> Every = [];
     internal readonly List<Rectangle> Frames = [];
     #endif
     // A short sum of what the page says and of the controls on it. Two pages with the same sum look the same.
@@ -284,7 +307,7 @@ internal sealed partial class Sheet
     {
         Sum = HashCode.Combine(Sum, text);
         #if VERIFY_UI
-        Painted.Add(text);
+        Painted.Add(text); Every.Add(text);
         #endif
     }
     #if VERIFY_UI

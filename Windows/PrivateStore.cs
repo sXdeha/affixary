@@ -33,6 +33,16 @@ internal sealed class PrivateStore(string folder){
             SafeFile.Write(file,data);
         }finally{CryptographicOperations.ZeroMemory(raw);}
     }
+    // The first use of the encryption loads a library of Windows. Nothing is written.
+    internal static void Warm(Pending[] items){
+        byte[] raw=JsonSerializer.SerializeToUtf8Bytes(items);
+        _=ProtectedData.Protect(raw,Salt("warm"),DataProtectionScope.CurrentUser);
+    }
+    // How a record looks from outside. Whoever changes or removes it changes this too.
+    public (long Length,DateTime At) Stamp(string name){
+        var file=new FileInfo(Path.Combine(folder,name+".dat"));
+        return file.Exists?(file.Length,file.LastWriteTimeUtc):default;
+    }
     // What cannot be read any more is kept under another name, so it stands in nobody's way.
     public bool SetAside(string name){
         string file=Path.Combine(folder,name+".dat");
@@ -70,6 +80,35 @@ internal sealed partial class Session {
     readonly Dictionary<string,PrivateStore.Pending[]> unsaved=[];
     PrivateStore.Pending[] Snapshot()=>[..Queue.Active.Concat(Queue.Waiting).Select(i=>new PrivateStore.Pending(i.Raw,i.Vendor))];
     void KeepWaiting(){if(!queueUnavailable)unsaved[QueueFile]=Snapshot();}
+    // The disk works beside the interface, so no card waits for it. Checkpoint says whether the list stands there, and nothing is sent before.
+    // The question that follows a copy finds the same list and does not write it again.
+    sealed record Journal(string File,PrivateStore.Pending[] Items,Task<(long,DateTime)> Work);
+    Journal? journal;
+    void Jot(){
+        if(!Api || queueUnavailable)return;
+        string file=QueueFile;var items=Snapshot();
+        if(journal is {} other && other.File!=file)Settle();
+        var before=journal?.File==file?journal.Work:null;
+        if(before==null || !journal!.Items.SequenceEqual(items) || before.IsCompleted && !(before.IsCompletedSuccessfully && before.Result==vault.Stamp(file)))
+            journal=new(file,items,Task.Run(async()=>{
+                // One after the other. What an older list met on its way does not matter to the newer one.
+                if(before!=null)await Task.WhenAny(before);
+                vault.Write<PrivateStore.Pending[]>(file,items.Length==0?null:items);return vault.Stamp(file);
+            }));
+        unsaved.Remove(file);
+    }
+    // Nobody waits for the disk while a card comes in. A list that does not reach it is told as soon as that is known.
+    async Task Follow(){
+        if(journal is not {} mine)return;
+        if(!mine.Work.IsCompleted)await Task.WhenAny(mine.Work);
+        if(closing || !ReferenceEquals(journal,mine))return;
+        if(Settle())WriteLate();else Unkept();
+    }
+    bool Settle(){
+        if(journal is not {} last)return true;
+        try{last.Work.GetAwaiter().GetResult();return true;}
+        catch(Exception ex) when(PrivateStore.StorageError(ex)){journal=null;unsaved[last.File]=last.Items;return false;}
+    }
     // The list of a character that is not in use any more has no other moment to reach the disk.
     void WriteLate(){
         foreach(var (file,items) in unsaved.ToArray())
@@ -77,6 +116,7 @@ internal sealed partial class Session {
             catch(Exception ex) when(PrivateStore.StorageError(ex)){ }
     }
     internal void LoadRoute(){
+        Settle();
         queueUnavailable=false;
         credentials=Api?GetCredential(Service.Id):null;
         if(credentials!=null && (!Provider.ModelOk(credentials.Model)||!Provider.KeyOk(credentials.Secret)))credentials=null;
@@ -108,12 +148,11 @@ internal sealed partial class Session {
     #endif
     bool Checkpoint(){
         if(!Api)return true;
-        if(!queueUnavailable)try{
-            var items=Snapshot();
-            vault.Write<PrivateStore.Pending[]>(QueueFile,items.Length==0?null:items);
-            unsaved.Remove(QueueFile);WriteLate();
-            return true;
-        }catch(Exception ex) when(PrivateStore.StorageError(ex)){KeepWaiting();}
-        Queue.PauseAfterSleep(false);Failure(Words.JournalError);Status(Words.JournalError,true,true);return false;
+        if(!queueUnavailable){
+            Jot();
+            if(Settle()){WriteLate();return true;}
+        }
+        Unkept();return false;
     }
+    void Unkept(){Queue.PauseAfterSleep(false);Failure(Words.JournalError);Status(Words.JournalError,true,true);}
 }

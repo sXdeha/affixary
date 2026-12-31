@@ -164,7 +164,7 @@ internal sealed partial class Home
     }
     ActionButton? updateRow;
 
-    protected override void OnActivated(EventArgs e) { base.OnActivated(e); app.LookForUpdate(Environment.TickCount64); }
+    protected override void OnActivated(EventArgs e) { base.OnActivated(e); Sighted(); app.LookForUpdate(Environment.TickCount64); }
 
     void LabelUpdate(ActionButton? b)
     {

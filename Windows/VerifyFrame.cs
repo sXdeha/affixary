@@ -54,6 +54,21 @@ internal static class VerifyFrame
                 bool same = true; for (int y = 0; y < 40; y += 3) for (int x = 0; x < 60; x += 3) same &= calm.GetPixel(x, y) == busy.GetPixel(x, y);
                 check(same, "only the printed page loses its light " + where);
             }
+            // Laid straight on a window the light is the same picture as the drawn one, past its end and in one part of it too.
+            {
+                Bitmap Lit(bool straight, Rectangle? part)
+                {
+                    var face = new Bitmap(home.ClientSize.Width + 160, home.ClientSize.Height + 120, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+                    using var g = Graphics.FromImage(face); g.Clear(Color.Crimson); IntPtr dc = g.GetHdc();
+                    try { using var on = Graphics.FromHdc(dc); if (part is { } p) on.SetClip(p); home.Light!.Paint(on, new(-80, -60), straight: straight); } finally { g.ReleaseHdc(dc); }
+                    return face;
+                }
+                foreach (var part in new Rectangle?[] { null, new(33, 41, 300, 170) })
+                {
+                    using var drawn = Lit(false, part); using var laid = Lit(true, part);
+                    check(VerifyLooks.Same(drawn, laid), $"the light laid straight is the drawn one {where} {(part == null ? "whole" : "in one part")}");
+                }
+            }
             glide.To(130, 0);
             var lens = glide.Bounds;
             using (var shown = glide.TestFrame()) using (var real = home.TestStage.Shoot(host, lens, home.Light, live: false, tall: true))

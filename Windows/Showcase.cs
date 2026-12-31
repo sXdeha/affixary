@@ -250,6 +250,8 @@ internal static class Showcase
         {
             using var app = Make(dir);
             Fill(app, dir); app.TestReviews();
+            // The same pages in the other letters: LENS_FACE=sans
+            if (Environment.GetEnvironmentVariable("LENS_FACE") is { Length: > 0 } letters) app.S.Face = letters;
             Obsidian.Dress(app.S);
             app.Replies.AddRange(Replies()); app.AnswerText = "GPT  /  Storm Trail  /  Demo";
             var cuts = new List<string>();
@@ -309,7 +311,10 @@ internal static class Showcase
                     _ = view.Handle; layout();
                     var found = view.Controls.OfType<Sheet>().FirstOrDefault() ?? view.Controls[0].Controls.OfType<Sheet>().First();
                     var parent = found.Parent!; parent.Controls.Remove(found); found.CreateControl();
-                    using (var shot = new Bitmap(found.Width, found.Height)) { found.DrawToBitmap(shot, found.ClientRectangle); shot.Save(Path.Combine(folder, name + ".png"), ImageFormat.Png); }
+                    using (var shot = new Bitmap(found.Width, found.Height)) { found.DrawToBitmap(shot, found.ClientRectangle); shot.Save(Path.Combine(folder, name + ".png"), ImageFormat.Png);
+                        // Letters on the last two lines of the picture have lost their tails.
+                        int low = 0; for (int x = 0; x < shot.Width; x++) for (int up = 1; up <= 2; up++) if (shot.GetPixel(x, shot.Height - up).G > 80) low++;
+                        if (low > 4) cuts.Add(name + "  |  the last line is cut below"); }
                     Theme.CutLabels(found); Look(name); Edges(name, found); parent.Controls.Add(found);
                 }
             }
@@ -331,7 +336,13 @@ internal static class Showcase
                 foreach (var (name, page, tab, high) in new[] { ("home", 0, 0, 0), ("build", 7, 0, 0), ("skills", 12, 0, 0), ("guide", 13, 0, 0), ("gaps", 5, 0, 1000), ("person", 3, 0, 0), ("slot", 1, 0, 0), ("history", 8, 0, 0), ("changes", 8, 1, 0), ("session", 9, 0, 0),
                     ("set0", 4, 0, 0), ("set1", 4, 1, 0), ("set2", 4, 2, 0), ("set3", 4, 3, 0), ("set4", 4, 4, 0), ("set5", 4, 5, 0), ("health", 10, 0, 0) }) Page(tag + name, page, tab, w, high > 0 ? high : h, dpi);
             }
-            void Speak(string language) { app.S.UiLanguage = app.S.ReplyLanguage = language; Words.Apply(app.S); }
+            // As the settings do it, so what the application has said until then follows.
+            void Speak(string language) { app.S.UiLanguage = app.S.ReplyLanguage = language; app.LocaleChanged(); }
+            // The pages of a large window: LENS_WIDE=1920x1040
+            if (Environment.GetEnvironmentVariable("LENS_WIDE") is { Length: > 0 } size)
+            {
+                Speak("tr"); var to = size.Split('x').Select(int.Parse).ToArray(); Set("wide-", to[0], to[1], to.Length > 2 ? to[2] : 96); return;
+            }
             // Every page in every size of Windows, only measured.
             if (fit != "")
             {

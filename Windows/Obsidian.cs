@@ -252,7 +252,8 @@ internal static class Obsidian
     }
 
     // 13. Stat Delta System — Category classification & structured row parsing
-    public sealed record DeltaRow(string Label, string Current, string Candidate, string Delta, bool? Positive, Color Category);
+    // Line: the label is a whole line of the item, so it may take more than one line of the table.
+    public sealed record DeltaRow(string Label, string Current, string Candidate, string Delta, bool? Positive, Color Category) { public bool Line { get; init; } }
 
     public static Color StatCategoryColor(string key)
     {
@@ -339,6 +340,19 @@ internal static class Obsidian
                 rows.Add(new(Words.OtherEffects, "", "", string.Join("  ", counts.Select(c => c.Delta)), counts.Length == 1 ? counts[0].Positive : null, StatCategoryColor("")));
             return rows;
         }
+    }
+
+    // How many effects differ says nothing. A fresh card knows both items, so the lines stand there themselves.
+    internal static List<DeltaRow> Told(List<DeltaRow> rows, Profile p, LootReply r, Item? item, string slot, int most = 4)
+    {
+        int at = rows.FindIndex(x => x.Label == Words.OtherEffects);
+        if (at < 0 || r.Archive != null || r.With != null || item == null || slot == "" || ItemFacts.Untold(p, item, slot) is not { Length: > 0 } lines) return rows;
+        rows.RemoveAt(at);
+        // One line more is no longer than the row that would count it.
+        if (lines.Length == most + 1) most++;
+        rows.AddRange(lines.Take(most).Select(x => new DeltaRow(x.Line, "", "", Words.EffectWord(x.New), null, StatCategoryColor(x.Line)) { Line = true }));
+        if (lines.Length > most) rows.Add(new(Words.OtherEffects, "", "", "+" + (lines.Length - most), null, StatCategoryColor("")));
+        return rows;
     }
 
     internal const string AllElements = "All Elemental Resistances", AllAttributes = "All Attributes";

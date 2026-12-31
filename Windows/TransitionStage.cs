@@ -54,8 +54,8 @@ internal sealed partial class TransitionStage : Control
     Canvas Plain()
     {
         if (orb == null) return frame!.Clone();
-        if (held) return (bare ?? frame!).Clone();
-        Compose(reached, false);
+        if (held && !leaving) return (bare ?? frame!).Clone();
+        if (held) Go(reached); else Compose(reached, false);
         return frame!.Clone();
     }
     // Shares one timeline with the menu bar and the dock. The value is the progress of the light.
@@ -106,7 +106,7 @@ internal sealed partial class TransitionStage : Control
             if (!bar && page.Controls.Count == 1 && page.Controls[0] is var sheet && (tall || sheet.Height <= region.Height * 3 / 2))
             {
                 var at = sheet.Bounds; at.Offset(page.Left - region.X, page.Top - region.Y);
-                shot.Print(sheet, at.Location);
+                shot.Print(sheet, at.Location, laid: true);
                 int end = page.Bottom - region.Y;
                 if (at.Bottom > end && end < region.Height)
                 {
@@ -173,6 +173,23 @@ internal sealed partial class TransitionStage : Control
         else BringToFront();
     }
     bool held;
+    // The old page may begin to go while the next one is still being made, so something moves with the first frame after a press.
+    // The change takes it over from where it is then.
+    bool leaving;
+    float lead;
+    internal float Lead => held && leaving ? (float)time.Ms : 0;
+    internal Canvas? Floor => held && leaving ? ground : null;
+    internal void SetOff(Canvas empty, int aside, bool fast)
+    {
+        if (!held || leaving || frame == null || empty.W != frame.W || empty.H != frame.H) { empty.Dispose(); return; }
+        if (bare == null) { bare = frame; frame = bare.Clone(); time.Reset(); MotionClock.Subscribe(tickHandler); }
+        ground = empty; drift = aside; clears = fast ? Telling.Clear : Out; leaving = true;
+    }
+    void Go(float ms)
+    {
+        float clear = Obsidian.Ease(Math.Min(1, ms / clears)); int stay = 256 - (int)(256 * clear), lean = (int)Math.Round(drift * clear);
+        Rows.Share(0, frame!.H, frame.W, (top, end) => Leaving(bare!, top, end, stay, lean, 0));
+    }
     // A part of the new page that goes on moving while the page arrives. It is drawn into the new picture before every step.
     internal sealed class Alive(Rectangle area, Canvas picture, Action<Graphics> paint)
     {
@@ -190,10 +207,13 @@ internal sealed partial class TransitionStage : Control
     Alive? alive;
     internal void Start(Rectangle region, Canvas? before, Canvas after, Canvas empty, IEnumerable<Beat> parts, bool soft, Telling? news = null, (OrbShow Show, float Ms)? act = null, Alive? moving = null)
     {
+        lead = Lead; bool follows = lead > 0; int aside = drift; float gone = clears;
+        Canvas? made = null;
         if (held && before == null)
         {
-            if (bare != null) { frame?.Dispose(); MotionClock.Unsubscribe(tickHandler); }
-            before = bare ?? frame; frame = bare = null; orb = null; held = active = false;
+            if (bare != null) { made = frame; MotionClock.Unsubscribe(tickHandler); }
+            if (ground != empty) ground?.Dispose();
+            before = bare ?? frame; frame = bare = null; orb = null; held = leaving = active = false;
         }
         else Stop(keep: true);
         from = before; to = after; ground = empty; alive = moving;
@@ -206,9 +226,11 @@ internal sealed partial class TransitionStage : Control
         drift = reduced ? 0 : -beats.Where(b => !b.Still).Select(b => b.Dx).DefaultIfEmpty(0).Max(Math.Abs) * Math.Sign(beats.Sum(b => b.Dx)) / 2;
         total = reduced ? Soft : beats.All(b => b.Still) && told == null ? Soft : Math.Max(beats.Where(b => !b.Still).Select(b => b.Delay).DefaultIfEmpty(0).Max() + Part, told?.Length ?? 0);
         if (orb != null) total = Math.Max(total, orb.Length - orbFrom);
-        frame = new Canvas(region.Width, region.Height);
+        if (follows) (drift, clears) = (aside, gone);
+        if (made != null && (made.W != region.Width || made.H != region.Height)) { made.Dispose(); made = null; }
+        frame = made ?? new Canvas(region.Width, region.Height, raw: true);
         Bounds = region;
-        time.Reset();
+        if (follows) time.Restart(); else time.Reset();
         active = true;
         Compose(0);
         Visible = true;
@@ -226,18 +248,22 @@ internal sealed partial class TransitionStage : Control
         if (held)
         {
             if (bare == null || frame == null) return;
-            frame.CopyFrom(bare); DrawOrb(ms); Invalidate();
+            if (leaving) Go(ms); else frame.CopyFrom(bare);
+            DrawOrb(ms); Invalidate();
+            if (leaving) Step?.Invoke(Obsidian.Ease(Math.Min(1, ms / clears)));
             return;
         }
         if (ms >= total) { reached = ms; Stop(); return; }
+        MotionClock.Mark("compose");
         Compose(ms);
+        MotionClock.Mark("compose end");
         Invalidate();
     }
 
     void Stop(bool keep = false)
     {
         bool ran = active;
-        active = held = false;
+        active = held = leaving = false; lead = 0;
         MotionClock.Unsubscribe(tickHandler);
         if (!keep) Visible = false;
         from?.Dispose(); to?.Dispose(); ground?.Dispose(); frame?.Dispose();
@@ -253,38 +279,59 @@ internal sealed partial class TransitionStage : Control
     {
         if (from == null || to == null || ground == null || frame == null) return;
         // The old page fades into the light and leans a little toward the side it leaves by.
-        float clear = Obsidian.Ease(Math.Min(1, ms / clears));
-        int stay = 256 - (int)(256 * clear), lean = (int)Math.Round(drift * clear);
-        frame.CopyFrom(ground);
+        float clear = Obsidian.Ease(Math.Min(1, (ms + lead) / clears));
+        int stay = reduced ? 0 : 256 - (int)(256 * clear), lean = (int)Math.Round(drift * clear);
+        int fall = (int)Math.Round(sinks * FluidSpring.Ease(Math.Min(1, ms / Part)));
         alive?.Put(to);
-        if (stay > 0 && !reduced)
+        // Every processor makes its own rows from the ground up. A part that changes its size is drawn between the others, in its turn.
+        for (int done = 0, next = 0; next <= beats.Length; done = ++next)
         {
-            int a = Math.Max(0, lean), b = Math.Min(frame.W, frame.W + lean);
-            int fall = (int)Math.Round(sinks * FluidSpring.Ease(Math.Min(1, ms / Part)));
-            for (int y = Math.Max(0, fall); y < Math.Min(frame.H, frame.H + fall); y++) Canvas.Lerp(frame.Row(y)[a..b], from.Row(y - fall)[(a - lean)..(b - lean)], stay);
+            while (next < beats.Length && !Grows(beats[next], ms)) next++;
+            int first = done, last = next; bool begins = done == 0;
+            if (begins || last > first) Rows.Share(0, frame.H, frame.W, (top, end) =>
+            {
+                if (begins) Leaving(from, top, end, stay, lean, fall);
+                for (int i = first; i < last; i++) Arriving(beats[i], ms, top, end);
+            });
+            if (next < beats.Length) { var (move, alpha) = Way(beats[next], ms); Scaled(beats[next], move, alpha); }
         }
-        foreach (var b in beats)
-        {
-            if (b.Glide) { Slide(b, (int)Math.Round(b.Dy * (1 - FluidSpring.Ease(Math.Clamp(ms / Part, 0, 1))))); continue; }
-            if (b.Still) { Blend(b.Area, (int)(256 * Obsidian.Ease(Math.Min(1, ms / Soft)))); continue; }
-            float u = Math.Clamp((ms - b.Delay) / Part, 0, 1);
-            if (u <= 0) continue;
-            float move = FluidSpring.Ease(u), alpha = FluidSpring.Ease(Math.Min(1, u * 1.3f));
-            // On the sky only what stands on it moves, the picture behind it stays where it is.
-            if (b.Scale != 1 && move < .995f) Scaled(b, move, alpha);
-            else Shifted(b, (int)Math.Round(b.Dx * (1 - move)), (int)Math.Round(b.Dy * (1 - move)), (int)(256 * alpha));
-        }
+        MotionClock.Mark("told");
         told?.Draw(frame, ms);
+        MotionClock.Mark("told end");
         if (!full) return;
+        MotionClock.Mark("orb");
         DrawOrb(ms);
+        MotionClock.Mark("orb end");
         Step?.Invoke(reduced ? Obsidian.Ease(Math.Min(1, ms / Soft)) : clear);
     }
 
+    // How far a part has come and how much of it can be seen.
+    static (float Move, float Alpha) Way(Beat b, float ms) { float u = Math.Clamp((ms - b.Delay) / Part, 0, 1); return (FluidSpring.Ease(u), FluidSpring.Ease(Math.Min(1, u * 1.3f))); }
+    static bool Grows(Beat b, float ms) => !b.Glide && !b.Still && b.Scale != 1 && ms > b.Delay && Way(b, ms).Move < .995f;
+    // The rows of the frame from top up to end, without what comes in: the light, and on it what is left of the old page.
+    void Leaving(Canvas old, int top, int end, int stay, int lean, int fall)
+    {
+        int a = Math.Max(0, lean), b = Math.Min(frame!.W, frame.W + lean);
+        for (int y = top; y < end; y++)
+        {
+            ground!.Row(y).CopyTo(frame.Row(y));
+            if (stay > 0 && y >= fall && y - fall < frame.H) Canvas.Lerp(frame.Row(y)[a..b], old.Row(y - fall)[(a - lean)..(b - lean)], stay);
+        }
+    }
+    void Arriving(Beat b, float ms, int top, int end)
+    {
+        if (b.Glide) { Slide(b, (int)Math.Round(b.Dy * (1 - FluidSpring.Ease(Math.Clamp(ms / Part, 0, 1)))), top, end); return; }
+        if (b.Still) { Blend(b.Area, (int)(256 * Obsidian.Ease(Math.Min(1, ms / Soft))), top, end); return; }
+        if (ms <= b.Delay) return;
+        var (move, alpha) = Way(b, ms);
+        Shifted(b, (int)Math.Round(b.Dx * (1 - move)), (int)Math.Round(b.Dy * (1 - move)), (int)(256 * alpha), top, end);
+    }
+
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
-    void Blend(Rectangle area, int weight)
+    void Blend(Rectangle area, int weight, int top, int end)
     {
         area.Intersect(new(0, 0, to!.W, to.H));
-        for (int y = area.Top; y < area.Bottom; y++)
+        for (int y = Math.Max(top, area.Top); y < Math.Min(end, area.Bottom); y++)
         {
             var row = frame!.Row(y)[area.Left..area.Right];
             from!.Row(y)[area.Left..area.Right].CopyTo(row);
@@ -293,28 +340,26 @@ internal sealed partial class TransitionStage : Control
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
-    void Shifted(Beat b, int dx, int dy, int weight)
+    void Shifted(Beat b, int dx, int dy, int weight, int top, int end)
     {
         var src = Rectangle.Intersect(b.Area, new(0, 0, to!.W, to.H));
         int x0 = Math.Max(0, src.X + dx), x1 = Math.Min(frame!.W, src.Right + dx);
         if (x1 <= x0) return;
-        for (int y = src.Y; y < src.Bottom; y++)
+        for (int at = Math.Max(top, src.Y + dy); at < Math.Min(end, src.Bottom + dy); at++)
         {
-            int ty = y + dy;
-            if (ty < 0 || ty >= frame.H) continue;
+            int y = at - dy;
             // From further away the light of the line would be seen as a strip. Only what stands in it goes along.
-            if (Math.Abs(dy) > 16) Canvas.Stand(frame.Row(ty)[x0..x1], ground!.Row(ty)[x0..x1], to.Row(y)[(x0 - dx)..(x1 - dx)], ground.Row(y)[(x0 - dx)..(x1 - dx)], weight);
-            else Canvas.Lerp(frame.Row(ty)[x0..x1], to.Row(y)[(x0 - dx)..(x1 - dx)], weight);
+            if (Math.Abs(dy) > 16) Canvas.Stand(frame.Row(at)[x0..x1], ground!.Row(at)[x0..x1], to.Row(y)[(x0 - dx)..(x1 - dx)], ground.Row(y)[(x0 - dx)..(x1 - dx)], weight);
+            else Canvas.Lerp(frame.Row(at)[x0..x1], to.Row(y)[(x0 - dx)..(x1 - dx)], weight);
         }
     }
-    void Slide(Beat b, int dy)
+    void Slide(Beat b, int dy, int top, int end)
     {
         var src = Rectangle.Intersect(b.Area, new(0, 0, to!.W, to.H));
-        for (int y = src.Y; y < src.Bottom; y++)
+        for (int at = Math.Max(top, src.Y + dy); at < Math.Min(end, src.Bottom + dy); at++)
         {
-            int at = y + dy;
-            if (at < 0 || at >= frame!.H) continue;
-            Canvas.Stand(frame.Row(at)[src.X..src.Right], ground!.Row(at)[src.X..src.Right], to.Row(y)[src.X..src.Right], ground.Row(y)[src.X..src.Right], 256);
+            int y = at - dy;
+            Canvas.Stand(frame!.Row(at)[src.X..src.Right], ground!.Row(at)[src.X..src.Right], to.Row(y)[src.X..src.Right], ground.Row(y)[src.X..src.Right], 256);
         }
     }
     void Scaled(Beat b, float move, float alpha)
@@ -332,11 +377,11 @@ internal sealed partial class TransitionStage : Control
     }
 
     // The dock floats above the page. It asks for the part of the running change behind it.
-    internal bool PaintBehind(Graphics g, Rectangle area)
+    internal bool PaintBehind(Canvas into, Rectangle area, Rectangle part)
     {
         if (!active || frame == null || !Bounds.IntersectsWith(area)) return false;
-        if (Left > area.Left || Right < area.Right) g.Clear(Obsidian.Void);
-        g.DrawImageUnscaled(frame.Image, Left - area.X, Top - area.Y);
+        if (Left > area.Left + part.Left || Right < area.Left + part.Right || Bottom < area.Top + part.Bottom) into.Clear(part);
+        into.Take(frame, new(Left - area.X, Top - area.Y), part);
         return true;
     }
 
@@ -346,6 +391,8 @@ internal sealed partial class TransitionStage : Control
     internal void TestStep(float ms) => Compose(ms);
     internal bool Tells => told != null;
     internal void TestHold() => MotionClock.Unsubscribe(tickHandler);
+    internal void TestGoOn() => MotionClock.Subscribe(tickHandler);
+    internal float TestLead => lead;
     internal void TestResume() { time.Reset(); MotionClock.Subscribe(tickHandler); }
     internal Bitmap? TestGoal()
     {

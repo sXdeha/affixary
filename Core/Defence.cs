@@ -26,7 +26,7 @@ public sealed record Defence(string Key,double Before,double After,double Was,do
     internal static readonly string[] Keys=["Evasion","Armour"];
     // An unread line that may change a rating or how it works. Breaking the Armour of an enemy is no defence.
     static readonly Regex Unsure=new(@"\b(?:Evasion|Armour|Deflect\w*|Evade\w*|equipped|bonus(?:es)?|modifiers?|doubled?|effects?|passives?|socketed|instead|converted?)\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
-    static bool Clear(Item i)=>!i.Unidentified && !i.Unknown.Any(l=>!Rules.Plain(Reader.Clean(l)) && Unsure.IsMatch(l) && !Regex.IsMatch(l,@"\bBreaks?\b|\bBroken\b",RegexOptions.IgnoreCase) && Inherent.Of(l)=="");
+    static bool Clear(Item i)=>!i.Unidentified && !i.Unknown.Any(l=>!Rules.Plain(Reader.Clean(l)) && Unsure.IsMatch(GameLines.Told(Reader.Clean(l))) && !Regex.IsMatch(l,@"\bBreaks?\b|\bBroken\b",RegexOptions.IgnoreCase) && Inherent.Of(l)=="");
 
     // What the gear gives before any passive. Null when a slot is not known.
     static (double Flat,double More)? Gear(Profile p,string key){

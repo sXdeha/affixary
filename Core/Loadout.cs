@@ -103,12 +103,6 @@ internal static class Loadout {
             Words.TogetherHasExcludingItsOwn(only.Who[0],only.Left,ChatDraft.StatName(only.Key),only.Need);
         if(halts.Count>0)return Words.WornTogether+Words.Halted(halts,0);
         // Unreadable rows with a loss were already held one by one. Known differences still add up.
-        foreach(string key in Item.Res){
-            if(!ResistanceRisk.Known(p,key))continue;
-            int total=p.Totals[key];
-            int after=(int)Math.Floor(total+Change(key));
-            if(ResistanceRisk.Loses(p,key,total,after,!firm) && !ResistanceRisk.Shifted(p,key,Change,true))return ResistanceRisk.Describe(p,key,total,after,true,!firm);
-        }
-        return null;
+        return ResistanceRisk.Gaps(p,Change,!firm,together:true) is {Count:>0} gaps?ResistanceRisk.Tell(p,gaps,true,!firm):null;
     }
 }

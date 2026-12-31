@@ -34,6 +34,9 @@ static class ToolTests {
             }
         }
         check(told>=70 && agreed>=60 && wrong==0,$"looked up tiers agree with the game ({agreed} of {told}, {wrong} wrong)");
+        // 1.0.1.2 moved the rolls of five modifiers. 13% was Tier 5 and is Tier 6 now, 21% is the same one in both.
+        ModTier[] Ringed(int roll)=>ModTiers.Of(Reader.Parse($"Item Class: Rings\nRarity: Rare\nA\nGold Ring\n--------\nItem Level: 82\n--------\n{roll}% increased Lightning Damage"));
+        check(Ringed(13).Length==0 && Ringed(18).Length==0 && Ringed(21) is [{Tier:4,Of:6}] && Ringed(37) is [{Tier:1}],"a roll that a patch moved to another tier has no certain one");
         Item Ring(string mods,string rarity="Rare",string more="")=>Reader.Parse($"Item Class: Rings\nRarity: {rarity}\nA\nGold Ring\n--------\n{more}Item Level: 82\n--------\n{mods}");
         var good=ModTiers.Of(Ring("+44% to Fire Resistance\n+3% to Cold Resistance (implicit)\n+9 to Strength"));
         check(good.Length==2 && good[0] is {Tier:1,Strong:true,Of:8} && !good[1].Strong,"a top roll is strong, an implicit has no tier");

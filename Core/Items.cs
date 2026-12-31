@@ -127,7 +127,7 @@ public static class Reader
         var i=new Item {Raw=raw, Name=lines[2], Base=lines[stop-1], Kind=kind,Rarity=lines[1][8..].Trim()};
         if(i.Rarity is not ("Normal" or "Magic" or "Rare" or "Unique") || i.Name.Length>110 || i.Base.Length>110) throw Bad();
         var (story,ends)=i.Rarity=="Unique"?Story(lines):(lines.Length,lines.Length);
-        double raised=0;
+        double raised=0;bool slotted=false;
         for(int at=stop+1;at<lines.Length;at++)
         {
             string line=lines[at];
@@ -149,6 +149,8 @@ public static class Reader
             string l=Clean(line);
             if(l is "Corrupted" or "Twice Corrupted"){i.Corrupt=true;continue;}
             if(l is "Sanctified" or "Unmodifiable"){i.Final=true;continue;}
+            // It shows what the next currency would do and changes nothing on the item.
+            if(l=="Hinekora's Lock")continue;
             if(l=="Unidentified" || Rx(l,@"^Unidentified \(Tier \d{1,2}\)$").Success){i.Unidentified=true;continue;}
             if(l is "Requirements:" or "Requires:" or "Mirrored" or "Split" or "Fractured Item")continue;
             if(l.StartsWith("Note:",StringComparison.OrdinalIgnoreCase) || l.StartsWith("Reload Time:",StringComparison.OrdinalIgnoreCase))continue;
@@ -156,12 +158,12 @@ public static class Reader
             if(l.StartsWith("Grants Skill: ")){i.Grants.Add(l);continue;}
             if(l.StartsWith("Sockets:")){ i.Sockets=l[8..].Split([' ','-'],StringSplitOptions.RemoveEmptyEntries).Length;continue; }
             if(l.StartsWith("Requires: ")||l.StartsWith("Requirements: ")){
-                foreach(string piece in line[(line.IndexOf(':')+1)..].Split(',',StringSplitOptions.TrimEntries))
+                foreach(string piece in Whole(line)[(line.IndexOf(':')+1)..].Split(',',StringSplitOptions.TrimEntries))
                     if(!Requirement(i,Clean(piece),Lacks(piece))) i.Unknown.Add(Clean(piece));
                 continue;
             }
             if(i.Weapon && line.StartsWith("Elemental Damage: ",StringComparison.OrdinalIgnoreCase)){
-                foreach(var part in line[(line.IndexOf(':')+1)..].Split(',',StringSplitOptions.TrimEntries)){
+                foreach(var part in Whole(line)[(line.IndexOf(':')+1)..].Split(',',StringSplitOptions.TrimEntries)){
                     var roll=Rx(part,@"^(\d{1,6})\s*[-–]\s*(\d{1,6})(?:\s*\((fire|cold|lightning)\))?(?:\s*\(augmented\))?$");
                     if(!roll.Success || N(roll.Groups[1].Value)>N(roll.Groups[2].Value))throw Bad();
                     string type=Item.Types.FirstOrDefault(t=>t.Equals(roll.Groups[3].Value,StringComparison.OrdinalIgnoreCase))??"Elemental";
@@ -192,12 +194,16 @@ public static class Reader
                 }
                 continue;
             }
+            // What the belt gives in all, its own modifiers included.
+            m=Rx(l,@"^Charm Slots: (\d)$");
+            if(m.Success){if(slotted)throw Bad();slotted=true;i.Add("Charm slots",N(m.Groups[1].Value));continue;}
             // A catalyst names the modifiers it raises.
             m=Rx(l,@"^Quality(?: \([A-Za-z ]+\))?: \+?(\d{1,3})%(?: \([A-Za-z ]+\))?$");
             if(m.Success){i.Quality=N(m.Groups[1].Value);continue;}
             // The detailed view shows such a modifier without the part the catalyst adds. Only the line above it tells how much that is.
             if(raised>0 && !line.EndsWith(Fixed,StringComparison.Ordinal))l=Raise(l,raised);
             i.Lines.Add(l);
+            if(slotted && CharmSlots(l).Success)continue;
             if(!Mod(i,l)) i.Unknown.Add(line);
         }
         if(i.Ilvl is <1 or >100 || i.Level>100 || i["APS"]>20 || i.Sockets>12 || i.Quality>100)throw Bad();
@@ -220,7 +226,7 @@ public static class Reader
         // The game cuts, it does not round.
         return (parts?Math.Floor(value*100+1e-6)/100:Math.Floor(value+1e-6)).ToString("0.##",CultureInfo.InvariantCulture);
     });
-    static readonly string[] States=["Corrupted","Twice Corrupted","Mirrored","Sanctified","Unmodifiable","Split","Fractured Item"];
+    static readonly string[] States=["Corrupted","Twice Corrupted","Mirrored","Sanctified","Unmodifiable","Split","Fractured Item","Hinekora's Lock"];
     // Where the story of a Unique stands: its last section, below another one with modifiers. In the detailed view every modifier has a line above it.
     // Otherwise a line that is known or holds a number is a modifier, and the section is read like any other.
     static (int From,int To) Story(string[] lines){
@@ -241,8 +247,13 @@ public static class Reader
         }
         return nothing;
     }
+    // The game writes 1,043 on a weapon. In a list a space follows the comma.
+    static readonly Regex Thousands=new(@"(?<=\d),(?=\d{3}(?!\d))",RegexOptions.CultureInvariant);
+    static string Whole(string line)=>line.Contains(',')?Thousands.Replace(line,""):line;
+    static Match CharmSlots(string l)=>Rx(l,@"^(?:Has )?\+?(\d) Charm Slots?$");
     internal static string Clean(string line){
         if(line.EndsWith(Fixed,StringComparison.Ordinal))line=line[..^Fixed.Length];
+        line=Whole(line);
         string l=Regex.Replace(line,@"\((?:augmented|implicit|rune|added rune|enchant|crafted|corrupted|fractured|desecrated|sanctified|mirrored|unmet|fire|cold|lightning|chaos|physical|[+-]?\d+(?:\.\d+)?\s*[-–]\s*[+-]?\d+(?:\.\d+)?)\)","",RegexOptions.IgnoreCase).Trim();
         // A removed marker leaves two spaces, as in "36 (augmented) Dex".
         while(l.Contains("  "))l=l.Replace("  "," ");
@@ -372,8 +383,9 @@ public static class Reader
         if(m.Success){
             i.Add((m.Groups[3].Success?m.Groups[3]:m.Groups[4]).Value.ToLowerInvariant()+" %",(m.Groups[3].Success?1:-1)*Sign(m)*N(m.Groups[1].Value));return true;
         }
-        m=Rx(l,@"^Has (\d) Charm Slots?$");
-        if(m.Success){i.Add("Charm slots",N(m.Groups[1].Value));return true;}
+        // Away from a belt, a Unique takes the Charms away again in the next line.
+        m=CharmSlots(l);
+        if(m.Success && (i.Kind=="Belt" || l.StartsWith("Has ",StringComparison.OrdinalIgnoreCase) && !l.Contains('+'))){i.Add("Charm slots",N(m.Groups[1].Value));return true;}
         m=Rx(l,@"^Gain (\d{1,3})% of Damage as Extra Chaos Damage$");
         if(m.Success){i.Add("Extra chaos %",N(m.Groups[1].Value));return true;}
         return CasterMods.Read(i,l);

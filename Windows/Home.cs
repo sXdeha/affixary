@@ -210,7 +210,7 @@ internal sealed partial class Home : Form
             !body.Controls.OfType<ActionButton>().Any(b => b.Text == Words.Advanced),
             "gear opens General category with six tabs in one bar and no legacy Advanced tab");
         Find(Words.SettingsCatOverlay).Exercise();
-        check(SettingsCategory == 2 && body.Controls.OfType<PictureBox>().Single().Image != null && !body.Controls.OfType<ObsidianCheck>().Any() &&
+        check(SettingsCategory == 2 && body.Controls.OfType<CrossfadePreviewBox>().Single().TestWide > 100 && !body.Controls.OfType<ObsidianCheck>().Any() &&
             body.Controls.OfType<ObsidianSwitch>().Any(s => s.AccessibleName == Words.Display),
             "Overlay tab shows the compact preview and switches");
         bool original = S.ShowOverlay;
@@ -522,7 +522,7 @@ internal sealed partial class Home : Form
         if (body == null || body.IsDisposed || !body.IsHandleCreated || over.Height <= 0) return;
         over.Offset(dock.Location);
         strip = TransitionStage.Ground(over, Light);
-        strip.Print(body, new(host.Left + body.Left - over.X, host.Top + body.Top - over.Y));
+        strip.Print(body, new(host.Left + body.Left - over.X, host.Top + body.Top - over.Y), laid: true);
         using (var g = Graphics.FromImage(strip.Image))
         {
             PaintScroll(g, over.Location);
@@ -538,12 +538,16 @@ internal sealed partial class Home : Form
         var at = glass.Bounds; at.Offset(-origin.X, -origin.Y);
         var saved = g.Save(); g.SetClip(at); Light.Paint(g, origin); glass.Draw(g, at); g.Restore(saved);
     }
-    bool BehindDock(Graphics g)
+    bool BehindDock(Canvas into, Rectangle part)
     {
-        if (stage?.PaintBehind(g, dock.Bounds) == true) return true;
-        Light.Paint(g, dock.Location, true);
-        if (host.Glide is { Active: true } glide && dock.Raised != null) { glide.PaintBehind(g, dock.Location); PaintScroll(g, dock.Location); }
-        else if (strip != null) g.DrawImageUnscaled(strip.Image, 0, 0);
+        if (stage?.PaintBehind(into, dock.Bounds, part) == true) return true;
+        Light.Fill(into, dock.Location, part, true);
+        if (host.Glide is { Active: true } glide && dock.Raised != null)
+        {
+            glide.PaintBehind(into, dock.Location, part);
+            using var g = Graphics.FromImage(into.Image); g.SetClip(part); PaintScroll(g, dock.Location);
+        }
+        else if (strip != null) into.Take(strip, Point.Empty, part);
         return true;
     }
 
@@ -562,11 +566,18 @@ internal sealed partial class Home : Form
 
     // Violet behind the plans, the color of the verdict behind a verdict, almost nothing behind lists and settings.
     // Everything that stands on the light outside the page: the menu with its buttons and the three of the window.
+    // In a large window most of it lies in the dark, and nothing is painted there for a light that does not reach it.
     void Relight()
     {
-        if (nav is { IsDisposed: false }) nav.Invalidate(true);
-        if (rail is { IsDisposed: false }) rail.Invalidate(true);
-        foreach (var b in corner) b.Invalidate();
+        void Follow(Control c, Point at)
+        {
+            if (!Light.Reaches(new(at, c.Size))) return;
+            c.Invalidate();
+            foreach (Control on in c.Controls) Follow(on, new(at.X + on.Left, at.Y + on.Top));
+        }
+        if (nav is { IsDisposed: false }) Follow(nav, nav.Location);
+        if (rail is { IsDisposed: false }) Follow(rail, rail.Location);
+        foreach (var b in corner) Follow(b, b.Location);
     }
     // The line of the menu and its stone run on behind the buttons of the window.
     internal void PaintBar(Graphics g, Control over)
@@ -746,8 +757,8 @@ internal sealed partial class Home : Form
             if (Light.Blend(t)) Relight();
             // The orb on the page takes the movement over where the stage has left it.
             if (t >= 1 && stage is { IsAnimating: false, Orbit: { } turn } && !turn.Show.Leaves && body is { IsDisposed: false, Globe: { } globe }) globe.Play(turn.Show, turn.Ms);
-            // The page that has arrived also stands behind tiles that are still grown.
-            if (t >= 1) KeepStrip();
+            // The page that has arrived also stands behind tiles that are still grown. Until then they show the picture of the stage.
+            if (stage is { IsAnimating: false }) KeepStrip();
             dock.Touch();
         };
         Controls.Add(stage);
@@ -826,10 +837,15 @@ internal sealed partial class Home : Form
         if ((morph != null || flight != null) && !morphing) EndMorph();
         if (!ready || IsDisposed) return;
         if (WindowState == FormWindowState.Minimized) { missed = true; return; }
+        if (gathering > 0) { gathered = true; return; }
+        if (Covered) { Unseen(); return; }
         missed = false;
         // The page is laid out as soon as the hand on the edge rests.
         if (morph is { Pulled: true } && !morphing) return;
         if (pressing) { pageWaits = true; SyncNavigation(); return; }
+#if VERIFY_UI
+        TestBuilt++;
+#endif
         pageWaits = false; bool resized = laid != Extent || lastDpi != UiDpi; laid = Extent; lastDpi = UiDpi;
         StopSampling();
         keepForm = null;
@@ -1002,7 +1018,7 @@ internal sealed partial class Home : Form
             bool soft = kind == StageTransitionKind.SoftCrossfade;
             (List<Beat> Parts, Telling? Told) Cut(Canvas picture)
             {
-                var empty = arrivingGround = TransitionStage.Ground(region, Light);
+                var empty = stage.Floor ?? (arrivingGround = TransitionStage.Ground(region, Light));
                 var parts = PageBeats(region, kind, stageDir, news || Page == 0);
                 var told = news && !soft && ActionButton.Motion
                     ? new Telling(picture, empty, parts, new(host.Left + body.Left - region.X, host.Top + body.Top - region.Y), body.Told.Area, body.Told.Ink, [.. body.Numbers.Where(n => !known.Contains((n.Label, n.Text)))], UiDpi / 96f) : null;
@@ -1014,6 +1030,8 @@ internal sealed partial class Home : Form
                 stage.Step?.Invoke(0);
                 dock.BringToFront();
                 stageStarted = true;
+                // Another page: the one on screen begins to go right now.
+                if (kind == StageTransitionKind.PageSlide && covered && !news) stage.SetOff(TransitionStage.Ground(region, Light), -D(30) * stageDir / 2, body.Beats.Any(b => b.Value.Scale != 1));
                 bool rested = false, cast = false;
                 (List<Beat> Parts, Telling? Told)? cut = null;
                 Rectangle? filling = navFromKeyboard ? null : pendingReveal;
@@ -1021,6 +1039,7 @@ internal sealed partial class Home : Form
                 TransitionStage.Alive? alive = null;
                 arrive = _ =>
                 {
+                    double from = MotionClock.NowMs;
                     if (!rested) { rested = true; return; }
                     if (arriving == null)
                     {
@@ -1039,12 +1058,14 @@ internal sealed partial class Home : Form
                         return;
                     }
                     // Cutting the news into its letters gets a frame of its own too.
-                    if (cut == null) { cut = Cut(arriving); if (news) return; }
+                    if (cut == null) { cut = Cut(arriving); MotionClock.Mark("cut"); if (news) return; }
                     // The letters of a verdict are cast before they are needed.
-                    if (!cast) { cast = body.Globe is not { } next || Orb.Warm(next.Scene, next.R, 4); return; }
+                    if (!cast) { cast = body.Globe is not { } next || Orb.Warm(next.Scene, next.R, 4); MotionClock.Mark("cast"); if (!cast || MotionClock.NowMs - from > 1.5) return; }
                     var (parts, told) = cut.Value;
                     var picture = arriving; arriving = null;
-                    var empty = arrivingGround!; arrivingGround = null;
+                    var empty = arrivingGround ?? stage.Floor!; arrivingGround = null;
+                    // What the old page has gained is not waited for a second time.
+                    if (stage.Lead is > 0 and var led) parts = parts.ConvertAll(b => b.Still ? b : b with { Delay = Math.Max(0, b.Delay - Math.Min(led, 30)) });
                     living = null;
                     StopArrival();
                     using var stood = lit; lit = null;
@@ -1059,9 +1080,11 @@ internal sealed partial class Home : Form
                         } finally { TestSettle = MotionClock.NowMs - begun; }
                         #endif
                     }
+                    MotionClock.Mark("settled");
                     // The orb has gone on moving meanwhile, the change starts from where it is now.
                     stage.Start(region, null, picture, empty, parts, soft, told, OrbTurn(orbWas == null ? null : OrbNow(), news, true), alive);
                     // The bars start as soon as the part they stand in can be seen, so the page and the bars are one movement.
+                    MotionClock.Mark("stage started");
                     if (filling is { } bars) body.Reveal(bars, durationMs: fillMs, delayMs: alive == null ? 0 : parts.Where(b => b.Area.IntersectsWith(alive.Area)).Select(b => b.Still || b.Glide ? 40 : b.Delay + 90).DefaultIfEmpty(0).Max());
                     dock.BringToFront();
                 };

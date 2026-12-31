@@ -221,7 +221,7 @@ public static class Dominance {
     // 1 when no line is lower and one is higher, -1 when no line is higher, 0 when each has its own advantage or a line is unclear.
     // The same values count as -1, because the swap would change nothing.
     public static int Of(Item? next,Item? worn){
-        if(!Clear(next) || !Clear(worn) || next!.Kind!=worn!.Kind || !Level(next,worn))return 0;
+        if(!Clear(next) || !Clear(worn) || next!.Kind!=worn!.Kind || !Alike(next,worn) || !Level(next,worn))return 0;
         bool higher=false,lower=false;
         foreach(string key in next.Stats.Keys.Union(worn.Stats.Keys)){
             higher|=next[key]>worn[key];lower|=next[key]<worn[key];
@@ -231,15 +231,18 @@ public static class Dominance {
         return !lower && next.Sockets>=worn.Sockets?1:0;
     }
     // Better in the lines alone is not enough. What it has more of must also count for this build.
-    public static bool Wins(Profile p,Item next,string slot)=>Of(next,p.ReadSlot(slot))>0 &&
+    public static bool Wins(Profile p,Item next,string slot)=>next.Rarity!="Unique" && Of(next,p.ReadSlot(slot))>0 &&
         Compare.All(p,next).FirstOrDefault(r=>r.Slot==slot) is {Gap:>.01};
     public static bool Same(Item next,Item worn)=>Of(next,worn)==-1 && Of(worn,next)==-1;
-    static bool Clear(Item? i)=>i is {Unidentified:false} && i.Rarity!="Unique" && i.Effects.Count()==i.Unknown.Count;
+    static bool Clear(Item? i)=>i is {Unidentified:false} && i.Effects.Count()==i.Unknown.Count;
+    // 1.23.9. A Unique is compared only with another copy of itself. What makes it special is on both, only the rolls differ.
+    static bool Alike(Item a,Item b)=>a.Rarity!="Unique" && b.Rarity!="Unique" || a.Rarity==b.Rarity && a.Name==b.Name && a.Base==b.Base;
     // An effect without a stat is no difference when both items have the very same line.
     static bool Level(Item a,Item b)=>a.Effects.Order(StringComparer.Ordinal).SequenceEqual(b.Effects.Order(StringComparer.Ordinal)) && a.Grants.Order(StringComparer.Ordinal).SequenceEqual(b.Grants.Order(StringComparer.Ordinal)) &&
         // A longer or shorter reach is an advantage no line of numbers weighs.
         a.Reach==b.Reach;
-    internal static string Context(Item next,Item? worn,string slot)=>Of(next,worn) switch{
+    // The request for a Unique stays as it was measured.
+    internal static string Context(Item next,Item? worn,string slot)=>next.Rarity=="Unique"?"":Of(next,worn) switch{
         1=>$"Line by line {slot}: no line of the candidate is lower, at least one is higher.",
         -1=>Same(next,worn!)?$"Line by line {slot}: both have the same values.":$"Line by line {slot}: no line of the candidate is higher, at least one is lower.",_=>""};
 }

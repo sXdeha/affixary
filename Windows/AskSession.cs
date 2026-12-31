@@ -122,7 +122,7 @@ internal sealed partial class Session {
         AutoAsk=on;
         autoMenu.Checked=on;
         AskStatus=on?Words.ApiOn:Words.ApiOff;
-        if(on)Warm(Service.Id,Model);
+        if(on)Rehearsal.Think(Service.Id,Model);
         if(!show)return;
         if(Window?.Page==0)Window.RefreshPage();else Window?.SyncNavigation();
     }
@@ -135,28 +135,6 @@ internal sealed partial class Session {
         bool warned=AskWarning;string status=AskStatus;
         SetSending(true,show);
         if(warned || Queue.Paused){AskWarning=warned;AskStatus=status;}
-    }
-    static bool warmed;
-    // The first request of a session used to wait for its own code to be compiled. An invented item runs through
-    // the same steps in the background instead. Nothing is sent and no record of the player is read.
-    static void Warm(string provider,string model){
-        if(warmed)return;
-        warmed=true;
-        _=Task.Run(async()=>{
-            try{
-                // The switch finishes its movement first.
-                await Task.Delay(500);
-                const string text="Item Class: Boots\nRarity: Rare\nWarm Trail\nLeather Boots\n--------\nEvasion Rating: 33\n--------\nItem Level: 31\n--------\n+10 to maximum Life\n+30% to Fire Resistance";
-                var state=new State{ChatMode=true,UseApi=true,ProviderId=provider};
-                var hero=state.Active;hero.Level=hero.SheetLevel=30;hero.Record("Boots",Reader.Parse(text));
-                Item[] group=[Reader.Parse(text.Replace("+10","+20"))];
-                var request=new UniversalRequest(hero,state,model,group);
-                _=request.Prompt;_=request.Matches(hero,state,model);_=request.Mirror(hero,model,0,null);
-                var rows=request.Read(hero,state,model,"{\"answers\":{\"decision\":{\"choice\":\"EQUIP\",\"probabilities\":{\"EQUIP\":0.9,\"KEEP\":0.1}}}}",out _,out _);
-                if(rows.Length>0)_=DecisionModel.ExplainPrompt(hero,group[0],rows[0],state.ReplyLanguage);
-                _=client.Value;
-            }catch(Exception){ }
-        });
     }
     internal void CancelAsk(){
         CancelExplain();
@@ -204,16 +182,27 @@ internal sealed partial class Session {
     }
     bool ApplyRows(UniversalRequest request,LootReply[] rows,long elapsed){
         if(elapsed>0)rows=rows.Select(x=>x with{Milliseconds=elapsed}).ToArray();
-        bool saved=Reviews.Record(P,request.Items,rows);
+        MotionClock.Mark("answer read");
+        // The file is written while the card is made.
+        bool entered=Reviews.Enter(P,request.Items,rows);
+        MotionClock.Mark("history kept");
         ReplyTime=TimeNow();
         if(Window?.QueueSelected!=true)Window?.SelectChatTab(0);
         suggestions=request.Items;suggestionsBuild=request.Build;
         Complete(request.Items,rows);PublishReplies(rows);
+        MotionClock.Mark("published");
         if(ReferenceEquals(request,currentDraft))currentDraft=null;
         if(Api)Connection=Words.ApiSuccess;
-        Status(saved?Words.ReplyReceived+rows[0].Name:Words.ReplyReceivedCouldNotSave,false,!saved);
+        string done=Words.ReplyReceived+rows[0].Name;
+        Status(entered?done:Words.ReplyReceivedCouldNotSave,false,!entered);
+        if(entered)_=Doubt(Reviews.Written,done);
         if(Window?.Page==8)Window.RefreshPage();
         return true;
+    }
+
+    // The card does not wait for the disk. What could not be written is said as soon as that is known.
+    async Task Doubt(Task<bool> written,string done){
+        if(!await written && !closing && AskStatus==done)Status(Words.ReplyReceivedCouldNotSave,false,true);
     }
 
     // One POST per claimed group. No provider fallback, redirect, cookie jar or retry middleware.
@@ -292,8 +281,12 @@ internal sealed partial class Session {
     readonly PairMemory pairs=new();
     internal const int MirrorWait=8000;
     async Task SendApi(Item[] group){
+        // Nothing is sent before the list stands on the disk. A slow disk holds back the question, not the card.
+        while(journal is {Work:{IsCompleted:false} work})await Task.WhenAny(work);
+        if(closing)return;
         if(Asking || !AutoAsk || !Api || credentials==null || !ReferenceEquals(Queue.Active,group) || group.Length==0){
-            Queue.Finish(group,false,false);Checkpoint();RefreshChat();return;
+            if(Queue.Finish(group,false,false))Checkpoint();
+            RefreshChat();return;
         }
         if(!Checkpoint())return;
         var selected=Service;
@@ -301,13 +294,15 @@ internal sealed partial class Session {
         using var job=new CancellationTokenSource(TimeSpan.FromSeconds(90));
         activeAsk=job;
         var gate=new SendGate();Volatile.Write(ref activeGate,gate);
-        bool success=false,rejectedServerSide=false,told=false;
+        bool success=false,rejectedServerSide=false,told=false;Home? held=null;
         Connection=Words.Connecting;Retry=Words.None;
         SentAt=Environment.TickCount64;
         try{
             // Inside the guard: an item that cannot be put into words would otherwise keep the queue busy without an end.
+            MotionClock.Mark("journal kept");
             var request=new UniversalRequest(P,S,Model,group,history:Reviews){Pairs=pairs};
             BatchDraft=request.Prompt;
+            MotionClock.Mark("question made");
             if(!loadingDismissed)Loading();
             Status(Words.Evaluating2,false);
             if(!AutoAsk || !request.Matches(P,S,Model) || !gate.TryClaim())return;
@@ -325,6 +320,7 @@ internal sealed partial class Session {
                     mirrors.Add((i,slot,selected.Send(transport,model,secret,body,job.Token)));
             }
             Swapped(null);
+            MotionClock.Mark("mirror made");
             // The tier table is read while the model thinks, so the panel never waits for it.
             _=Task.Run(()=>{foreach(var item in request.Items)ModTiers.Of(item);});
             var response=await selected.Send(transport,model,secret,request.Prompt,job.Token);
@@ -347,6 +343,7 @@ internal sealed partial class Session {
             if(response.Error==ApiError.None)await Pairing.Join(request,P,S,model,response.Text,Finds(group[0]),Known,body=>selected.Send(transport,model,secret,body,job.Token),Mine);
             if(!Mine())return;
             string detail=response.Detail;
+            held=Window;held?.Hold();
             if(response.Error==ApiError.None)success=Accept(request,response.Text,Math.Max(1,Environment.TickCount64-SentAt),out detail);
             if(!success){
                 rejectedServerSide=response.Error==ApiError.Busy;
@@ -357,7 +354,7 @@ internal sealed partial class Session {
             }
         }catch(Exception){
             if(activeAsk==job){told=true;Connection=Words.ConnectionNotVerified;LastDiagnosticCode="local_exception";Failure(Words.ReplyNotVerified);Status(Words.ApiFailure(ApiError.Uncertain),false,true);}
-        }finally{
+        }finally{try{
             gate.Seal();
             job.Cancel();
             if(activeAsk==job){
@@ -368,7 +365,11 @@ internal sealed partial class Session {
                 else if(!success && !told)Status(Words.SettingChanged,false,true);
                 // Uncertain submissions are quarantined. After an explicit 5xx Busy rejection the next Ctrl+C goes on without unlocking a frozen queue.
                 if(rejectedServerSide)Queue.Refuse(group);else Queue.Finish(group,success,false);
-                Queue.RemoveWorn(P);Checkpoint();
+                MotionClock.Mark("told");
+                Queue.RemoveWorn(P);
+                // What still waits is sent next, and that asks for the list. The card on its way in does not wait for it.
+                if(Queue.Count==0)Checkpoint();else{Jot();_=Follow();}
+                MotionClock.Mark("journal cleared");
                 nextSlot=Environment.TickCount64+(Swift?250:1200);
                 if(!success){
                     Retry=Words.NoResend;
@@ -377,6 +378,6 @@ internal sealed partial class Session {
                 }
                 loadingDismissed=false;Schedule();RefreshChat();
             }
-        }
+        }finally{held?.Release();}}
     }
 }

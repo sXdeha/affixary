@@ -185,10 +185,11 @@ internal static class VerifySeams
         finally { ActionButton.MotionOverride = old; foreach (string made in Directory.GetDirectories(folder, "dock-*")) Directory.Delete(made, true); }
     }
     // Every change inside a page is a movement: it starts from the picture on screen, ends in the finished page and leaves alone what is the same.
-    internal static void Flow(string folder, Action<bool, string> check)
+    // The second half looks at what moves between two pages and at a window that fills a large screen.
+    internal static void Flow(string folder, Action<bool, string> check, bool between = false)
     {
         bool? old = ActionButton.MotionOverride; ActionButton.MotionOverride = true;
-        string at = Path.Combine(folder, "flow-" + Guid.NewGuid().ToString("N"));
+        string kind = between ? "between-" : "flow-", at = Path.Combine(folder, kind + Guid.NewGuid().ToString("N"));
         try
         {
             using var app = Showcase.Make(at); var state = app.S;
@@ -205,6 +206,12 @@ internal static class VerifySeams
                 bool made = Until(() => { using var goal = stage.TestGoal(); return goal != null; }, 1500); stage.TestHold();
                 check(made, "a change on the page is a movement: " + name); if (!made) return;
                 using var first = stage.SampleAt(0)!; using var last = stage.SampleAt((float)stage.Length)!; using var end = stage.TestGoal()!;
+                // Several processors and a single one make the same frame.
+                foreach (float ms in new[] { 40f, 130, 260 })
+                {
+                    using var shared = stage.SampleAt(ms)!; Rows.Alone = true;
+                    try { using var alone = stage.SampleAt(ms)!; check(Alike(shared, alone), $"every processor makes the same picture: {name} at {ms:0}"); } finally { Rows.Alone = false; }
+                }
                 using (var sheet = new Bitmap(3 * 620, 2 * 440))
                 {
                     using (var g = Graphics.FromImage(sheet)) { g.Clear(Color.DarkRed); g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; int i = 0; foreach (float ms in new[] { 0f, 70, 130, 190, 270, (float)stage.Length }) { using var shot = stage.SampleAt(ms)!; g.DrawImage(shot, new Rectangle(i % 3 * 620, i / 3 * 440, 616, shot.Height * 616 / shot.Width)); i++; } }
@@ -229,109 +236,145 @@ internal static class VerifySeams
                 int miss = Apart(end, Point.Empty, last, new(Point.Empty, last.Size), 6); check(miss < 12, $"it ends in the finished page: {name} {miss}");
                 stage.TestResume(); Rest();
             }
-            home.Go(8, fromKeyboard: false);
-            Change("changes", () => home.TestTab(1).Exercise(), true); Change("all", () => home.TestTab(0).Exercise(), true);
-            Change("next", () => Named(Words.Next).Exercise(), true); Change("back", () => Named(Words.Previous).Exercise(), true);
-            home.Go(9, fromKeyboard: false); Rest();
-            Change("count", () => { var item = Reader.Parse("Item Class: Boots\nRarity: Rare\nMisty Step\nLeather Boots\n--------\nItem Level: 31\n--------\n+10 to maximum Life"); app.Run!.See(item); app.Run.Decide(item, "TAK"); home.RefreshPage(); });
-            Change("again", () => Named(Words.NewSession).Exercise());
-            home.Go(7, fromKeyboard: false); Rest();
-            // The pages of the build lie beside each other: the bar stays, what is below it goes.
-            Change("skills", () => home.TestTab(1).Exercise(), true); Change("guide", () => home.TestTab(2).Exercise(), true); Change("gaps", () => home.TestTab(3).Exercise(), true); Change("next", () => home.TestTab(0).Exercise(), true);
-            // The Resistances fill in front of the eye: while the page arrives, without a jump, and on to the finished page.
             string spot = "";
-            void Filled(string name, Action open)
-            {
-                Rest(); open();
-                var shots = new List<Bitmap>(); var way = new List<(float Bar, bool Stage)>(); double last = -1000; bool begun = false;
-                Until(() =>
-                {
-                    bool on = stage.IsAnimating && stage.TestGoalReady || home.TestBody.TestFilling; begun |= on;
-                    if (on) { way.Add((home.TestBody.TestBar, stage.IsAnimating)); if (MotionClock.NowMs - last > 70 && shots.Count < 12) { last = MotionClock.NowMs; shots.Add(Shot(home)); } }
-                    return begun && !stage.IsAnimating && !home.TestBody.TestFilling;
-                }, 5000);
-                using (var sheet = new Bitmap(3 * 620, 4 * 300)) { using (var g = Graphics.FromImage(sheet)) { g.Clear(Color.DarkRed); for (int i = 0; i < shots.Count; i++) g.DrawImage(shots[i], new Rectangle(i % 3 * 620, i / 3 * 300, 616, 296), new(0, 60, shots[i].Width, shots[i].Width * 296 / 616), GraphicsUnit.Pixel); } sheet.Save(Path.Combine(folder, "flow-" + name + ".png")); }
-                foreach (var shot in shots) shot.Dispose();
-                float jump = 0, back = 0; for (int i = 1; i < way.Count; i++) { jump = Math.Max(jump, way[i].Bar - way[i - 1].Bar); back = Math.Max(back, way[i - 1].Bar - way[i].Bar); }
-                float goal = way.Count == 0 ? 0 : way[^1].Bar, during = way.Where(w => w.Stage).Select(w => w.Bar).DefaultIfEmpty(0).Max();
-                check(goal > .3f && way[0].Bar < .05f && jump < .2f && back < .001f, $"the bars fill in front of the eye: {name} to {goal:0.00}, widest step {jump:0.00}, {way.Count} looks");
-                if (name == "gaps") check(during > goal * .3f && during < goal * .999f, $"they start while the page arrives and end after it: {name} {during:0.00} of {goal:0.00}");
-            }
-            {
-                const int page = 5;
-                Filled("gaps", () => home.Go(page, fromKeyboard: false));
-                Rest(); int stood = home.TestBody.Top; home.RefreshPage(); check(home.TestBody.Top == stood, $"the page stays where it was scrolled to {stood} {home.TestBody.Top}"); check(!stage.IsAnimating && !home.TestBody.TestFilling, "the same bars again stay as they are");
-                // The last picture of the change and the page below it say the same.
-                home.Go(0, fromKeyboard: false); Rest(); home.Go(page, fromKeyboard: false);
-                Until(() => stage.TestGoalReady, 1500); stage.TestHold(); Until(() => home.TestBody.TestFilling, 300); Until(() => !home.TestBody.TestFilling, 3000);
-                using (var end = stage.SampleAt((float)stage.Length)!) { stage.Cancel(); using var real = Shot(home); int wrong = Apart2(real, stage.Location, end, new(0, 0, end.Width, 200)); check(wrong < 12, $"the change hands the bars over without a trace {page}: {wrong} {spot}"); }
-                Rest();
-            }
             int Apart2(Bitmap a, Point at, Bitmap b, Rectangle part)
             {
                 int wrong = 0;
                 for (int y = part.Top; y < part.Bottom; y++) for (int x = part.Left; x < part.Right; x++) { var p = a.GetPixel(x + at.X, y + at.Y); var q = b.GetPixel(x, y); if (Math.Max(Math.Abs(p.R - q.R), Math.Max(Math.Abs(p.G - q.G), Math.Abs(p.B - q.B))) > (8) && wrong++ == 0) spot = $"{x},{y} {p.Name} {q.Name}"; }
                 return wrong;
             }
-            home.Go(3, fromKeyboard: false); Rest();
-            Change("more", () => Named(Words.ProfileMore(false)).Exercise()); Change("less", () => Named(Words.ProfileMore(true)).Exercise());
-            home.Go(4, fromKeyboard: false); Rest(); home.TestSettings(3); Rest();
-            Change("options", () => Named(Words.MoreOptions(false)).Exercise()); Change("fewer", () => Named(Words.MoreOptions(true)).Exercise());
-            home.RefreshPage(); check(!stage.IsAnimating, "the same page again moves nothing");
-            // From somewhere else straight into a category: one movement, not two.
-            home.Go(0, fromKeyboard: false); Rest(); home.OpenSettings(2);
-            check(home.TestRail!.Markers.Count > 0 && Until(() => stage.IsAnimating, 1500), "a category opens with the settings"); Rest();
-            // A box that is ticked fills up instead of jumping.
-            home.Go(3, fromKeyboard: false); Rest();
-            var box = home.TestBody.Controls.OfType<ObsidianCheck>().First(); float middle = -1; box.Checked = !box.Checked;
-            Until(() => { if (box.TestMark is > .05f and < .95f) middle = box.TestMark; return !MotionClock.Active; }, 1500);
-            check(middle > 0 && box.TestMark == 1, $"a tick is written, it does not jump {middle:0.00}");
-            home.Go(8, fromKeyboard: false); Rest(); home.TestTab(1).Exercise();
-            // A second choice in the middle of the first one goes on from the picture on screen.
-            Until(() => { using var goal = stage.TestGoal(); return goal != null; }, 1500); Until(() => false, 60); home.TestTab(0).Exercise();
-            check(stage.IsAnimating, "a choice in the middle of a change takes over");
-            // In the window itself the real bar is seen between the pictures, with its pill on the way.
-            Rest(); home.TestTab(1).Exercise(); float way = -1;
-            Until(() => { var pill = home.TestRail!.Markers[0]; way = pill.X; return way > home.TestTab(0).Left + 12 && way < home.TestTab(1).Left - 6; }, 1500);
-            using (var real = Shot(home)) real.Save(Path.Combine(folder, "flow-real.png"));
-            check(way > home.TestTab(0).Left + 12 && way < home.TestTab(1).Left - 6 && stage.Holes.Count == 0, $"the pill glides between the choices {way:0}");
-            Rest(); home.TestTab(0).Exercise(); Rest(); check(Math.Abs(home.TestRail!.Markers[0].X - home.TestTab(0).Left) <= 4 && !MotionClock.Active, "and comes to rest at its place");
-            // The dock leaves and returns with the page. It never vanishes or appears within a few frames.
-            foreach (var (from, to) in new[] { (7, 8), (8, 0) })
+            void Changes()
             {
-                home.Go(from, fromKeyboard: false); Rest(); var dock = home.TestDock; home.Go(to, fromKeyboard: false);
-                var shots = new List<Bitmap>(); var path = new List<double>(); double begun = -1, over = -1, shot = -1000; bool early = false;
-                Until(() =>
+                home.Go(8, fromKeyboard: false);
+                Change("changes", () => home.TestTab(1).Exercise(), true); Change("all", () => home.TestTab(0).Exercise(), true);
+                Change("next", () => Named(Words.Next).Exercise(), true); Change("back", () => Named(Words.Previous).Exercise(), true);
+                home.Go(9, fromKeyboard: false); Rest();
+                Change("count", () => { var item = Reader.Parse("Item Class: Boots\nRarity: Rare\nMisty Step\nLeather Boots\n--------\nItem Level: 31\n--------\n+10 to maximum Life"); app.Run!.See(item); app.Run.Decide(item, "TAK"); home.RefreshPage(); });
+                Change("again", () => Named(Words.NewSession).Exercise());
+                home.Go(7, fromKeyboard: false); Rest();
+                // The pages of the build lie beside each other: the bar stays, what is below it goes.
+                Change("skills", () => home.TestTab(1).Exercise(), true); Change("guide", () => home.TestTab(2).Exercise(), true); Change("gaps", () => home.TestTab(3).Exercise(), true); Change("next", () => home.TestTab(0).Exercise(), true);
+                // The Resistances fill in front of the eye: while the page arrives, without a jump, and on to the finished page.
+                void Filled(string name, Action open)
                 {
-                    double now = MotionClock.NowMs, at = dock.TestRisen; bool moves = at > 0 && at < 1;
-                    if (stage.Waiting && moves) early = true;
-                    if (moves) { if (begun < 0) begun = now; over = now; path.Add(at); if (now - shot > 45 && shots.Count < 12) { shot = now; shots.Add(Shot(home)); } }
-                    return begun >= 0 && !moves;
-                }, 3000);
-                using (var sheet = new Bitmap(3 * 620, 4 * 130)) { using (var g = Graphics.FromImage(sheet)) { g.Clear(Color.DarkRed); for (int i = 0; i < shots.Count; i++) g.DrawImage(shots[i], new Rectangle(i % 3 * 620, i / 3 * 130, 616, 126), new(156, shots[i].Height - 126, 616, 126), GraphicsUnit.Pixel); } sheet.Save(Path.Combine(folder, $"flow-dock{to}.png")); }
-                foreach (var s in shots) s.Dispose();
-                double wide = path.Zip(path.Skip(1), (a, b) => Math.Abs(a - b)).DefaultIfEmpty(1).Max(); bool back = path.Zip(path.Skip(1), (a, b) => to == 8 ? b > a : b < a).Any(x => x);
-                check(!early && !back && wide < .13 && over - begun > (to == 8 ? GearDock.GoMs : GearDock.ComeMs) * .85, $"the dock {(to == 8 ? "leaves" : "returns")} with the page {over - begun:0} ms, widest step {wide:0.00}, {path.Count} looks"); Rest();
-                check(dock.Visible == (to != 8), "and is where it belongs " + to);
+                    Rest(); open();
+                    var shots = new List<Bitmap>(); var way = new List<(float Bar, bool Stage)>(); double last = -1000; bool begun = false;
+                    Until(() =>
+                    {
+                        bool on = stage.IsAnimating && stage.TestGoalReady || home.TestBody.TestFilling; begun |= on;
+                        if (on) { way.Add((home.TestBody.TestBar, stage.IsAnimating)); if (MotionClock.NowMs - last > 70 && shots.Count < 12) { last = MotionClock.NowMs; shots.Add(Shot(home)); } }
+                        return begun && !stage.IsAnimating && !home.TestBody.TestFilling;
+                    }, 5000);
+                    using (var sheet = new Bitmap(3 * 620, 4 * 300)) { using (var g = Graphics.FromImage(sheet)) { g.Clear(Color.DarkRed); for (int i = 0; i < shots.Count; i++) g.DrawImage(shots[i], new Rectangle(i % 3 * 620, i / 3 * 300, 616, 296), new(0, 60, shots[i].Width, shots[i].Width * 296 / 616), GraphicsUnit.Pixel); } sheet.Save(Path.Combine(folder, "flow-" + name + ".png")); }
+                    foreach (var shot in shots) shot.Dispose();
+                    float jump = 0, back = 0; for (int i = 1; i < way.Count; i++) { jump = Math.Max(jump, way[i].Bar - way[i - 1].Bar); back = Math.Max(back, way[i - 1].Bar - way[i].Bar); }
+                    float goal = way.Count == 0 ? 0 : way[^1].Bar, during = way.Where(w => w.Stage).Select(w => w.Bar).DefaultIfEmpty(0).Max();
+                    check(goal > .3f && way[0].Bar < .05f && jump < .2f && back < .001f, $"the bars fill in front of the eye: {name} to {goal:0.00}, widest step {jump:0.00}, {way.Count} looks");
+                    if (name == "gaps") check(during > goal * .3f && during < goal * .999f, $"they start while the page arrives and end after it: {name} {during:0.00} of {goal:0.00}");
+                }
+                {
+                    const int page = 5;
+                    Filled("gaps", () => home.Go(page, fromKeyboard: false));
+                    Rest(); int stood = home.TestBody.Top; home.RefreshPage(); check(home.TestBody.Top == stood, $"the page stays where it was scrolled to {stood} {home.TestBody.Top}"); check(!stage.IsAnimating && !home.TestBody.TestFilling, "the same bars again stay as they are");
+                    // The last picture of the change and the page below it say the same.
+                    home.Go(0, fromKeyboard: false); Rest(); home.Go(page, fromKeyboard: false);
+                    Until(() => stage.TestGoalReady, 1500); stage.TestHold(); Until(() => home.TestBody.TestFilling, 300); Until(() => !home.TestBody.TestFilling, 3000);
+                    using (var end = stage.SampleAt((float)stage.Length)!) { stage.Cancel(); using var real = Shot(home); int wrong = Apart2(real, stage.Location, end, new(0, 0, end.Width, 200)); check(wrong < 12, $"the change hands the bars over without a trace {page}: {wrong} {spot}"); }
+                    Rest();
+                }
+                home.Go(3, fromKeyboard: false); Rest();
+                Change("more", () => Named(Words.ProfileMore(false)).Exercise()); Change("less", () => Named(Words.ProfileMore(true)).Exercise());
+                home.Go(4, fromKeyboard: false); Rest(); home.TestSettings(3); Rest();
+                Change("options", () => Named(Words.MoreOptions(false)).Exercise()); Change("fewer", () => Named(Words.MoreOptions(true)).Exercise());
+                home.RefreshPage(); check(!stage.IsAnimating, "the same page again moves nothing");
+                // From somewhere else straight into a category: one movement, not two.
+                home.Go(0, fromKeyboard: false); Rest(); home.OpenSettings(2);
+                check(home.TestRail!.Markers.Count > 0 && Until(() => stage.IsAnimating, 1500), "a category opens with the settings"); Rest();
+                // A box that is ticked fills up instead of jumping.
+                home.Go(3, fromKeyboard: false); Rest();
+                var box = home.TestBody.Controls.OfType<ObsidianCheck>().First(); float middle = -1; box.Checked = !box.Checked;
+                Until(() => { if (box.TestMark is > .05f and < .95f) middle = box.TestMark; return !MotionClock.Active; }, 1500);
+                check(middle > 0 && box.TestMark == 1, $"a tick is written, it does not jump {middle:0.00}");
+                home.Go(8, fromKeyboard: false); Rest(); home.TestTab(1).Exercise();
+                // A second choice in the middle of the first one goes on from the picture on screen.
+                Until(() => { using var goal = stage.TestGoal(); return goal != null; }, 1500); Until(() => false, 60); home.TestTab(0).Exercise();
+                check(stage.IsAnimating, "a choice in the middle of a change takes over");
+                // In the window itself the real bar is seen between the pictures, with its pill on the way.
+                Rest(); home.TestTab(1).Exercise(); float way = -1;
+                Until(() => { var pill = home.TestRail!.Markers[0]; way = pill.X; return way > home.TestTab(0).Left + 12 && way < home.TestTab(1).Left - 6; }, 1500);
+                using (var real = Shot(home)) real.Save(Path.Combine(folder, "flow-real.png"));
+                check(way > home.TestTab(0).Left + 12 && way < home.TestTab(1).Left - 6 && stage.Holes.Count == 0, $"the pill glides between the choices {way:0}");
+                Rest(); home.TestTab(0).Exercise(); Rest(); check(Math.Abs(home.TestRail!.Markers[0].X - home.TestTab(0).Left) <= 4 && !MotionClock.Active, "and comes to rest at its place");
             }
-            // In a window that fills a large screen the lines are still sorted within a moment, and every step is ready in time.
-            home.ClientSize = new(2200, 1240); Until(() => false, 400); Rest();
-            foreach (double near in new[] { .5, 1 }) { var (stray, missing) = home.TestDock.TestAmid(near); check(stray == 0 && missing == 0, $"the dock painted during a frame of the page stays out of it at {near}: {stray} strayed, {missing} missing"); }
-            double glide = home.TestDock.TestGlide(); check(glide < 9, $"the dock glides evenly in a large window: {glide:0.0} ms for a step");
-            foreach (var (name, page, press) in new (string, int, Action)[] { ("changes", 8, () => home.TestTab(1).Exercise()), ("all", 8, () => home.TestTab(0).Exercise()), ("more", 3, () => home.TestBody.Controls.OfType<ActionButton>().First(b => b.Text == Words.ProfileMore(false) || b.Text == Words.ProfileMore(true)).Exercise()),
-                ("build", 7, () => home.TestTab(1).Exercise()) })
+            void Between()
             {
-                if (home.Page != page) home.Go(page, fromKeyboard: false); Rest(); press();
-                if (!Until(() => { using var goal = stage.TestGoal(); return goal != null; }, 1500)) { check(false, "a change starts in a large window " + name); continue; }
-                stage.TestHold(); var took = new List<double>();
-                // The middle one counts, another program may hold up a single step.
-                for (float ms = 0; ms < stage.Length; ms += 12) { long from = System.Diagnostics.Stopwatch.GetTimestamp(); stage.TestStep(ms); took.Add(System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds); }
-                took.Sort(); double each = took[took.Count / 2];
-                check(home.TestSettle < 60 && each < 8, $"a change in a large window is ready in time: {name} sorted in {home.TestSettle:0.0} ms, {each:0.0} ms for a step"); stage.TestResume(); Rest();
+                // The page on screen begins to go with the press, while the next one is still being made, and the change goes on from there.
+                home.Go(7, fromKeyboard: false); Rest();
+                using (var was = Shot(home))
+                {
+                    home.Go(8, fromKeyboard: false);
+                    bool goes = Until(() => stage.Waiting && stage.Lead > 0, 1000); stage.TestHold(); using var now = Shot(home); stage.TestGoOn();
+                    var part = new Rectangle(0, 0, was.Width, Math.Min(was.Height, home.TestDock.Top) - stage.Top - 40); int gone = Apart2(was, stage.Location, now.Clone(stage.Bounds, now.PixelFormat), part);
+                    check(goes && gone > 400, $"the old page begins to go before the next one is ready {gone}");
+                    Until(() => stage.TestGoalReady, 1500); check(stage.TestLead > 0, $"and the change takes it over from there {stage.TestLead:0}"); Rest();
+                }
+                home.Go(0, fromKeyboard: false); Rest();
+                check(home.TestDock.TestLaid() <= 3, $"the tiles of the dock look the same laid as drawn {home.TestDock.TestLaid()}");
+                // The dock leaves and returns with the page. It never vanishes or appears within a few frames.
+                foreach (var (from, to) in new[] { (7, 8), (8, 0) })
+                {
+                    home.Go(from, fromKeyboard: false); Rest(); var dock = home.TestDock; int drawn = dock.TestDrawn; home.Go(to, fromKeyboard: false);
+                    var shots = new List<Bitmap>(); var path = new List<double>(); double begun = -1, over = -1, shot = -1000; bool early = false;
+                    Until(() =>
+                    {
+                        double now = MotionClock.NowMs, at = dock.TestRisen; bool moves = at > 0 && at < 1;
+                        if (stage.Waiting && moves) early = true;
+                        if (moves) { if (begun < 0) begun = now; over = now; path.Add(at); if (now - shot > 45 && shots.Count < 12) { shot = now; shots.Add(Shot(home)); } }
+                        return begun >= 0 && !moves;
+                    }, 3000);
+                    using (var sheet = new Bitmap(3 * 620, 4 * 130)) { using (var g = Graphics.FromImage(sheet)) { g.Clear(Color.DarkRed); for (int i = 0; i < shots.Count; i++) g.DrawImage(shots[i], new Rectangle(i % 3 * 620, i / 3 * 130, 616, 126), new(156, shots[i].Height - 126, 616, 126), GraphicsUnit.Pixel); } sheet.Save(Path.Combine(folder, $"flow-dock{to}.png")); }
+                    foreach (var s in shots) s.Dispose();
+                    double wide = path.Zip(path.Skip(1), (a, b) => Math.Abs(a - b)).DefaultIfEmpty(1).Max(); bool back = path.Zip(path.Skip(1), (a, b) => to == 8 ? b > a : b < a).Any(x => x);
+                    check(!early && !back && wide < .13 && over - begun > (to == 8 ? GearDock.GoMs : GearDock.ComeMs) * .85, $"the dock {(to == 8 ? "leaves" : "returns")} with the page {over - begun:0} ms, widest step {wide:0.00}, {path.Count} looks"); Rest();
+                    check(dock.Visible == (to != 8), "and is where it belongs " + to);
+                    check(dock.TestDrawn - drawn <= path.Count * 2 + dock.Tiles.Length * 2, $"a tile on its way is not drawn anew for every frame {dock.TestDrawn - drawn} for {path.Count}");
+                }
+                // In a window that fills a large screen the lines are still sorted within a moment, and every step is ready in time.
+                home.ClientSize = new(2200, 1240); Until(() => false, 400); Rest();
+                foreach (double near in new[] { .5, 1 }) { var (stray, missing) = home.TestDock.TestAmid(near); check(stray == 0 && missing == 0, $"the dock painted during a frame of the page stays out of it at {near}: {stray} strayed, {missing} missing"); }
+                double glide = home.TestDock.TestGlide(); check(glide < 9, $"the dock glides evenly in a large window: {glide:0.0} ms for a step");
+                foreach (var (name, page, press) in new (string, int, Action)[] { ("changes", 8, () => home.TestTab(1).Exercise()), ("all", 8, () => home.TestTab(0).Exercise()), ("more", 3, () => home.TestBody.Controls.OfType<ActionButton>().First(b => b.Text == Words.ProfileMore(false) || b.Text == Words.ProfileMore(true)).Exercise()),
+                    ("build", 7, () => home.TestTab(1).Exercise()) })
+                {
+                    if (home.Page != page) home.Go(page, fromKeyboard: false); Rest(); press();
+                    if (!Until(() => { using var goal = stage.TestGoal(); return goal != null; }, 1500)) { check(false, "a change starts in a large window " + name); continue; }
+                    stage.TestHold(); var took = new List<double>();
+                    // The middle one counts, another program may hold up a single step.
+                    for (float ms = 0; ms < stage.Length; ms += 12) { long from = System.Diagnostics.Stopwatch.GetTimestamp(); stage.TestStep(ms); took.Add(System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds); }
+                    took.Sort(); double each = took[took.Count / 2];
+                    check(home.TestSettle < 60 && each < 8, $"a change in a large window is ready in time: {name} sorted in {home.TestSettle:0.0} ms, {each:0.0} ms for a step"); stage.TestResume(); Rest();
+                }
             }
+            if (between) Between(); else Changes();
             home.Close();
         }
-        finally { ActionButton.MotionOverride = old; foreach (string made in Directory.GetDirectories(folder, "flow-*")) Directory.Delete(made, true); }
+        finally { ActionButton.MotionOverride = old; foreach (string made in Directory.GetDirectories(folder, (between ? "between-" : "flow-") + "*")) Directory.Delete(made, true); }
+    }
+    static unsafe bool Alike(Bitmap a, Bitmap b)
+    {
+        if (a.Size != b.Size) return false;
+        var all = new Rectangle(Point.Empty, a.Size); const System.Drawing.Imaging.PixelFormat f = System.Drawing.Imaging.PixelFormat.Format32bppRgb;
+        var p = a.LockBits(all, System.Drawing.Imaging.ImageLockMode.ReadOnly, f); var q = b.LockBits(all, System.Drawing.Imaging.ImageLockMode.ReadOnly, f);
+        try
+        {
+            for (int y = 0; y < a.Height; y++)
+            {
+                uint* s = (uint*)((byte*)p.Scan0 + (long)y * p.Stride), t = (uint*)((byte*)q.Scan0 + (long)y * q.Stride);
+                for (int x = 0; x < a.Width; x++) if (((s[x] ^ t[x]) & 0xFFFFFF) != 0) return false;
+            }
+            return true;
+        }
+        finally { a.UnlockBits(p); b.UnlockBits(q); }
     }
     // An invented evening: a few answers, a few inspected items and one change.
     internal static void Fill(Session app)

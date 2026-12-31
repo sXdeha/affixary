@@ -197,7 +197,7 @@ internal static class VerifyOrb
             home.SetAccent(accent);
             check(VerifyPolish.Until(() => home.TestArrived, 3000) && state.OrbAccent == accent && Obsidian.AccentId == accent, "the metal changes to " + accent);
         }
-        check(new Store(at).Load().OrbAccent == "gold", "the accent is saved");
+        check(VerifyPolish.Until(() => !app.Unwritten, 1000) && new Store(at).Load().OrbAccent == "gold", "the accent is saved");
         ActionButton.MotionOverride = false; home.Go(0); home.RefreshPage();
         check(VerifyPolish.Until(() => home.TestBody.Globe != null && !MotionClock.Active, 2000), "the orb returns with the page");
         using (var page = new Bitmap(home.TestBody.Width, home.TestBody.Height))

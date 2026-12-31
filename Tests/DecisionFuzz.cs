@@ -41,6 +41,7 @@ static class DecisionFuzz {
         string attr=r.Next(3) switch{0=>"Str",1=>"Dex",_=>"Int"};
         if(Armour.Contains(cls))b.Append(attr=="Str"?$"Armour: {r.Next(10,level*8+20)}\n":attr=="Dex"?$"Evasion Rating: {r.Next(10,level*8+20)}\n":$"Energy Shield: {r.Next(5,level*3+10)}\n");
         if(cls is "Shields" or "Bucklers")b.Append($"Block chance: {r.Next(20,31)}%\n");
+        if(cls is "Belts")b.Append($"Charm Slots: {1+serial%3}\n");
         if(cls is "Sceptres")b.Append("Spirit: 100\n");
         else if(Weapons.Contains(cls) && cls is not ("Wands" or "Staves")){
             int low=r.Next(4,level*2+8);

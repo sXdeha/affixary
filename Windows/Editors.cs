@@ -377,9 +377,9 @@ internal sealed partial class Home
         // A service without a key is only looked at. The one in use goes on until a key for the new one is saved.
         if (api.ProviderId != S.ProviderId && !api.PendingApi) api.Reset(S.ProviderId);
 
-        bool sidePreview = settingsCategory == 2 && W >= 712;
+        bool sidePreview = settingsCategory == 2 && W >= (Compact ? 600 : 712), slim = sidePreview && Compact;
         // Rows stay close enough to their switches to be read as one line in a wide window.
-        int paneW = sidePreview ? Math.Max(402, W * 54 / 100) : Math.Min(W, 720), paneX = sidePreview ? 0 : (W - paneW) / 2;
+        int paneW = sidePreview ? Math.Max(slim ? 372 : 402, W * 54 / 100) : Math.Min(W, 720), paneX = sidePreview ? 0 : (W - paneW) / 2;
 
         void SelectCategory(int index)
         {
@@ -441,6 +441,15 @@ internal sealed partial class Home
             string? note = null, bool refresh = true, string? newKey = null)
         {
             apply();
+            // Seen at once and written when the switch has arrived. Only then the page says that it is kept.
+            if (!refresh && !rebind && !changeMode && !languagesChanged && app.SaveSoon(apply, () => { app.ResumeSending(); settingsNote = note ?? Words.SettingsSaved; settingsWarn = false; ShowStatus(settingsNote, false); }))
+            {
+                if (!S.AutoCopy) app.StopSending();
+                app.ApplyPreferences();
+                if (changeProgress) app.ConfigureProgress();
+                app.Capture.Apply();
+                return true;
+            }
             if (rebind && !app.Bind(manualForBind) && failOnBindError && (newKey == null || app.TakenKeys.Contains(newKey)))
             {
                 string error = app.KeyError;
@@ -918,38 +927,44 @@ internal sealed partial class Home
                 int posIndex = Math.Max(0, Array.IndexOf(Positions, S.Position));
                 int cardX = sidePreview ? paneW + 14 : paneX, cardW = sidePreview ? W - cardX : paneW, cardY = y;
                 int px = cardX + 16, pw = cardW - 32, py = y + 12;
-                body.Txt(Words.PreviewHeading, px, py + 1, pw - 150, Odak.Body, White, true, 21);
+                // In the compact view the picture speaks for itself, and its buttons stand below the card.
+                if (!slim) body.Txt(Words.PreviewHeading, px, py + 1, pw - 150, Odak.Body, White, true, 21);
 
                 var image = Popup.Preview(app, body.ScaleDpi);
                 var sizeLabel = body.Add(new EdgeLabel
                 {
                     Text = $"{image.Width} × {image.Height}  ·  {Words.Percent(S.PanelScale)}",
-                    BackColor = Color.Transparent, ForeColor = Muted, TextAlign = ContentAlignment.MiddleRight,
+                    BackColor = Color.Transparent, ForeColor = Muted, TextAlign = slim ? ContentAlignment.MiddleCenter : ContentAlignment.MiddleRight,
                     Font = body.FontAt(12, false, true), UseMnemonic = false
-                }, px + pw - 160, py, 160, 24);
+                }, slim ? px : px + pw - 160, py, slim ? pw : 160, 24);
                 // Fixed mat height prevents vertical layout shift when toggling 85% / 100% / 115% / 130%.
                 int matPad = 4;
                 int innerW = Math.Max(180, pw - matPad * 2);
                 int maxImageW = Math.Min(innerW, Compact ? 330 : 538);
                 int maxImageH = (int)Math.Round(maxImageW * (double)image.Height / image.Width);
-                int matY = py + 32, matH = maxImageH + matPad * 2;
+                int matY = py + (slim ? 26 : 32), matH = maxImageH + matPad * 2;
                 var sample = body.Add(new CrossfadePreviewBox { AccessibleName = Words.PreviewHeading },
                     px + matPad, matY + matPad, innerW, maxImageH);
-                void RefreshPreviewBox(Bitmap nextBmp, int scalePct, bool animate)
+                (Bitmap, Size) Shown(Bitmap card, int percent)
                 {
-                    int iw = (int)Math.Round(maxImageW * Math.Clamp(scalePct, 85, 130) / 130d);
-                    int ih = Math.Min(maxImageH, (int)Math.Round(iw * (double)nextBmp.Height / nextBmp.Width));
-                    sample.SetImage(nextBmp, animate, new Size(D(iw), D(ih)));
-                    sizeLabel.Text = $"{nextBmp.Width} × {nextBmp.Height}  ·  {Words.Percent(scalePct)}";
+                    int iw = (int)Math.Round(maxImageW * Math.Clamp(percent, 85, 130) / 130d);
+                    int ih = Math.Min(maxImageH, (int)Math.Round(iw * (double)card.Height / card.Width));
+                    if (!sizeLabel.IsDisposed) sizeLabel.Text = $"{card.Width} × {card.Height}  ·  {Words.Percent(percent)}";
+                    return (card, new(D(iw), D(ih)));
                 }
-                RefreshPreviewBox(image, S.PanelScale, animate: false);
+                sample.Put(Shown(image, S.PanelScale));
                 int toolsY = matY + matH + 10;
-                body.Button(Words.TestPanel, px + pw - 128, toolsY, 128, app.TestPanel, "", 30);
-                body.Button(Words.ResetPosition, px, toolsY, 138, () =>
+                void Tools(int left, int right, int at)
                 {
-                    int? ox = S.PanelX, oy = S.PanelY;
-                    AutoSave(() => { S.PanelX = null; S.PanelY = null; }, () => { S.PanelX = ox; S.PanelY = oy; }, note: Words.SettingsPositionReset, refresh: false);
-                }, "", 30);
+                    int test = slim ? 106 : 128;
+                    body.Button(Words.TestPanel, right - test, at, test, app.TestPanel, "", 30);
+                    body.Button(Words.ResetPosition, left, at, slim ? 120 : 138, () =>
+                    {
+                        int? ox = S.PanelX, oy = S.PanelY;
+                        AutoSave(() => { S.PanelX = null; S.PanelY = null; }, () => { S.PanelX = ox; S.PanelY = oy; }, note: Words.SettingsPositionReset, refresh: false);
+                    }, "", 30);
+                }
+                if (!slim) Tools(px, px + pw, toolsY);
                 if (!sidePreview) { body.Card(cardX, cardY, cardW, toolsY + 44 - cardY); y = toolsY + 58; }
                 Open(y);
                 y = SwitchRow(y, Words.Display, Words.DescOverlayShow, S.ShowOverlay, next =>
@@ -1012,18 +1027,18 @@ internal sealed partial class Home
                         int next = scales[i];
                         int prev = S.PanelScale;
                         if (AutoSave(() => S.PanelScale = next, () => S.PanelScale = prev, refresh: false))
-                        {
-                            RefreshPreviewBox(Popup.Preview(app, body.ScaleDpi), next, animate: true);
-                        }
+                            sample.Turn(() => Shown(Popup.Preview(app, body.ScaleDpi), next));
                     }, liveUpdate: true);
                 });
 
                 if (sidePreview)
                 {
                     // Both cards end on one line.
-                    y = Math.Max(y, toolsY + 40);
+                    y = Math.Max(y, slim ? toolsY - 6 : toolsY + 40);
                     body.Card(cardX, cardY, cardW, y + 4 - cardY);
                 }
+                // On one line with the button for more options.
+                if (slim) Tools(cardX, cardX + cardW, y + 14);
                 if (!More(ref y)) { y = Math.Max(y, toolsY + 58); break; }
                 y = SwitchRow(y, Words.AlwaysUseThePrimaryDisplay, Words.DescOverlayPrimary, S.PrimaryOnly, next =>
                 {

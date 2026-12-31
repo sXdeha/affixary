@@ -55,6 +55,8 @@ internal sealed partial class Popup : Form
     // On a real screen, but almost transparent, because Windows paints nothing outside of a screen.
     internal bool TestGhost;
     internal List<(double At, double Cost)>? TestPaints;
+    // Every card of the session is painted by Windows, nearly invisible, and writes its pictures here.
+    internal static List<(double At, double Cost)>? Seen;
 #endif
     #endif
     internal OverlayClose? Dismiss { get; private set; }
@@ -87,6 +89,7 @@ internal sealed partial class Popup : Form
         app = session; result = r; message = text;
         #if VERIFY_UI
         TestOffscreen = session.TestBridge;
+        if (Seen != null) { TestGhost = TestAnimation = true; TestPaints = Seen; }
         #endif
         AutoScaleMode = AutoScaleMode.None; BackColor = Obsidian.Line; FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
@@ -145,8 +148,34 @@ internal sealed partial class Popup : Form
         Size = new Size(480, result == null ? (message.StartsWith("GPT  /  ") ? 183 : 82) : 364);
         _ = Handle;
         RoundCorners(this);
+        MotionClock.Mark("card window");
         layer = RenderPanel(); Size = layer.Size;
+        MotionClock.Mark("card drawn");
         PositionAndShow(a, mouse, Size.Width, Size.Height);
+    }
+
+    // What Display does until a card stands on the screen, in parts and without showing it. See Rehearsal.
+    internal const int Parts = 7;
+    // An item that is not in the queue, only for the rehearsal.
+    internal Item? Sample;
+    internal void Rehearse(int part)
+    {
+        if (part == 0) { area = Screen.PrimaryScreen?.WorkingArea ?? new(0, 0, 1920, 1080); Settle(); _ = Handle; RoundCorners(this); }
+        else if (part == 1) { layer = RenderPanel(); Size = layer.Size; }
+        else if (part == 2) { Begin(PanelShow.Act.Arrive, Size, Size, fresh: true); StopMotionClock(); }
+        else if (part < Parts - 1)
+        {
+            // The beginning, the middle and the end of the entrance, then the card at rest.
+            using var seen = new Bitmap(Width, Height); using var g = Graphics.FromImage(seen);
+            if (part == Parts - 2) { show?.Dispose(); show = null; shownMs = -1; }
+            for (int i = 0; show != null && i < 4; i++) { show.Ms = show.Length * ((part - 3) * 4 + i) / 8f; PaintSurface(g, Width, Height); }
+            if (show == null) { PaintSurface(g, Width, Height); DrawProgress(g); }
+        }
+        else
+        {
+            using var tools = new OverlayClose(this); _ = tools.Handle; tools.ClientSize = new(Width, 30 * PanelDpi / 96);
+            using var bar = new Bitmap(tools.Width, tools.Height); using var g = Graphics.FromImage(bar); tools.RenderTools(g);
+        }
     }
 
     bool repaintPending;
@@ -164,7 +193,7 @@ internal sealed partial class Popup : Form
     // Use the real painters without showing either form or starting timers.
     // Composite toolbar via an isolated bitmap so GDI TextRenderer coordinates match GDI+ shapes at all DPIs.
     #if VERIFY_UI
-    internal List<string> TestPainted=[];
+    internal List<string> TestPainted=[],TestEvery=[];
     internal Bitmap TestPicture(int dpi)
     {
         area = new Rectangle(0, 0, 4096, 4096);
@@ -361,15 +390,20 @@ internal sealed partial class Popup : Form
                     dpi = Math.Max(64, Math.Min(dpi - 1, (int)(dpi * area.Height / (double)h))); continue;
                 }
                 #if VERIFY_UI
-                TestPainted = [.. sheet.Painted];
+                TestPainted = [.. sheet.Painted]; TestEvery = [.. sheet.Every];
                 #endif
                 PanelDpi = dpi;
+                MotionClock.Mark("card laid out");
                 glow = Ground(sheet.Px(PanelWidth), h, dpi);
+                MotionClock.Mark("card light");
                 plain = (Bitmap)glow.Clone();
                 using (var g = Graphics.FromImage(plain)) sheet.Render(g);
+                MotionClock.Mark("card words");
                 if (previewDpi == null && !NoMotion && !ReducedFadeOnly) CutColumns();
+                MotionClock.Mark("card digits");
                 var image = (Bitmap)plain.Clone();
                 using (var g = Graphics.FromImage(image)) if (orb != null) orb.Rest(g, 0); else if (HasCards || Notice != null) cue.Draw(g, cueAt.X, cueAt.Y, cueUnit, 1);
+                MotionClock.Mark("card orb");
                 return image;
             }
         }
@@ -492,6 +526,7 @@ internal sealed partial class Popup : Form
         SetOpacity(1);
         // Explicitly show without activation, including the initial transition to topmost.
         if (moves) Begin(PanelShow.Act.Arrive, goal.Size, start.Size, fresh: true);
+        MotionClock.Mark("card cut");
         bool placed = SetWindowPos(Handle, new IntPtr(-1), startPt.X, startPt.Y, start.Width, start.Height, 0x0010 | 0x0040 | 0x0200);
         if (!placed || !IsWindowVisible(Handle))
         {
@@ -499,10 +534,13 @@ internal sealed partial class Popup : Form
             Show();
             SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0010 | 0x0001 | 0x0002 | 0x0200);
         }
+        MotionClock.Mark("card placed");
         Dismiss = new OverlayClose(this);
         Dismiss.Attach();
+        MotionClock.Mark("card buttons");
         DisplayStatus = $"visible={IsWindowVisible(Handle)} screen={Screen.FromHandle(Handle).DeviceName} bounds={Bounds} target={a}";
         RestartClock(); Invalidate(); Update(); Dismiss.Invalidate(); Dismiss.Update(); SetOpacity(ready); timer.Start();
+        MotionClock.Mark("card shown");
         if (moves) GlideTo(goal, grownFrom != null ? 460 : 420);
         Animate(false);
     }

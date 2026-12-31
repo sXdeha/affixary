@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.23.9
+
+A smoother app, and verdicts that always say why.
+
+- **Presses answer sooner.** Switches, pages, the gear bar and the mouse wheel start moving right after the press. You notice it most in a large window.
+- **The first verdict of a session no longer stutters.** The card used to stand still for a moment before it showed its first answer. A slow disk doesn't hold it up either.
+- **Every verdict says why.** When the numbers don't explain it, the card points to the line on the item that matters most. An offer above your level tells you which level it needs.
+- **All Resistance gaps are told at once.** A swap that opened two or three gaps used to name only one of them.
+- **A second copy of a Unique you already wear** is turned down when none of its rolls is higher.
+- **More items are read.** Weapons with four-digit damage used to be refused. Charm Slots on belts are compared now, all rune lines are known, and modifier tiers match patch 1.0.1.2.3.
+- **Your Resistances after the swap show up more often.** Most anointed amulets, bonded rune lines and Hinekora's Lock no longer hide them.
+- **Small things.** The welcome window shows its last line in full, and the panel settings fit the compact window.
+
 ## 1.23.8
 
 A tidier app. Nothing about the verdicts changed.

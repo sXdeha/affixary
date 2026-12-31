@@ -9,23 +9,81 @@ namespace Lens;
 /// <summary>An opaque picture in native memory. Rows are blended directly, and the memory is returned at once.</summary>
 internal sealed unsafe class Canvas : IDisposable
 {
+    sealed class Block { internal IntPtr Section; internal uint* Data; internal int W, H; internal Bitmap Image = null!; }
+    readonly Block block;
     uint* data;
-    IntPtr section;
     internal readonly int W, H;
-    internal readonly Bitmap Image;
-    internal Canvas(int w, int h)
+    internal Bitmap Image => block.Image;
+    // Glass keeps how much shines through every point of it. It is empty at first. Raw is for a picture that is written whole at once.
+    internal Canvas(int w, int h, bool glass = false, bool raw = false)
     {
         W = Math.Max(1, w); H = Math.Max(1, h);
+        if (!glass && Again(W, H) is { } found)
+        {
+            block = found; data = found.Data;
+            if (!raw) Rows.Share(0, H, W, (top, end) => { for (int y = top; y < end; y++) Row(y).Clear(); });
+            return;
+        }
         var info = new Header { Size = sizeof(Header), Width = W, Height = -H, Planes = 1, Bits = 32 };
-        section = CreateDIBSection(IntPtr.Zero, ref info, 0, out var bits, IntPtr.Zero, 0);
+        IntPtr section = CreateDIBSection(IntPtr.Zero, ref info, 0, out var bits, IntPtr.Zero, 0);
         if (section == IntPtr.Zero) throw new OutOfMemoryException();
         data = (uint*)bits;
-        Image = new Bitmap(W, H, W * 4, PixelFormat.Format32bppRgb, (IntPtr)data);
+        block = new() { Section = section, Data = data, W = glass ? 0 : W, H = H, Image = new Bitmap(W, H, W * 4, glass ? PixelFormat.Format32bppPArgb : PixelFormat.Format32bppRgb, (IntPtr)data) };
     }
+
+    // Windows gives fresh memory out piece by piece, which takes longer than filling it. One change of the page after the other needs
+    // the same few large pictures, so the last ones wait a moment for the next change. After that the memory goes back.
+    const int Large = 400_000, Spares = 5, Rest = 4000;
+    static readonly List<Block> spare = [];
+    static System.Threading.Timer? sweep;
+    // Nobody waits for the list: while a window waits, Windows may ask it to paint.
+    static Block? Again(int w, int h)
+    {
+        if ((long)w * h < Large || !Monitor.TryEnter(spare)) return null;
+        try
+        {
+            int i = spare.FindLastIndex(b => b.W == w && b.H == h);
+            if (i < 0) return null;
+            var found = spare[i]; spare.RemoveAt(i); return found;
+        }
+        finally { Monitor.Exit(spare); }
+    }
+    static bool Keeps(Block b)
+    {
+        if ((long)b.W * b.H < Large || !Monitor.TryEnter(spare)) return false;
+        try
+        {
+            if (spare.Count >= Spares) { Free(spare[0]); spare.RemoveAt(0); }
+            spare.Add(b); (sweep ??= new(_ => Sweep())).Change(Rest, Timeout.Infinite);
+            return true;
+        }
+        finally { Monitor.Exit(spare); }
+    }
+    internal static void Sweep()
+    {
+        if (!Monitor.TryEnter(spare)) { sweep?.Change(Rest, Timeout.Infinite); return; }
+        try { foreach (var b in spare) Free(b); spare.Clear(); } finally { Monitor.Exit(spare); }
+    }
+    #if VERIFY_UI
+    internal static int TestSpare { get { lock (spare) return spare.Count; } }
+    #endif
+    static void Free(Block b) { b.Image.Dispose(); DeleteObject(b.Section); b.Section = IntPtr.Zero; b.Data = null; }
+
     internal Span<uint> Row(int y) => new(data + (long)y * W, W);
     internal void CopyFrom(Canvas other)
     {
-        if (other.W == W && other.H == H) Buffer.MemoryCopy(other.data, data, 4L * W * H, 4L * W * H);
+        if (other.W == W && other.H == H) Rows.Share(0, H, W, (top, end) => { long size = 4L * W * (end - top); Buffer.MemoryCopy(other.data + (long)top * W, data + (long)top * W, size, size); });
+    }
+    // One part of the picture is taken from another one, whose corner stands at the given place.
+    internal void Take(Canvas from, Point at, Rectangle part)
+    {
+        part.Intersect(new(0, 0, W, H)); part.Intersect(new(at, new(from.W, from.H)));
+        for (int y = part.Top; y < part.Bottom; y++) from.Row(y - at.Y)[(part.Left - at.X)..(part.Right - at.X)].CopyTo(Row(y)[part.Left..part.Right]);
+    }
+    internal void Clear(Rectangle part, uint ink = 0xFF000000)
+    {
+        part.Intersect(new(0, 0, W, H));
+        for (int y = part.Top; y < part.Bottom; y++) Row(y)[part.Left..part.Right].Fill(ink);
     }
     // Draws into one part of the picture. Words need a copy of the whole picture they are written on, so they get a small one.
     internal void Patch(Rectangle area, Action<Graphics> paint, Canvas? ground = null)
@@ -49,26 +107,30 @@ internal sealed unsafe class Canvas : IDisposable
     [DllImport("gdi32.dll")] static extern bool GdiFlush();
     [DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr hwnd, int message, IntPtr hdc, IntPtr flags);
     // A control and everything on it is painted straight into the picture, without a copy in between.
-    internal void Print(Control control, Point at)
+    // When the light is in the picture already, the page does not lay it a second time.
+    internal void Print(Control control, Point at, bool laid = false)
     {
-        IntPtr hdc = CreateCompatibleDC(IntPtr.Zero), old = SelectObject(hdc, section);
+        IntPtr hdc = CreateCompatibleDC(IntPtr.Zero), old = SelectObject(hdc, block.Section);
         try
         {
+            if (laid) Backdrop.Laid = (control, hdc);
             SetViewportOrgEx(hdc, at.X, at.Y, IntPtr.Zero);
             SendMessageW(control.Handle, 0x0317, hdc, 0x001E); // WM_PRINT with frame, client area, ground and children
             GdiFlush();
         }
-        finally { SelectObject(hdc, old); DeleteDC(hdc); }
+        finally { if (laid) Backdrop.Laid = null; SelectObject(hdc, old); DeleteDC(hdc); }
     }
     // The rows go to the screen as they are. Drawing the same picture through GDI+ takes several times as long.
-    internal void Show(Graphics g)
+    internal void Show(Graphics g) => Show(g, new(0, 0, W, H));
+    internal void Show(Graphics g, Rectangle part, Point at = default)
     {
-        var info = new Header { Size = sizeof(Header), Width = W, Height = -H, Planes = 1, Bits = 32 };
+        part.Intersect(new(0, 0, W, H)); if (part.Width <= 0 || part.Height <= 0) return;
+        var info = new Header { Size = sizeof(Header), Width = W, Height = -part.Height, Planes = 1, Bits = 32 };
         IntPtr hdc = g.GetHdc();
         int done;
-        try { done = SetDIBitsToDevice(hdc, 0, 0, (uint)W, (uint)H, 0, 0, 0, (uint)H, data, ref info, 0); }
+        try { done = SetDIBitsToDevice(hdc, at.X + part.X, at.Y + part.Y, (uint)part.Width, (uint)part.Height, part.X, 0, 0, (uint)part.Height, data + (long)part.Y * W, ref info, 0); }
         finally { g.ReleaseHdc(hdc); }
-        if (done == 0) g.DrawImageUnscaled(Image, 0, 0);
+        if (done == 0) g.DrawImage(Image, new Rectangle(at.X + part.X, at.Y + part.Y, part.Width, part.Height), part, GraphicsUnit.Pixel);
     }
     // The same rows as a glass: each one as thick as cover says, of 256.
     internal Bitmap Glass(Func<int, int> cover)
@@ -81,7 +143,7 @@ internal sealed unsafe class Canvas : IDisposable
         }
         return new(W, H, W * 4, PixelFormat.Format32bppPArgb, (IntPtr)data);
     }
-    internal Canvas Clone() { var c = new Canvas(W, H); c.CopyFrom(this); return c; }
+    internal Canvas Clone() { var c = new Canvas(W, H, raw: true); c.CopyFrom(this); return c; }
 
     // dst moves toward src by weight / 256. Eight or sixteen pixels at a time.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
@@ -101,6 +163,36 @@ internal sealed unsafe class Canvas : IDisposable
             Vector.Narrow(Vector.ShiftRightLogical(a0 * keep + b0 * take, 8), Vector.ShiftRightLogical(a1 * keep + b1 * take, 8)).CopyTo(a.Slice(i, n));
         }
         for (; i < a.Length; i++) a[i] = (byte)((a[i] * (256 - weight) + b[i] * weight) >> 8);
+    }
+
+    // Glass is laid over dst, with show / 256 of its strength.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+    internal static void Cover(Span<uint> dst, ReadOnlySpan<uint> glass, int show)
+    {
+        if (show <= 0) return;
+        int n = Vector<uint>.Count, x = 0; show = Math.Min(show, 256);
+        var seen = new Vector<ushort>((ushort)show); var full = new Vector<ushort>(255); var half = new Vector<ushort>(128);
+        for (; x <= dst.Length - n; x += n)
+        {
+            var s = new Vector<uint>(glass[x..]); if (s == Vector<uint>.Zero) continue;
+            var a = Vector.ShiftRightLogical(s, 24); a |= Vector.ShiftLeft(a, 8); a |= Vector.ShiftLeft(a, 16);
+            Vector.Widen(Vector.AsVectorByte(s), out var s0, out var s1); Vector.Widen(Vector.AsVectorByte(a), out var a0, out var a1);
+            Vector.Widen(Vector.AsVectorByte(new Vector<uint>(dst[x..])), out var d0, out var d1);
+            if (show < 256)
+            {
+                s0 = Vector.ShiftRightLogical(s0 * seen, 8); s1 = Vector.ShiftRightLogical(s1 * seen, 8);
+                a0 = Vector.ShiftRightLogical(a0 * seen, 8); a1 = Vector.ShiftRightLogical(a1 * seen, 8);
+            }
+            d0 = d0 * (full - a0) + half; d1 = d1 * (full - a1) + half;
+            d0 = Vector.Min(full, s0 + Vector.ShiftRightLogical(d0 + Vector.ShiftRightLogical(d0, 8), 8)); d1 = Vector.Min(full, s1 + Vector.ShiftRightLogical(d1 + Vector.ShiftRightLogical(d1, 8), 8));
+            Vector.AsVectorUInt32(Vector.Narrow(d0, d1)).CopyTo(dst[x..]);
+        }
+        for (; x < dst.Length; x++)
+        {
+            uint s = glass[x], d = dst[x], a = (s >> 24) * (uint)show >> 8, made = 0;
+            for (int c = 0; c < 32; c += 8) { uint p = (d >> c & 255) * (255 - a) + 128; made |= Math.Min(255, ((s >> c & 255) * (uint)show >> 8) + (p + (p >> 8) >> 8)) << c; }
+            dst[x] = made;
+        }
     }
 
     // dst moves toward "under plus what src has more or less than its own ground". Where src is only ground nothing is drawn.
@@ -156,9 +248,8 @@ internal sealed unsafe class Canvas : IDisposable
     public void Dispose()
     {
         if (data == null) return;
-        Image.Dispose();
-        DeleteObject(section);
-        section = IntPtr.Zero; data = null;
+        data = null;
+        if (!Keeps(block)) Free(block);
     }
 }
 
@@ -183,12 +274,32 @@ internal sealed class Backdrop : IDisposable
     internal static Color Shade(Color ink, float strength) => Color.FromArgb(
         (int)(ink.R * strength), (int)(ink.G * strength), (int)(ink.B * strength));
 
+    // Every light since the last rest, with the place where it stood. What none of them has reached looks the same all the time.
+    readonly List<(Point At, int Strong)> stood = [];
+    bool rested = true;
+    static int Strong(Color ink) => Math.Max(ink.R, Math.Max(ink.G, ink.B));
+    void Stood() { if (rested) stood.Clear(); rested = false; if (now != null) stood.Add((Center, Strong(key.Ink))); }
+    // Whether more than half a shade of the light falls on this part of the window.
+    internal bool Reaches(Rectangle area)
+    {
+        if (now == null) return false;
+        float rx = now.W / 2f, ry = now.H / 2f;
+        bool Falls(Point at, int strong)
+        {
+            float x = (Math.Clamp(at.X, area.Left, area.Right) - at.X) / rx, y = (Math.Clamp(at.Y, area.Top, area.Bottom) - at.Y) / ry, r = x * x + y * y;
+            return r < 1 && strong * (1 - r) * (1 - r) >= .5f;
+        }
+        if (Falls(Center, Strong(key.Ink))) return true;
+        foreach (var (at, strong) in stood) if (Falls(at, strong)) return true;
+        return false;
+    }
+
     // Returns true when the color changed and a blend from the old light is possible.
     internal bool Set(Color ink, int dpi, Point center, int width = 1040, int height = 660)
     {
         if (key == (ink, dpi) && now != null)
         {
-            if (center != Center) moved = true;
+            if (center != Center) { moved = true; Stood(); }
             Center = center; return false;
         }
         // While it is drawn Windows may ask the window to paint, so the light on screen stays whole until the new one is there.
@@ -202,6 +313,7 @@ internal sealed class Backdrop : IDisposable
             #endif
         }
         finally { making = false; }
+        Stood();
         // In the orb look the light stands behind the orb, wherever the page has put it.
         if (now != null && center != Center) moved = true;
         Center = center;
@@ -220,40 +332,43 @@ internal sealed class Backdrop : IDisposable
     {
         bool changing = old != null || moved;
         mix = Math.Clamp(t, 0, 1);
-        if (mix >= 1) { old?.Dispose(); mid?.Dispose(); old = mid = null; moved = false; }
+        if (mix >= 1) { old?.Dispose(); mid?.Dispose(); old = mid = null; moved = false; rested = true; }
         return changing;
     }
     Canvas Mixed()
     {
-        if (mid == null || mid.W != now!.W || mid.H != now.H) { mid?.Dispose(); mid = new Canvas(now!.W, now.H); mixed = -1; }
+        if (mid == null || mid.W != now!.W || mid.H != now.H) { mid?.Dispose(); mid = new Canvas(now!.W, now.H, raw: true); mixed = -1; }
         if (mixed == mix) return mid;
         mixed = mix;
-        mid.CopyFrom(old!);
-        for (int y = 0; y < mid.H; y++) Canvas.Lerp(mid.Row(y), now.Row(y), (int)(256 * mix));
+        int weight = (int)(256 * mix); Canvas into = mid, before = old!, after = now;
+        Rows.Share(0, into.H, into.W, (top, end) => { for (int y = top; y < end; y++) { before.Row(y).CopyTo(into.Row(y)); Canvas.Lerp(into.Row(y), after.Row(y), weight); } });
         return mid;
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     internal static Canvas Light(Color ink, int w, int h)
     {
-        var c = new Canvas(w, h);
-        // A fixed sequence keeps every drawing of the same light identical.
-        uint seed = 2463534242;
+        var c = new Canvas(w, h, raw: true);
         float cx = w / 2f, cy = h / 2f;
-        for (int y = 0; y < h; y++)
+        Rows.Share(0, h, w, (top, end) =>
         {
-            var row = c.Row(y);
-            float dy = (y + .5f - cy) / cy; dy *= dy;
-            for (int x = 0; x < w; x++)
+            for (int y = top; y < end; y++)
             {
-                float dx = (x + .5f - cx) / cx, r = dx * dx + dy;
-                if (r >= 1) { row[x] = 0xFF000000; continue; }
-                float f = (1 - r) * (1 - r);
-                seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
-                float n = (seed & 0xFFFF) / 65536f;
-                row[x] = 0xFF000000 | (uint)(ink.R * f + n) << 16 | (uint)(ink.G * f + n) << 8 | (uint)(ink.B * f + n);
+                var row = c.Row(y);
+                // A fixed sequence for every row keeps every drawing of the same light identical, whoever draws it.
+                uint seed = (uint)(y + 1) * 2654435761; seed = (seed ^ seed >> 15) * 2246822519 | 1;
+                float dy = (y + .5f - cy) / cy; dy *= dy;
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x + .5f - cx) / cx, r = dx * dx + dy;
+                    if (r >= 1) { row[x] = 0xFF000000; continue; }
+                    float f = (1 - r) * (1 - r);
+                    seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+                    float n = (seed & 0xFFFF) / 65536f;
+                    row[x] = 0xFF000000 | (uint)(ink.R * f + n) << 16 | (uint)(ink.G * f + n) << 8 | (uint)(ink.B * f + n);
+                }
             }
-        }
+        }, heavy: true);
         return c;
     }
 
@@ -272,13 +387,31 @@ internal sealed class Backdrop : IDisposable
         if (x1 <= x0) return;
         for (int row = Math.Max(0, y); row < Math.Min(into.H, y + now.H); row++) now.Row(row - y)[(x0 - x)..(x1 - x)].CopyTo(into.Row(row)[x0..x1]);
     }
-    // The menu and the dock follow a change of color. The page itself is always drawn finished, its transition covers it.
-    internal void Paint(Graphics g, Point at, bool live = false)
+    // The same for one part of a picture, with black around the light.
+    internal void Fill(Canvas into, Point at, Rectangle part, bool live)
     {
-        g.Clear(Black);
-        if (now == null) return;
+        into.Clear(part);
+        if (now != null) into.Take(Shown(live), new(Center.X - now.W / 2 - at.X, Center.Y - now.H / 2 - at.Y), part);
+    }
+    Canvas Shown(bool live) => live && old != null && mix < 1 && old.W == now!.W && old.H == now.H ? Mixed() : now!;
+    // The menu and the dock follow a change of color. The page itself is always drawn finished, its transition covers it.
+    internal void Paint(Graphics g, Point at, bool live = false, bool straight = false)
+    {
+        if (now == null) { g.Clear(Black); return; }
         int x = Center.X - now.W / 2 - at.X, y = Center.Y - now.H / 2 - at.Y;
-        g.DrawImageUnscaled((live && old != null && mix < 1 && old.W == now.W && old.H == now.H ? Mixed() : now).Image, x, y);
+        if (!straight || !g.TransformElements.IsIdentity) { g.Clear(Black); g.DrawImageUnscaled(Shown(live).Image, x, y); return; }
+        // On a window the rows go there as they are, and black only where the light ends. No point is painted twice.
+        var seen = g.VisibleClipBounds;
+        var room = Rectangle.FromLTRB((int)MathF.Floor(seen.Left), (int)MathF.Floor(seen.Top), (int)MathF.Ceiling(seen.Right), (int)MathF.Ceiling(seen.Bottom));
+        var lit = Rectangle.Intersect(room, new(x, y, now.W, now.H));
+        if (lit.Width <= 0 || lit.Height <= 0) { g.Clear(Black); return; }
+        if (lit != room)
+        {
+            using var dark = new SolidBrush(Black);
+            g.FillRectangle(dark, room.X, room.Y, room.Width, lit.Y - room.Y); g.FillRectangle(dark, room.X, lit.Bottom, room.Width, room.Bottom - lit.Bottom);
+            g.FillRectangle(dark, room.X, lit.Y, lit.X - room.X, lit.Height); g.FillRectangle(dark, lit.Right, lit.Y, room.Right - lit.Right, lit.Height);
+        }
+        Shown(live).Show(g, new(lit.X - x, lit.Y - y, lit.Width, lit.Height), new(x, y));
     }
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Form, Sheet> dialogs = [];
@@ -295,10 +428,19 @@ internal sealed class Backdrop : IDisposable
         dialogs.AddOrUpdate(form, page);
     }
 
-    // Finds the light behind a control. Pages outside the main window keep their flat color.
-    internal static void Under(Graphics g, Control c, Color flat)
+    // The page that is just being printed into a picture with the light in it. Another painting of the same page has its own ground.
+    internal static (Control Page, IntPtr Dc)? Laid;
+    static bool Lies(Graphics g, Control c)
     {
-        Ground(g, c, flat);
+        if (Laid is not { } done || done.Page != c) return false;
+        IntPtr dc = g.GetHdc(); g.ReleaseHdc(dc);
+        return dc == done.Dc;
+    }
+    // Finds the light behind a control. Pages outside the main window keep their flat color. A control that is being painted
+    // or printed gives its own surface and says so: straight.
+    internal static void Under(Graphics g, Control c, Color flat, bool straight = false)
+    {
+        if (!Lies(g, c)) Ground(g, c, flat, straight);
         // Cards and choice bars of the page belong to the background of everything that stands on them.
         if (c is Sheet self) self.PaintUnder(g);
         else if (c.Parent is Sheet page)
@@ -309,7 +451,7 @@ internal sealed class Backdrop : IDisposable
             g.Restore(saved);
         }
     }
-    static void Ground(Graphics g, Control c, Color flat)
+    static void Ground(Graphics g, Control c, Color flat, bool straight)
     {
         int x = 0, y = 0;
         bool page = false;
@@ -317,8 +459,8 @@ internal sealed class Backdrop : IDisposable
         {
             if (Flat is { } plain && plain.Page == p) { g.Clear(plain.Ink); return; }
             page |= p is PageHost || p == Settled;
-            if (p is Form) { if (p is Home { Light: { } light }) { light.Paint(g, new(x, y), !page); return; } if (p is Form box && dialogs.TryGetValue(box, out var now) && now is { IsDisposed: false, Light: { } lit }) { lit.Paint(g, new(x, y)); return; } break; }
-            if (p is Sheet { Light: { } own } s) { var at = s.Parent == null ? s.Origin : s.Location; own.Paint(g, new(x + at.X, y + at.Y)); return; }
+            if (p is Form) { if (p is Home { Light: { } light }) { light.Paint(g, new(x, y), !page, straight); return; } if (p is Form box && dialogs.TryGetValue(box, out var now) && now is { IsDisposed: false, Light: { } lit }) { lit.Paint(g, new(x, y), straight: straight); return; } break; }
+            if (p is Sheet { Light: { } own } s) { var at = s.Parent == null ? s.Origin : s.Location; own.Paint(g, new(x + at.X, y + at.Y), straight: straight); return; }
             x += p.Left; y += p.Top;
         }
         g.Clear(flat);
@@ -389,8 +531,9 @@ internal static class PageEdge
 // The page area. It shows the light and never erases to a flat color first.
 internal sealed class PageHost : Panel
 {
-    internal PageHost() { SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true); }
-    protected override void OnPaintBackground(PaintEventArgs e) => Backdrop.Under(e.Graphics, this, BackColor);
+    // It shows nothing but the light beside the page, which is laid in one go. A picture in between would be as large as the window.
+    internal PageHost() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true); }
+    protected override void OnPaintBackground(PaintEventArgs e) => Backdrop.Under(e.Graphics, this, BackColor, straight: true);
     // A page only ever moves up and down. The bar of Windows at the lower edge would appear for the few pixels the other bar takes.
     protected override void WndProc(ref Message m)
     {

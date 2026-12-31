@@ -69,6 +69,9 @@ internal sealed partial class Home
         // The first four show both sides, the rest follows under "All changes".
         var rows = r.HasChanges ? Obsidian.FromReply(r, 4, balanceSides: true) : [];
         if (rows.Count == 4) rows.AddRange(Obsidian.FromReply(r, 20).Where(d => !rows.Contains(d)).ToArray());
+        rows = Obsidian.Told(rows, P, r, candidate, slot, 6);
+        // A line of an item does not fit under a number. It waits in the list of all changes.
+        var numbers = rows.Where(d => !d.Line).Take(4).ToArray();
         var names = ItemHighlight.CollectVerifiedNames(P, r, app.Replies, candidate);
         var cue = LensCue.For(r, candidate, Odak.GapFor(P, candidate, slot));
         Color signal = cue.Ink;
@@ -105,7 +108,7 @@ internal sealed partial class Home
         if (current != null || comparable != null)
             {
             var before = comparable == null ? current : HandSwap.Both(current, HandSwap.Falls(P, comparable, slot));
-            for (int i = 0; i < rows.Count; i++) rows[i] = CompareValues(rows[i], before, comparable);
+            for (int i = 0; i < rows.Count; i++) if (!rows[i].Line) rows[i] = CompareValues(rows[i], before, comparable);
         }
 
         // The texts under the verdict, in reading order.
@@ -134,12 +137,12 @@ internal sealed partial class Home
         // One line at most. The hit already contains the Resistances, so they wait under "All changes".
         if (weak && !all) totals = [];
         stands = totals.Length > 0 || !weak && defences.Length > 0;
-        int fixedH = 24 + 38 + (shop ? 26 : 0) + textH + (rows.Count > 0 ? 70 : 0) + (stands ? 30 : 0) + (weak ? 30 : 0) + (explainable ? 50 : 0) + 38;
+        int fixedH = 24 + 38 + (shop ? 26 : 0) + textH + (numbers.Length > 0 ? 70 : 0) + (stands ? 30 : 0) + (weak ? 30 : 0) + (explainable ? 50 : 0) + 38;
         // The verdict takes what the other parts leave, within reason.
         int most = shop ? 72 : 104, tallest = Math.Clamp((int)((room - fixedH) / 1.16), 44, most);
         var (size, high) = body.FitWord(cue.Word, Math.Min(wide - 24, 780), note != "" || all ? Math.Min(tallest, 64) : tallest, 24);
         int height = fixedH + high, y = all ? 0 : Math.Max(0, (room - height) * 45 / 100);
-        var orb = body.PlanOrb(cue.Word, cue.Id, signal, slot, Math.Min(4, rows.Count), wide, all ? 0 : room, fixedH, rows.Count > 0 ? 70 : 0);
+        var orb = body.PlanOrb(cue.Word, cue.Id, signal, slot, numbers.Length, wide, all ? 0 : room, fixedH, numbers.Length > 0 ? 70 : 0);
         if (orb is { } plan) { height = plan.Whole; y = all ? 0 : Math.Max(0, (room - height) * 45 / 100); }
 
         y += lead;
@@ -156,14 +159,14 @@ internal sealed partial class Home
         body.Mark(y);
         body.CenterItem((r.TopPick ? Words.TopPick : "") + r.Name, cx, y, wide - (y < 34 && count > 1 ? 236 : 40), shop ? 23 : 27, 36, candidate); y += 38;
         if (shop) { body.Center(r.PriceLabel, x, y - 2, wide, 24, 15, string.IsNullOrWhiteSpace(r.Price) ? Warn : White, true); y += 26; }
-        if (orb is { } put) y = body.OrbVerdict(put, cx, y, Cells(rows.Take(4)));
+        if (orb is { } put) y = body.OrbVerdict(put, cx, y, Cells(numbers));
         else { body.Mark(y, .88f); body.Word(cue.Word, cx, y, size, signal, wide - 8); y += high; }
         body.Mark(y);
         foreach (var l in lines) y = body.CenterText(l.Text, cx, y, text, l.Size, l.Ink, names) + 6;
-        if (rows.Count > 0 && orb is not { Flanks: true })
+        if (numbers.Length > 0 && orb is not { Flanks: true })
         {
             y += 4;
-            body.Mark(y, 1, body.Columns(Cells(rows.Take(4)), cx, y, Math.Min(wide, 660)));
+            body.Mark(y, 1, body.Columns(Cells(numbers), cx, y, Math.Min(wide, 660)));
             y += 66;
         }
         if (stands) { body.Mark(y); y = body.Outcome(totals, cx, y, Math.Min(wide, 660), 14, weak && !all ? null : defences) + 8; }
@@ -182,7 +185,7 @@ internal sealed partial class Home
         }
         var row = new List<Quiet>();
         if (r.Certainty is double sure && Odak.Judged(r)) row.Add(new(Words.Certainty(sure)));
-        if (rows.Count > 0 && (rows.Count > 4 || rows.Any(d => d.Current != "" || d.Candidate != "")))
+        if (rows.Count > 0 && (rows.Count > 4 || rows.Any(d => d.Line || d.Current != "" || d.Candidate != "")))
             row.Add(new(all ? Words.FewerDifferences : Words.AllDifferences(rows.Count), () => { expandedStats = all ? null : r; RefreshPage(); }));
         if (ownReason) row.Add(new(Words.ModelReason + (openReason ? "   ▴" : "   ▾"), () => { expandedReason = openReason ? null : r; RefreshPage(); }));
         VendorChip(row);
@@ -197,7 +200,7 @@ internal sealed partial class Home
             int table = Math.Min(wide, 760);
             body.Mark(y);
             y = body.DeltaTable(Obsidian.Paired([.. rows.OrderByDescending(d => d.Positive == !Obsidian.LossesFirst(r))]), cx - table / 2, y + 6, table, baseline) + 8;
-            if (baseline && rows.Any(d => d.Current == "" || d.Candidate == "")) { body.Center(Words.UnknownCells, x, y, wide, 18, 12, Muted); y += 22; }
+            if (baseline && rows.Any(d => !d.Line && (d.Current == "" || d.Candidate == ""))) { body.Center(Words.UnknownCells, x, y, wide, 18, 12, Muted); y += 22; }
             if (hits.Length > 0) { body.Mark(y); y = body.Hits(hits, true, cx, y + 6, table) + 8; }
             if (candidate != null && ModTiers.Of(candidate) is { Length: > 0 } tiers) { body.Mark(y); y = body.Tiers(tiers, cx, y + 6, table); }
         }

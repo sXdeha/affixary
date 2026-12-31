@@ -29,11 +29,34 @@ static class AuditTests {
         if(slot!="")body["slot"]=new{choice=slot.Replace(' ','_'),probabilities=new Dictionary<string,double>{[slot.Replace(' ','_')]=.95}};
         return new UniversalRequest(p,S,DecisionModel.Id,[i]).Read(p,S,DecisionModel.Id,JsonSerializer.Serialize(body)).Single();
     }
-    internal static readonly Action<Action<bool,string>>[] Parts=[Items,Records,Verdicts,Services,Hands];
+    internal static readonly Action<Action<bool,string>>[] Parts=[Items,Records,Verdicts,Services,Hands,Shown];
     internal static void Run(Action<bool,string> check){
         bool english=Words.English;Words.Apply(S);
         foreach(var part in Parts)part(check);
         Words.Apply(new State{UiLanguage=english?"en":"tr",ReplyLanguage=english?"en":"tr"});
+    }
+    // 1.23.9. Every belt says how many Charm Slots it has. As an unread modifier that line kept the app from telling the Resistances after the swap.
+    static void Shown(Action<bool,string> check){
+        Item Belt(string name,string mods,string shown)=>Make("Belts",mods,shown,name);
+        var worn=Belt("Old Belt","+50 to maximum Life\n+30% to Fire Resistance","Charm Slots: 1");var next=Belt("New Belt","+90 to maximum Life\n+20% to Fire Resistance\n+1 Charm Slot","Charm Slots: 2 (augmented)");
+        var p=Hero(0,Set(("Belt",worn)));p.Totals["Fire res"]=95;
+        var swap=SwapProjection.For(p,"Belt",next);
+        check(swap.Changes.Single()==new SheetChange("Fire res",95,85) && swap.Unknown.Length==0 && swap.Guard=="","a belt with Charm Slots has exact Resistances after the swap");
+        p.Totals["Fire res"]=80;
+        check(SwapProjection.For(p,"Belt",next).Guard.Contains("70"),"and a loss below the cap is still named");
+        var runed=Make("Gloves","+20% to Cold Resistance\nBonded: +40 to maximum Life (rune)","Evasion Rating: 210","New Gloves");
+        check(SwapProjection.For(p,"Gloves",runed) is {Guard:""} cold && cold.Changes.Single()==new SheetChange("Cold res",75,95),"so do gloves with a Bonded Life rune");
+        // An anointed amulet only names its passive. Most passives change no total of the character.
+        Item Anointed(string passive)=>Make("Amulets","+30% to Cold Resistance",name:"Oiled Amulet",tail:"Allocates "+passive+" (enchant)");
+        check(SwapProjection.For(p,"Amulet",Anointed("Cooked")) is {Guard:""} oiled && oiled.Changes.Single()==new SheetChange("Cold res",75,105),"an anointed amulet has exact Resistances after the swap");
+        check(!Anointed("Cooked").Unsettled && Anointed("Cooked").Effects.Single()=="Allocates Cooked","the passive stays an effect of the amulet");
+        check(Anointed("Battle-hardened").Unsettled && Anointed("All Natural").Unsettled,"a passive with Attributes or Resistances leaves its totals open");
+        check(SwapProjection.For(p,"Amulet",Anointed("All Natural")).Changes.Length==0,"and no exact number is given for it");
+        check(Anointed("Nobody Knows This").Unsettled,"a passive the game data does not have stays unread");
+        check(Make("Gloves","+20 to maximum Life\nOther Idols socketed in this item gain the benefits of their Bonded modifiers (rune)\nMeta Skills have 10% reduced Reservation Efficiency (rune)","Evasion Rating: 210").Effects.All(GameLines.Knows),"the lines of runes are known");
+        check(GameLines.Knows("Legacy of Gold(...)") && GameLines.Knows("Legacy of Gold") && !GameLines.Knows("Legacy of Nothing"),"the detailed view of a flask Unique is known");
+        var locked=Reader.Parse("Item Class: Rings\nRarity: Unique\nOdd Ring\nTest Base\n--------\nItem Level: 80\n--------\n+20 to maximum Life\n--------\nA tale of a ring nobody wore.\n--------\nHinekora's Lock");
+        check(locked.Unknown.Count==0 && locked["Life"]==20,"the story of a Unique under Hinekora's Lock is not read as a modifier");
     }
     // A quiver beside two daggers: the card named small losses and neither the weapon that goes nor why it cannot be worn.
     static void Hands(Action<bool,string> check){
@@ -188,11 +211,16 @@ static class AuditTests {
         }
         // The very item that is worn, on sale. The model wanted it, the application did not, and nobody said why.
         {
-            // A Unique, because the texts of two Uniques alone do not settle it.
-            var worn=Make("Amulets","+40 to maximum Life",name:"Old Charm",rarity:"Unique");
+            // Gloves whose defences are missing from the text, because the lines of two such items alone do not settle it.
+            var worn=Make("Gloves","+40 to maximum Life",name:"Old Grip",rarity:"Unique");
             var same=Reader.Parse(worn.Raw.TrimEnd()+"\n--------\nCost: 100 Gold");same.Vendor=true;
-            var row=Ask(Hero(3,Set(("Amulet",worn))),[same],[(.9,"")]).Single();
-            check(row.Verdict=="PASS" && row.Reason==Words.MatchesNoExtraBenefit("Amulet"),"an offer that is worn already is turned down with the reason: "+Told(row));
+            var row=Ask(Hero(3,Set(("Gloves",worn))),[same],[(.9,"")]).Single();
+            check(Dominance.Of(same,worn)==0 && row.Verdict=="PASS" && row.Reason==Words.MatchesNoExtraBenefit("Gloves"),"an offer that is worn already is turned down with the reason: "+Told(row));
+            // Where every line can be read the lines settle it, also for a Unique.
+            worn=Make("Amulets","+40 to maximum Life",name:"Old Charm",rarity:"Unique");
+            same=Reader.Parse(worn.Raw.TrimEnd()+"\n--------\nCost: 100 Gold");same.Vendor=true;
+            row=Ask(Hero(3,Set(("Amulet",worn))),[same],[(.9,"")]).Single();
+            check(row.Verdict=="PASS" && row.Reason==Words.NoBetterLine(true),"the same for a Unique whose lines are all read: "+Told(row));
         }
         // 5. Nothing is destroyed that the model wanted.
         {

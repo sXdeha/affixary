@@ -72,7 +72,10 @@ internal static class VerifyAudit
         OdakDialog.Answer = Yes;
         try
         {
-            Pages(); Records(); Queues(); Panels(); Shown(); Second();
+            // LENS_ONLY names the groups to run, so they can run beside each other.
+            var only = (Environment.GetEnvironmentVariable("LENS_ONLY") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+            foreach (var (name, group) in new (string, Action)[] { ("pages", Pages), ("records", Records), ("queues", Queues), ("panels", Panels), ("shown", Shown), ("second", Second), ("disk", Disk) })
+                if (only.Length == 0 || only.Contains(name)) group();
         }
         finally { OdakDialog.Answer = null; }
 
@@ -322,6 +325,86 @@ internal static class VerifyAudit
                 check(app.AutoAsk && !File.Exists(file) && File.Exists(file + ".unreadable"), "a damaged list of waiting items does not end sending");
                 using var service = new HttpClient(new Service()); app.Simulation = service; app.Enqueue(Trail());
                 check(Until(() => app.Replies.Count == 1), "and the next copy is judged");
+            });
+        }
+
+        // What is written on the way from a copy to its verdict, and what happens meanwhile.
+        void Disk()
+        {
+            string Waiting(Session app, string dir) => Path.Combine(dir, "Private", "pending-" + app.P.MemoryId.ToString("N") + "-google.dat");
+            FileStream Hold(string file) => File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            // A list that stands on the disk while the queue is empty, so another program can hold it.
+            void Leave(Session app) { app.Queue.Reset(); app.Queue.Add(Trail("Older Trail"), long.MaxValue / 2, false); app.TestCheckpoint(); app.Queue.Reset(); }
+            With(0, (app, home, dir) =>
+            {
+                var service = new Service(); using var client = new HttpClient(service); app.Simulation = client; Leave(app);
+                var held = Hold(Waiting(app, dir)); var free = Task.Run(async () => { await Task.Delay(170); held.Dispose(); });
+                var time = System.Diagnostics.Stopwatch.StartNew(); app.Enqueue(Trail("Jet Trail")); double took = time.Elapsed.TotalMilliseconds;
+                Until(() => app.Queue.Active.Length > 0, 100); bool early = service.Calls > 0; Until(() => free.IsCompleted, 100); early |= service.Calls > 0 && !free.IsCompleted;
+                check(took < 120 && !early, $"a slow disk holds back the question and not the copy: {took:0} ms, {service.Calls} sent");
+                check(Until(() => app.Replies.Count == 1 && !app.Asking) && app.Replies[0].Name == "Jet Trail", "and the verdict comes as soon as the list stands there");
+            });
+            With(0, (app, home, dir) =>
+            {
+                var service = new Service(); using var client = new HttpClient(service); app.Simulation = client; Leave(app);
+                using (Hold(Waiting(app, dir)))
+                {
+                    app.Enqueue(Trail("Jet Trail"));
+                    check(Until(() => app.AskStatus == Words.JournalError && app.Queue.Paused, 3000), "a list that does not reach the disk is told: " + app.AskStatus); Wait(400);
+                    check(service.Calls == 0 && app.Queue.Count == 1 && !app.Asking, $"and nothing is sent then: {service.Calls} {app.Queue.Count}");
+                }
+            });
+            With(0, (app, home, dir) =>
+            {
+                var service = new Service { Gate = new() }; using var client = new HttpClient(service); app.Simulation = client; string file = Waiting(app, dir);
+                app.Enqueue(Trail("Jet Trail")); app.TestCheckpoint(); var first = File.GetLastWriteTimeUtc(file); Wait(30);
+                check(Until(() => service.Calls > 0) && File.GetLastWriteTimeUtc(file) == first, "the question finds the list on the disk and does not write it again");
+                File.Delete(file); app.TestCheckpoint(); check(File.Exists(file), "a list that somebody removed is written again");
+                app.Queue.Add(Trail("Second Trail"), 0, false); app.TestCheckpoint();
+                check(new PrivateStore(Path.Combine(dir, "Private")).Read<PrivateStore.Pending[]>(Path.GetFileNameWithoutExtension(file))?.Length == 2, "and so is a list that grew");
+                service.Gate.SetResult(); check(Until(() => app.Queue.Count == 0 && !app.Asking, 9000) && app.TestCheckpoint() && !File.Exists(file), "after the last verdict nothing waits on the disk: " + app.Queue.Count);
+            });
+            With(0, (app, home, dir) =>
+            {
+                using var client = new HttpClient(new Service()); app.Simulation = client; app.Enqueue(Trail("Jet Trail")); Until(() => app.Replies.Count == 1 && !app.Asking); app.Reviews.Saved();
+                string file = Path.Combine(dir, $"reviews-{app.P.MemoryId:N}.json"); int before = app.Reviews.Rows.Count;
+                using (Hold(file))
+                {
+                    var time = System.Diagnostics.Stopwatch.StartNew(); app.Enqueue(Trail("Second Trail", 95));
+                    check(Until(() => app.Replies.Count == 1 && app.Replies[0].Name == "Second Trail", 3000) && !app.Reviews.Written.IsCompleted, "the verdict is seen while the history still waits for the disk");
+                    check(Until(() => app.AskStatus == Words.ReplyReceivedCouldNotSave && app.AskWarning, 3000), "a history that cannot be written is told afterwards: " + app.AskStatus);
+                }
+                app.Enqueue(Trail("Third Trail", 99)); Until(() => app.Replies[0].Name == "Third Trail" && !app.Asking); app.Reviews.Saved();
+                check(new ReviewLog(dir, app.P.MemoryId).Rows.Count == before + 2, "and the next verdict writes both");
+            });
+            With(0, (app, home, dir) =>
+            {
+                // Behind the game the page is not made for anybody.
+                var service = new Service { Gate = new() }; using var client = new HttpClient(service); app.Simulation = client;
+                int Made(Action act) { int was = home.TestBuilt; act(); return home.TestBuilt - was; }
+                bool Shows(string name) => home.TestBody.Controls.OfType<Control>().Any(c => (c.AccessibleName ?? "").Contains(name) || c.Text.Contains(name)) || home.TestBody.Painted.Any(t => t.Contains(name));
+                app.Enqueue(Trail("Jet Trail")); Until(() => service.Calls > 0);
+                int one = Made(() => { service.Gate.SetResult(); Until(() => app.Replies.Count == 1 && !app.Asking); });
+                check(one == 1, $"one verdict makes the page once: {one}"); service.Gate = null;
+                bool covered = true; home.TestCovered = () => covered;
+                int unseen = Made(() => { app.Enqueue(Trail("Second Trail", 95)); Until(() => app.Replies[0].Name == "Second Trail" && !app.Asking); Wait(400); });
+                check(unseen == 0, $"a window behind the game is left alone: {unseen}");
+                covered = false; int back = Made(() => Until(() => home.TestMissed == false, 1500));
+                check(back == 1 && !home.TestMissed, $"it is made once when nothing covers it any more: {back}");
+                covered = true; app.Enqueue(Trail("Third Trail", 99)); Until(() => app.Replies[0].Name == "Third Trail" && !app.Asking);
+                int come = Made(home.Sighted); check(come == 1 && !home.TestMissed, $"and at once when the player comes back to it: {come}");
+                covered = false; home.TestOpen(3); Box(home, "Life").Text = "1840"; covered = true; int form = Made(() => app.ApplyAutomatic("Boots", Trail(), false)); home.Sighted();
+                check(form == 0 && Box(home, "Life").Text == "1840", $"what was typed before the game was opened is still there: {form} {Box(home, "Life").Text}");
+            });
+            With(0, (app, home, dir) =>
+            {
+                // The rehearsal before the first copy.
+                string Seen() => string.Join("|", Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Order().Select(f => f + new FileInfo(f).Length + File.GetLastWriteTimeUtc(f).Ticks));
+                var service = new Service(); using var client = new HttpClient(service); app.Simulation = client; string files = Seen(), state = JsonSerializer.Serialize(app.S); int open = Application.OpenForms.Count, rows = app.Reviews.Rows.Count;
+                Exception? thrown = null; int steps = 0;
+                try { foreach (var step in Rehearsal.Steps(app)) { step(); steps++; if (Application.OpenForms.Count != open || app.Overlay != null) throw new Exception("a window was shown"); } Rehearsal.Run("google", DecisionModel.Id).Wait(9000); } catch (Exception e) { thrown = e; }
+                check(thrown == null && steps > 10, $"the first card is rehearsed to its end: {steps} {thrown}");
+                check(service.Calls == 0 && app.Queue.Count == 0 && app.Reviews.Rows.Count == rows && app.Replies.Count == 0 && files == Seen() && state == JsonSerializer.Serialize(app.S), "and nothing of it is sent, kept or shown");
             });
         }
 

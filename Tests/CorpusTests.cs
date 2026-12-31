@@ -45,6 +45,30 @@ static class CorpusTests {
             check(ring.Unknown.Count==0 && ring.Stats.Count==2 && ring[a]==14 && ring[b]==14,"reads both parts of "+line);
         }
         check(!Slots.BothHands("Bow") && !Slots.BothHands("Spear") && !Slots.BothHands("Sword"),"one-handed weapons and bows keep their other hand");
+        // 1.23.9. The game writes a comma into a number of four digits, one weapon used to be refused for it. Values are made up, the forms are not.
+        var maul=Gear("Two Hand Maces","Physical Damage: 414-1,042 (augmented)\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.10");
+        check(maul["Physical"]==728 && maul.Unknown.Count==0,"reads a damage above a thousand");
+        var bolt=Gear("Crossbows","Elemental Damage: 10-20 (fire), 1-1,201 (lightning)\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.50");
+        check(bolt["Fire"]==15 && bolt["Lightning"]==601 && bolt.Unknown.Count==0,"a comma in a number does not split the elements");
+        check(Gear("Two Hand Maces","Lightning Damage: 90-1,200 (lightning)\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.10")["Lightning"]==645,"reads one element above a thousand");
+        var plate=Gear("Body Armours","Armour: 1,234 (augmented)\nEvasion Rating: 2045","+1,050 to Accuracy Rating");
+        check(plate["Armour"]==1234 && plate["Evasion"]==2045 && plate["Accuracy"]==1050 && plate.Unknown.Count==0,"reads defences and modifiers above a thousand, with and without the comma");
+        var odd=Gear("Rings","","Curses you inflict have 1,500% more Oddity");
+        check(odd.Unknown.SequenceEqual(["Curses you inflict have 1,500% more Oddity"]) && odd.Effects.Single()=="Curses you inflict have 1500% more Oddity","an unread line stays as it was copied");
+        var asks=Reader.Parse("Item Class: Crossbows\nRarity: Rare\nTest Piece\nTest Base\n--------\nPhysical Damage: 10-20\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.50\n--------\nRequires: Level 79, 89 (unmet) Str, 189 Dex\n--------\nItem Level: 82\n--------\n+20 to maximum Life");
+        check(asks.Level==79 && asks.Needs["Str"]==89 && asks.Needs["Dex"]==189 && asks.Unknown.Count==0,"the commas between requirements stay");
+        // The number on a belt already holds what its modifiers add.
+        foreach(var (shown,mods,slots) in new[]{("Charm Slots: 2 (augmented)","+20 to maximum Life\n+1 Charm Slot",2),("Charm Slots: 3 (augmented)","Has 1 Charm Slot (implicit)\n--------\n+2 Charm Slots",3),("Charm Slots: 1","+20 to maximum Life",1),("","Has 2(1-3) Charm Slots",2),("","Has 1 Charm Slot\n+1 Charm Slot",2)}){
+            var belt=Gear("Belts",shown,mods);
+            check(belt["Charm slots"]==slots && belt.Unknown.Count==0 && !belt.Unsettled,$"counts {slots} Charm Slots once: {shown} {mods.Replace("\n"," ")}");
+        }
+        check(Gear("Body Armours","Armour: 100","+2 Charm Slots").Unknown.Count==1,"Charm Slots away from a belt stay an effect");
+        // Bonded lines work for some characters only, so they are never added up. They say what they are about, like any other effect.
+        var rune=Gear("Gloves","Armour: 50","+20 to maximum Life (rune)\nBonded: +40 to maximum Life (rune)\nBonded: 30% increased Freeze Buildup (rune)");
+        check(rune["Life"]==20 && rune.Unknown.Count==2 && !rune.Unsettled,"a Bonded line is not added up and hides no total it does not name");
+        check(Gear("Gloves","Armour: 50","Bonded: +15% to Fire Resistance (rune)") is {Unsettled:true} fire && fire["Fire res"]==0,"a Bonded Resistance leaves the total open");
+        check(Gear("Gloves","Armour: 50","Bonded: something copied wrong").Unsettled,"a Bonded line the game does not know stays unread");
+        check(Gear("Rings","","+20 to maximum Life\n--------\nHinekora's Lock").Unknown.Count==0,"Hinekora's Lock is a state, not a modifier");
         Stat("Wands","85(75-89)% increased Spell Damage","Spell Damage %",85);
         Stat("Staves","30% more Spell Damage","More Spell Damage %",30);
         Stat("Wands","Adds 10(8-12) to 20(18-22) Cold Damage to Spells","Spell Added Cold Damage",15);

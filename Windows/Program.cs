@@ -12,6 +12,9 @@ internal static class Program
         if(args.Length==2 && args[0]=="--isolated-bridge"){VerifyWorkflow.Isolated(args[1]);return;}
         #endif
         ApplicationConfiguration.Initialize();
+        // The menu, a card or a wide button gets the picture it is painted in from one that stays. By default anything larger than
+        // a small button would ask Windows for new memory with every painting.
+        BufferedGraphicsManager.Current.MaximumBuffer = new(1200, 700);
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         // A box over the game would take the focus away. The running session reports the fault on its own page.
         Application.ThreadException+=(_,e)=>{
@@ -55,8 +58,10 @@ internal static class Program
         if(args.Length==2 && args[0]=="--panel"){MotionRecorder.Panel(args[1]);return;}
         if(args.Length==2 && args[0]=="--dock"){MotionRecorder.Press(args[1]);return;}
         if(args.Length==2 && args[0]=="--motion"){MotionRecorder.Time(args[1]);return;}
+        if(args.Length==2 && args[0]=="--waits"){MotionRecorder.Waits(args[1]);return;}
         if(args.Length==2 && args[0]=="--switch"){VerifyPolish.Switch(args[1]);return;}
         if(args.Length==2 && args[0]=="--latency"){VerifyLatency.Run(args[1]);return;}
+        if(args.Length==2 && args[0]=="--say"){VerifySay.Run(args[1]);return;}
         if(args.Length==2 && args[0]=="--verify"){ Verify.Run(args[1]); return; }
         #endif
         // Shared with releases named Exile Lens, so both can never run at once and the updater sees either.
@@ -289,7 +294,13 @@ internal sealed partial class Session : ApplicationContext
         ResumeSending();
         StartUpdates();
         if(!hidden||KeyError!=""&&!Capture.Listening&&!testing)Open();
+        // Beside other programs that start with Windows it waits a little longer.
+        if(!testing)Rehearsal.Begin(this,Window==null?12000:2500);
     }
+    internal bool Ending=>closing;
+    #if VERIFY_UI
+    internal bool IsTest=>testing;
+    #endif
     internal static Session? Live;
     bool faulted;
     // Unexpected interface error. The message carries no exception text, only a fixed code for diagnostics.
@@ -350,18 +361,49 @@ internal sealed partial class Session : ApplicationContext
     }
     // Only sending that a failed save has stopped goes on with the next one that works. Never what the player switched off, see ResumeSending.
     bool stoppedBySave;
+    // A switch that only concerns how things look or sound is seen at once and written as soon as nothing moves any more, because the
+    // disk takes longer than a frame. Every other save takes it along, and so does the end of the program. When it cannot be written
+    // the player is told, and what is seen stays as it is.
+    readonly List<(Action Again,Action? Kept)> tastes=[];
+    System.Windows.Forms.Timer? calm;
+    double pressed;
+    internal bool Unwritten=>tastes.Count>0;
+    // False when there is nothing to wait for. Then the caller saves as always.
+    internal bool SaveSoon(Action again,Action? kept=null){
+        if(closing || !ActionButton.Motion || Window is not {IsDisposed:false,Visible:true})return false;
+        tastes.Add((again,kept));pressed=MotionClock.NowMs;
+        if(calm==null){
+            calm=new(){Interval=40};
+            calm.Tick+=(_,_)=>{double since=MotionClock.NowMs-pressed;if(since>120 && !MotionClock.Active || since>2000)Save();};
+        }
+        calm.Start();return true;
+    }
+    static bool CannotSave(Exception ex)=>ex is IOException or InvalidDataException or UnauthorizedAccessException or
+        System.Text.Json.JsonException or FormatException or System.Text.RegularExpressions.RegexMatchTimeoutException;
+    // The program ends. What still waits is written, and nothing else begins any more.
+    void WriteTastes(){
+        calm?.Dispose();
+        if(!Unwritten)return;
+        tastes.Clear();if(playerOff)S.AutoSend=SendOff;
+        try{Disk.Save(S);}catch(Exception ex) when(CannotSave(ex)){ }
+    }
     internal bool Save(bool interactive=true){
+        var along=tastes.ToArray();tastes.Clear();calm?.Stop();
         try{
             if(playerOff)S.AutoSend=SendOff;
+            MotionClock.Mark("save");
             Disk.Save(S);
+            MotionClock.Mark("on disk");
             savedState=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(S);
+            MotionClock.Mark("saved");
             KeepOff(false);
             if(stoppedBySave){stoppedBySave=false;ResumeSending();}
+            foreach(var taste in along)taste.Kept?.Invoke();
             return true;
-        }catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or
-            System.Text.Json.JsonException or FormatException or System.Text.RegularExpressions.RegexMatchTimeoutException){
+        }catch(Exception ex) when(CannotSave(ex)){
             // Revert the whole transaction, including secondary effects on undo, history, totals and confidence.
             S=System.Text.Json.JsonSerializer.Deserialize<State>(savedState)!;
+            foreach(var taste in along)taste.Again();
             stoppedBySave|=AutoAsk;StopSending();
             ClearConversation();Reset();Recent.Clear();
             Reviews=LoadReviews();LoadRoute();
@@ -616,7 +658,7 @@ internal sealed partial class Session : ApplicationContext
         base.ExitThreadCore();
     }
     protected override void Dispose(bool disposing){
-        if(disposing){WriteLate();if(playerOff && S.AutoSend!=SendOff)KeepOff(true);StopUpdates();ClearManual();Overlay?.Close();if(!testing)SystemEvents.PowerModeChanged-=PowerChanged;CancelAsk();delay.Dispose();closing=true;poll.Dispose();Capture.Dispose();tray.Visible=false;tray.Dispose();if(!ReferenceEquals(TrayIcon,Logo))TrayIcon.Dispose();menu.Dispose();sink.Dispose();dispatch.Dispose();Logo.Dispose();Fonts.Dispose();}
+        if(disposing){WriteTastes();Settle();WriteLate();Reviews.Saved();if(playerOff && S.AutoSend!=SendOff)KeepOff(true);StopUpdates();ClearManual();Overlay?.Close();if(!testing)SystemEvents.PowerModeChanged-=PowerChanged;CancelAsk();delay.Dispose();closing=true;poll.Dispose();Capture.Dispose();tray.Visible=false;tray.Dispose();if(!ReferenceEquals(TrayIcon,Logo))TrayIcon.Dispose();menu.Dispose();sink.Dispose();dispatch.Dispose();Logo.Dispose();Fonts.Dispose();}
         base.Dispose(disposing);
     }
     const string RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run";

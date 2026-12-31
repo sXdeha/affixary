@@ -1,13 +1,16 @@
 """Writes Core/GameLines.txt from the RePoE export of Path of Exile 2 (MIT, https://github.com/repoe-fork/poe2).
 
-Run it after a game patch, with the files of BuildModTiers.py and two more:
+Run it after a game patch, with the files of BuildModTiers.py and four more:
     curl --compressed -o skill_gems.json https://repoe-fork.github.io/poe2/skill_gems.min.json
     curl --compressed -o skills.json https://repoe-fork.github.io/poe2/skills.min.json
-    python -I scripts/BuildGameLines.py mods.json skill_gems.json skills.json license.txt 1.0.1
+    curl --compressed -o augments.json https://repoe-fork.github.io/poe2/augments.min.json
+    curl --compressed -o tree.json https://repoe-fork.github.io/poe2/passive_skill_trees/Default.min.json
+    python -I scripts/BuildGameLines.py mods.json skill_gems.json skills.json license.txt 1.0.1 augments.json tree.json
 
 First the skill gems, "name|kinds|weapons|gives|uses". Weapons are the ones the skill works with, empty when it does not care. Gives and uses
 are what a skill builds up and what it spends or needs, such as Power Charges. After a line with "=" every modifier line that equipment can
-have, with # for each number.
+have, runes included, with # for each number. After another "=" the notable passives an amulet can allocate, "name|what it changes". Only the
+Attributes, Resistances and defences of the character are named there, most passives change none of them.
 """
 import json, os, re, sys
 
@@ -26,6 +29,32 @@ lines = set()
 for mod in mods.values():
     if mod["domain"] in ("item", "desecrated", "crafted") and mod["generation_type"] in ("prefix", "suffix", "unique", "corrupted"):
         lines.update(shape(l) for l in clean(mod.get("text") or "").split("\n") if re.search("[A-Za-z]{3}", l))
+
+for augment in json.load(open(sys.argv[6], encoding="utf-8")).values():
+    for part in augment["categories"].values():
+        for text in (part.get("stat_text") or []) + (part.get("bonded_stat_text") or []):
+            lines.update(shape(l) for l in clean(text).split("\n") if re.search("[A-Za-z]{3}", l))
+
+# The passives come with the names of their stats, not with a text. A stat of someone else, a limit or a scaling changes no total.
+AWAY = re.compile(r"^(?:minion|companion|totem|enem|allies|base_penetrate|penetrate|base_reduce_enemy|reduce_enemy|treat_enemy|hits_ignore|damage_(?!taken)|spell_damage|"
+                  r"base_attack_damage|exposure|ignites_apply|freeze_applies|chaos_damage_over|base_banner)|maximum_\w*resist|threshold")
+CHANGES = ((r"strength|attributes", "Strength"), (r"dexterity|attributes", "Dexterity"), (r"intelligence|attributes", "Intelligence"),
+           (r"fire_\w*resist|(?:elemental|all_elements)\w*resist|resist_all_elements", "Fire Resistance"), (r"cold_\w*resist|elemental\w*resist|resist_all_elements", "Cold Resistance"),
+           (r"lightning_\w*resist|elemental\w*resist|resist_all_elements", "Lightning Resistance"), (r"chaos_\w*resist", "Chaos Resistance"),
+           (r"^(?:base_)?maximum_life|^life_\+%|^X_life$", "Life"), (r"maximum_energy_shield|^energy_shield_(?:\+|from)|armour_evasion_energy_shield", "Energy Shield"),
+           (r"^(?:base_)?evasion\w*_\+|evasion_rating_\+%$|armour_(?:and_)?evasion|evasion_and_physical", "Evasion"),
+           (r"^(?:base_|body_)?(?:physical_damage_reduction_rating|armour)_\+|armour_(?:and_)?evasion|evasion_and_physical", "Armour"),
+           (r"damage_taken\w*_\+%", "damage taken"))
+passives = {}
+tree = json.load(open(sys.argv[7], encoding="utf-8"))["passives"]
+for node in tree.values() if isinstance(tree, dict) else tree:
+    if node["is_notable"] and node["name"] and not node.get("ascendancy"):
+        said = passives.setdefault(clean(node["name"]), set())
+        for stat in node["stats"]:
+            # What stands behind "per" is only read, not changed.
+            changed = re.split(r"_per_|_equal_to_", stat)[0]
+            if not AWAY.search(stat):
+                said.update(word for pattern, word in CHANGES if re.search(pattern, changed))
 
 def texts(node):
     """Every sentence the game shows about a skill."""
@@ -103,4 +132,6 @@ with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write("|".join([name, ",".join(k for k in KINDS if k in kinds), *(",".join(sorted(x)) for x in rest)]).rstrip("|") + ("|" if not kinds and not any(rest) else "") + "\n")
     f.write("=\n")
     f.writelines(l + "\n" for l in sorted(lines))
-print(len(skills), "skills,", len(lines), "lines")
+    f.write("=\n")
+    f.writelines((name + "|" + ", ".join(word for _, word in CHANGES if word in passives[name])).rstrip("|") + "\n" for name in sorted(passives))
+print(len(skills), "skills,", len(lines), "lines,", len(passives), "passives")

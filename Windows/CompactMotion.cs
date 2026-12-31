@@ -165,16 +165,21 @@ internal sealed partial class Home
     internal void SetCompact(bool on)
     {
         if (on == Compact) return;
+        #if VERIFY_UI
+        TestPress = MotionClock.NowMs; TestBeats = [];
+        #endif
+        MotionClock.Mark("compact");
         bool turns = flight is { Ready: true } && fills == null;
         if (!turns) EndMorph();
         bool shown = ready;
         var size = Extent;
         bool play = ready && Visible && IsHandleCreated && ActionButton.Motion && WindowState != FormWindowState.Minimized && body is { IsDisposed: false };
         S.CompactView = on;
-        if (!app.Save()) { S.CompactView = !on; return; }
+        if (!(play && app.SaveSoon(() => S.CompactView = on)) && !app.Save()) { S.CompactView = !on; return; }
         keepForm?.Invoke();
         S.CompactView = !on;
         var before = play && !turns ? Portrait() : null;
+        MotionClock.Mark("portrait");
         if (!play && turns) { S.CompactView = on; EndMorph(); turns = false; }
         S.CompactView = on;
         bool wide = WindowState == FormWindowState.Maximized;
@@ -205,6 +210,10 @@ internal sealed partial class Home
                 flight = Flight.Begin(this, before!, start, Inside(goal), guess, Flight.Near, wide ? 0 : round, round, EndMorph);
                 if (flight == null) { morphing = false; S.CompactView = !on; bool motion = ready; ready = false; S.CompactView = on; if (wide) WindowState = FormWindowState.Normal; Bounds = goal; ready = motion; navFromKeyboard = true; RefreshPage(); return; }
             }
+            MotionClock.Mark("flight");
+            #if VERIFY_UI
+            if (flight != null) TestBeats = flight.TestBeats;
+            #endif
             heads = goal;
             if (wide) { Place(false, goal); came = new(place, came.Size); }
             MinimumSize = Size.Empty;
@@ -227,6 +236,10 @@ internal sealed partial class Home
             return new(Within(area, place, outer), outer);
         }
     }
+    #if VERIFY_UI
+    internal double TestPress;
+    internal List<(double At, Rectangle Window, float Shown)> TestBeats = [];
+    #endif
     // Where a window that changes between its two sizes came from and where it goes.
     Rectangle came, heads;
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
@@ -249,7 +262,7 @@ internal sealed partial class Home
         if (shown == null) EndMorph();
         var before = play ? shown ?? Portrait() : null;
         change();
-        if (!app.Save()) { back(); before?.Dispose(); return false; }
+        if (!(play && app.SaveSoon(change)) && !app.Save()) { back(); before?.Dispose(); return false; }
         morphing = true;
         try
         {
@@ -310,7 +323,7 @@ internal sealed partial class Home
         if (room is { Width: > 0, Height: > 0 })
         {
             using var under = Ground(room); var full = under.Clone();
-            full.Print(body, new(host.Left + body.Left - room.X, host.Top + body.Top - room.Y));
+            full.Print(body, new(host.Left + body.Left - room.X, host.Top + body.Top - room.Y), laid: true);
             if (rail != null)
             {
                 for (int y = 0; y < Math.Min(full.H, host.Top - room.Y); y++) under.Row(y).CopyTo(full.Row(y));
@@ -336,7 +349,7 @@ internal sealed partial class Home
         var bare = Ground(nav.Bounds); var ruled = bare.Clone();
         bareMenu = true;
         try { using var g = Graphics.FromImage(ruled.Image); nav.PaintPart(g, Point.Empty, new(Point.Empty, nav.Size), true); } finally { bareMenu = false; }
-        var bars = bare.Clone(); bars.Print(nav, Point.Empty);
+        var bars = bare.Clone(); bars.Print(nav, Point.Empty, laid: true);
         foreach (var b in corner) bars.Print(b, new(b.Left - nav.Left, b.Top - nav.Top));
         var menu = Lens.Portrait.Lift(bars, ruled); var rule = Lens.Portrait.Lift(ruled, bare); bare.Dispose();
         var (ends, points, floor, who) = Groups(); var (waist, foot) = Verse();
@@ -476,6 +489,7 @@ internal sealed class WindowMorph : Control
 internal static class Warmup
 {
     static int started;
+    internal static volatile bool Done;
     internal static void Start()
     {
         if (Interlocked.Exchange(ref started, 1) != 0) return;
@@ -501,6 +515,7 @@ internal static class Warmup
             try { PanelShow.Warm(); Telling.Warm(); }
             catch (Exception) { /* The first verdict does the same work itself. */ }
             Chime.Prepare(Chime.Level?.Invoke() ?? 0);
+            Done = true;
         }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Warmup" };
         thread.Start();
     }

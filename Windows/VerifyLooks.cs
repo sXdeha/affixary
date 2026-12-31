@@ -26,7 +26,7 @@ internal static class VerifyLooks
         }
         return worst;
     }
-    static bool Same(Bitmap a, Bitmap b, Rectangle aside = default)
+    internal static bool Same(Bitmap a, Bitmap b, Rectangle aside = default)
     {
         if (a.Size != b.Size) return false;
         for (int y = 0; y < a.Height; y++) for (int x = 0; x < a.Width; x++) if (!aside.Contains(x, y) && a.GetPixel(x, y) != b.GetPixel(x, y)) return false;
@@ -137,7 +137,7 @@ internal static class VerifyLooks
         check(Until(() => home.TestArrived, 3000), "the change ends");
         Until(() => !MotionClock.Active, 2000);
         check(!MotionClock.Active, "nothing runs after the change");
-        check(new Store(at).Load().Face == "sans", "the letters are saved");
+        check(Until(() => !app.Unwritten, 1000) && new Store(at).Load().Face == "sans", "the letters are saved");
         // Short enough that the first settings page has a good way to scroll.
         home.MinimumSize = Size.Empty; home.ClientSize = new(928, 390); Until(() => false, 350);
         var scroll = home.Controls.OfType<GlassBar>().SingleOrDefault();

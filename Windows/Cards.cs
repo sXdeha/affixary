@@ -34,7 +34,7 @@ internal sealed partial class Sheet
     // Where the marked part of each choice bar was last. A page that is built again lets it glide from there.
     static readonly Dictionary<string, (float X, float W, int Full, int Dpi)> places = [];
     internal static void ForgetPlaces() => places.Clear();
-    internal sealed class Marker(Sheet page, string id, int full, Rectangle area)
+    internal sealed class Marker(Sheet page, string id, int full, Rectangle area, int pad, int[] edges)
     {
         internal string Id => id; internal Rectangle Area => area;
         // How much of a choice lies under the pill. Its letters light up as the pill comes, not before it.
@@ -56,11 +56,16 @@ internal sealed partial class Sheet
             moving = true;
             MotionClock.Subscribe(tick ??= now =>
             {
-                double ms = time.Step(now);
+                double ms = time.Step(now); float left = X, right = X + W;
                 bool done = ms >= 300 || page.IsDisposed || !page.Visible;
                 X = (float)at.At(ms, done); W = (float)size.At(ms, done);
                 if (done) Stop();
-                if (!page.IsDisposed) page.Invalidate(area, true);
+                if (page.IsDisposed) return;
+                // Every choice the pill lay on or lies on now is painted whole, because its letters light up with it. The others stay as they are.
+                left = Math.Min(left, X) - 3; right = Math.Max(right, X + W) + 3; int a = 0, b = edges.Length - 1; float u = page.ScaleDpi / 96f;
+                while (a < b - 1 && edges[a + 1] <= left) a++;
+                while (b > a + 1 && edges[b - 1] >= right) b--;
+                page.Invalidate(Rectangle.Intersect(area, Rectangle.FromLTRB(a == 0 ? area.Left : pad + (int)(edges[a] * u) - 1, area.Top, b == edges.Length - 1 ? area.Right : pad + (int)MathF.Ceiling(edges[b] * u) + 1, area.Bottom)), true);
             });
         }
         internal void Stop() { if (moving && tick != null) MotionClock.Unsubscribe(tick); moving = false; }
@@ -79,7 +84,7 @@ internal sealed partial class Sheet
         edges[0] = left;
         int sum = widths?.Sum() ?? n;
         for (int i = 0, run = 0; i < n; i++) { run += widths?[i] ?? 1; edges[i + 1] = left + room * run / sum; }
-        var marker = new Marker(this, id, w, new Rectangle(pad + Px(x), Px(y), Px(w), Px(h)));
+        var marker = new Marker(this, id, w, new Rectangle(pad + Px(x), Px(y), Px(w), Px(h)), pad, edges);
         markers.Add(marker);
         bool known = places.TryGetValue(id, out var was) && was.Full == w && was.Dpi == ScaleDpi && active >= 0;
         if (active >= 0)

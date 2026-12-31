@@ -106,7 +106,7 @@ internal sealed class GlassBar : Control
     }
     protected override void OnPaint(PaintEventArgs e)
     {
-        if (page is TextBoxBase) e.Graphics.Clear(page.BackColor); else Backdrop.Under(e.Graphics, this, Obsidian.Void);
+        if (page is TextBoxBase) e.Graphics.Clear(page.BackColor); else Backdrop.Under(e.Graphics, this, Obsidian.Void, straight: true);
         Draw(e.Graphics, ClientRectangle);
     }
 

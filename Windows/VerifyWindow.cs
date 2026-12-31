@@ -19,9 +19,9 @@ internal static class VerifyWindow
         return shot;
     }
     // The page exactly as it stands in the window. PrintWindow may ask for a new one and then hides what was left over.
-    static Bitmap Kept(Home home)
+    static Bitmap Kept(Home home, Control? of = null)
     {
-        var page = home.TestBody.Parent!; var shot = new Bitmap(page.ClientSize.Width, page.ClientSize.Height);
+        var page = of ?? home.TestBody.Parent!; var shot = new Bitmap(page.ClientSize.Width, page.ClientSize.Height);
         using var from = Graphics.FromHwnd(page.Handle); using var g = Graphics.FromImage(shot); var a = from.GetHdc(); var b = g.GetHdc();
         BitBlt(b, 0, 0, shot.Width, shot.Height, a, 0, 0, 0x00CC0020); g.ReleaseHdc(b); from.ReleaseHdc(a); return shot;
     }
@@ -52,12 +52,30 @@ internal static class VerifyWindow
                 Pull(home, app, folder, where, check);
                 Light(home, where, check);
                 Search(home, app, folder, where, check);
+                Pill(home, where, check);
                 Gallery(home, state, folder, small, check);
                 check(Until(() => !MotionClock.Active, 6000), "nothing runs in a window that rests " + where);
                 home.Close();
             }
         }
         finally { ActionButton.MotionOverride = old; foreach (string made in Directory.GetDirectories(folder, "window-*")) Directory.Delete(made, true); }
+    }
+
+    // The mark of a choice bar goes over its choices and leaves nothing behind: what stands in the window is what a new painting gives.
+    static void Pill(Home home, string where, Action<bool, string> check)
+    {
+        int page = home.Page; home.Go(4); Until(() => !MotionClock.Active, 4000);
+        ActionButton[] Bar() => [.. home.Everything.OfType<ActionButton>().Where(b => b.Kind.StartsWith("seg") && b.Parent != home.TestBody)];
+        foreach (int to in new[] { 2, 4, 1, 5, 0 })
+        {
+            if (Bar() is not { Length: 6 } bar) { check(false, "the settings have six pages " + where); return; }
+            bar[to].Exercise(); Until(() => !MotionClock.Active, 4000); DwmFlush(); DwmFlush();
+            using var stands = Kept(home, Bar()[0].Parent!); home.Invalidate(true); Bar()[0].Parent!.Refresh(); foreach (Control c in Bar()) c.Refresh(); Until(() => false, 30);
+            using var fresh = Kept(home, Bar()[0].Parent!); int left = 0;
+            for (int y = 0; y < fresh.Height; y++) for (int x = 0; x < fresh.Width; x++) if (Math.Abs(fresh.GetPixel(x, y).G - stands.GetPixel(x, y).G) > 6) left++;
+            check(left == 0, $"the mark leaves nothing behind on its way to {to} {where}: {left}");
+        }
+        home.Go(page); Until(() => !MotionClock.Active, 4000);
     }
 
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window, out Box box);

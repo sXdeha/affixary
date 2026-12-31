@@ -12,16 +12,18 @@ public static class GameLines {
         Simple=new(@"^(?:#% increased ([A-Z][A-Za-z' ]{3,31})|\+# to (Maximum [A-Z][A-Za-z ]{3,23}))$",Plain),
         Tricky=new(@"\b(?:if|while|when|per|during|against|on|with|from|for|to|as|also|every|each|you|your|taken|cost|requirements?|penalty|strength|dexterity|intelligence|attributes?|resistances?|life|energy shield|mana|spirit|armour|evasion|defences|block|effects?|bonus(?:es)?|equipped|modifiers?|enem(?:y|ies)|allies|monsters?|reservation|consumed|delay|sockets?|gems?|quality|charges used|size|fish|fishing|amount|runic|rating|beam|ailments|cooldown)\b",Plain|RegexOptions.IgnoreCase);
     sealed record Skill(string[] Kinds,string[] Weapons,string[] Gives,string[] Uses);
-    sealed record Data(Dictionary<string,Skill> Skills,HashSet<string> Lines,Dictionary<string,string> Stats);
+    sealed record Data(Dictionary<string,Skill> Skills,HashSet<string> Lines,Dictionary<string,string> Stats,Dictionary<string,string> Passives);
     static readonly Lazy<Data> data=new(Load);
     static Data Load(){
         using var reader=new StreamReader(typeof(GameLines).Assembly.GetManifestResourceStream("Affixary.GameLines.txt")!);
         var skills=new Dictionary<string,Skill>(StringComparer.OrdinalIgnoreCase);
         var lines=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var stats=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-        bool gems=true;
+        var passives=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        bool gems=true,named=false;
         while(reader.ReadLine() is string line){
             if(gems && line.StartsWith("# ",StringComparison.Ordinal))continue;
-            if(line=="="){gems=false;continue;}
+            if(line=="="){named=!gems;gems=false;continue;}
+            if(named){int bar=line.IndexOf('|');passives[bar<0?line:line[..bar]]=bar<0?"":line[(bar+1)..];continue;}
             if(gems){
                 string[] parts=line.Split('|');string[] Part(int at)=>at<parts.Length?parts[at].Split(',',StringSplitOptions.RemoveEmptyEntries):[];
                 skills[parts[0]]=new(Part(1),Part(2),Part(3),Part(4));continue;
@@ -30,13 +32,17 @@ public static class GameLines {
             if(Simple.Match(line) is {Success:true} m && !Tricky.IsMatch(m.Groups[1].Success?m.Groups[1].Value:""))
                 stats[line]=m.Groups[1].Success?CultureInfo.InvariantCulture.TextInfo.ToTitleCase(m.Groups[1].Value).Replace(" Of "," of ")+" %":m.Groups[2].Value;
         }
-        return new(skills,lines,stats);
+        return new(skills,lines,stats,passives);
     }
     internal static string Shape(string line)=>Number.Replace(line,"#");
-    // A line of the game, whatever its numbers are.
-    public static bool Knows(string line)=>data.Value.Lines.Contains(Shape(line)) || Legacy.IsMatch(line);
+    // A line of the game, whatever its numbers are. "Bonded: " stands before the lines of a rune that only some characters gain.
+    public static bool Knows(string line)=>Passive(line)!=null || data.Value.Lines.Contains(Shape(line.StartsWith(Bonded,StringComparison.Ordinal)?line[Bonded.Length..]:line)) || Legacy.IsMatch(line);
+    const string Bonded="Bonded: ",Allocates="Allocates ";
+    static string? Passive(string line)=>line.StartsWith(Allocates,StringComparison.Ordinal)?data.Value.Passives.GetValueOrDefault(line[Allocates.Length..]):null;
+    // The totals a line speaks of. An anointed amulet only names its passive, the game data tells which totals that one changes.
+    internal static string Told(string line)=>Passive(line)??line;
     // The data holds a placeholder where the item names one of its flasks.
-    static readonly Regex Legacy=new(@"^Legacy of (?:Amethyst|Aquamarine|Basalt|Bismuth|Diamond|Gold|Granite|Jade|Quartz|Quicksilver|Ruby|Sapphire|Silver|Stibnite|Sulphur|Topaz)$",Plain);
+    static readonly Regex Legacy=new(@"^Legacy of (?:Amethyst|Aquamarine|Basalt|Bismuth|Diamond|Gold|Granite|Jade|Quartz|Quicksilver|Ruby|Sapphire|Silver|Stibnite|Sulphur|Topaz)(?:\(\.\.\.\))?$",Plain);
     // The stat of a plain line, or null.
     internal static string? Stat(string shape)=>data.Value.Stats.GetValueOrDefault(shape);
     static readonly Lazy<HashSet<string>> names=new(()=>[..data.Value.Stats.Values]);

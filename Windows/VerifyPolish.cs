@@ -61,10 +61,10 @@ internal static class VerifyPolish {
         // Parts that do not depend on each other. LENS_ONLY names the ones to run, separated by commas, so they can run beside each other.
         var parts=new (string Name,Action Run)[]{
             ("page",()=>{foreach(string lang in new[]{"tr","en"})Window(folder,check,lang);Speed(folder,check);Menus(check);Sending(folder,check);VerifyUpdates.Run(folder,check);}),
-            ("card",()=>Panel(folder,check)),("news",()=>News(folder,check)),
+            ("card",()=>Panel(folder,check)),("news",()=>News(folder,check)),("later",()=>Later(folder,check)),
             ("gear",()=>{foreach(float unit in new[]{1f,1.25f,1.5f,2f,.8f})Dock(folder,check,unit);Marks(check);Knob(folder,check);Frames(folder,check);Resize(folder,check);}),
             ("filled",()=>Filled(folder,check)),("window",()=>VerifyWindow.Run(folder,check)),("looks",()=>VerifyLooks.Run(folder,check)),
-            ("seams",()=>VerifySeams.Run(folder,check)),("dock",()=>VerifySeams.Dock(folder,check)),("flow",()=>VerifySeams.Flow(folder,check)),("words",()=>Whole(folder,check)),("middle",()=>VerifyMiddle.Run(folder,check))};
+            ("seams",()=>VerifySeams.Run(folder,check)),("dock",()=>VerifySeams.Dock(folder,check)),("flow",()=>VerifySeams.Flow(folder,check)),("between",()=>VerifySeams.Flow(folder,check,between:true)),("words",()=>Whole(folder,check)),("middle",()=>VerifyMiddle.Run(folder,check))};
         var only=(Environment.GetEnvironmentVariable("LENS_ONLY")??"").Split(',',StringSplitOptions.RemoveEmptyEntries);
         foreach(var part in parts)if(only.Length==0 || only.Contains(part.Name))part.Run();
     }
@@ -137,8 +137,7 @@ internal static class VerifyPolish {
         // Texts of one line stand on one height, and a page scrolls only when it has more to say than the window can hold.
         // The numbers in the bars are drawn from their own corner, so they are not on the line of the tabs.
         static string[] Uneven(IEnumerable<string> lines)=>[..lines.Where(l=>!l.EndsWith("|  Character") && !l.EndsWith("|  Karakter"))];
-        static string[] Rolling(IEnumerable<string> lines)=>[..lines.Where(l=>l.Contains("  |  scrolls ") && !new[]{"skills","guide","gaps"}.Any(l.Contains) &&
-            !((l.Contains("compact") || l.Contains("small")) && l.Contains("set2")))];
+        static string[] Rolling(IEnumerable<string> lines)=>[..lines.Where(l=>l.Contains("  |  scrolls ") && !new[]{"skills","guide","gaps"}.Any(l.Contains))];
         var steps=Uneven(File.ReadAllLines(Path.Combine(at,"steps.txt")));
         check(steps.Length==0,"texts of one line stand on one height: "+string.Join(" / ",steps));
         var rolls=Rolling(File.ReadAllLines(Path.Combine(at,"edges.txt")));
@@ -241,6 +240,25 @@ internal static class VerifyPolish {
             var first=End(Color.FromArgb(80,0,0));var last=End(Color.FromArgb(0,0,80));
             check(changing && Math.Abs(middle.R*2-first.R-last.R)<12 && Math.Abs(middle.B*2-first.B-last.B)<12 && first.R-last.R>20 && last.B-first.B>20,"a change of light passes through the middle of both colors");
             check(light.Blend(1) && !light.Blend(1),"the change of light ends once");
+            var near=new Rectangle(90,90,20,20);var far=new Rectangle(300,300,20,20);bool only=light.Reaches(near) && !light.Reaches(far);
+            light.Set(Color.FromArgb(0,0,80),96,new(310,310),200,200);bool both=light.Reaches(near) && light.Reaches(far);light.Blend(1);bool still=light.Reaches(near);
+            light.Set(Color.FromArgb(0,60,0),96,new(310,310),200,200);
+            check(only && both && still && !light.Reaches(near) && light.Reaches(far),"what the light has left is painted once more, what it never reached is left alone");
+        }
+        {
+            // A large picture that is used again begins empty, and after a moment nothing of it is kept.
+            Canvas.Sweep();using(var one=new Canvas(1000,600))one.Row(5).Fill(0xFFABCDEF);
+            int kept=Canvas.TestSpare;using(var two=new Canvas(1000,600)){bool empty=true;for(int y=0;y<600;y++)empty&=two.Row(y).IndexOfAnyExcept(0u)<0;check(kept==1 && Canvas.TestSpare==0 && empty,"a large picture is used again and begins empty");}
+            Canvas.Sweep();check(Canvas.TestSpare==0,"and its memory goes back");
+            // Many points at once give the same colors as one after the other.
+            var roll=new Random(7);bool same=true;
+            foreach(int show in new[]{1,77,200,255,256})for(int wide=1;wide<40;wide++){
+                var under=new uint[wide];var glass=new uint[wide];
+                for(int i=0;i<wide;i++){uint a=(uint)(i%5==0?0:i%7==0?255:roll.Next(256));under[i]=(uint)roll.Next();glass[i]=a<<24|(uint)roll.Next((int)a+1)<<16|(uint)roll.Next((int)a+1)<<8|(uint)roll.Next((int)a+1);}
+                var whole=(uint[])under.Clone();Canvas.Cover(whole,glass,show);
+                for(int i=0;i<wide;i++){Canvas.Cover(under.AsSpan(i,1),glass.AsSpan(i,1),show);same&=under[i]==whole[i];}
+            }
+            check(same,"glass laid many points at once looks like glass laid point by point");
         }
         var old=ActionButton.MotionOverride;ActionButton.MotionOverride=true;
         string at=Path.Combine(folder,"frames-"+Guid.NewGuid().ToString("N"));
@@ -300,6 +318,90 @@ internal static class VerifyPolish {
             }
         }finally{ActionButton.MotionOverride=old;}
         if(Directory.Exists(at))Directory.Delete(at,true);
+    }
+    // A press on a switch that only concerns looks or sound is seen at once and written after the movement. Nothing of it may get lost.
+    static void Later(string folder,Action<bool,string> check){
+        var old=ActionButton.MotionOverride;ActionButton.MotionOverride=true;
+        string at=Path.Combine(folder,"later-"+Guid.NewGuid().ToString("N")),file=Path.Combine(at,"profiles.json");
+        var state=new State{ShowOverlay=false,ChatMode=true,UseApi=true,QuickChecks=false,ReplySound=false,ProviderId="google"};
+        Words.Apply(state);state.Active.Level=state.Active.SheetLevel=48;state.Active.Record("Boots",Reader.Parse(Gear));
+        State Kept()=>new Store(at).Load();
+        try{
+            using(var app=new Session(new Store(at),state,()=>throw new Exception("Unexpected clipboard access")){TestBridge=true}){
+                app.Capture.PreviewListening();app.SaveCredential("google",DecisionModel.Id,"synthetic-test-token",false);app.LoadRoute();app.Save(false);
+                using var home=new Home(app,4){StartPosition=FormStartPosition.Manual,ShowInTaskbar=false,Opacity=.01};
+                app.Window=home;home.Show();Until(()=>home.TestBody!=null,3000);Until(()=>false,300);home.Everything.OfType<ActionButton>().First(b=>b.Text==Words.SettingsCatOverlay).Exercise();Until(()=>false,500);
+                ObsidianSwitch Show()=>home.TestBody.Controls.OfType<ObsidianSwitch>().Single(s=>s.AccessibleName==Words.Display);
+                ObsidianSwitch Sound()=>home.TestBody.Controls.OfType<ObsidianSwitch>().Single(s=>s.AccessibleName==Words.Chime);
+                Label Note()=>home.TestBody.Controls.OfType<Label>().Last(l=>l.Text==Words.SettingsSaved || l.Text=="");
+                string before=File.ReadAllText(file);
+                Show().Checked=true;
+                check(app.S.ShowOverlay && app.Unwritten && File.ReadAllText(file)==before,"a switch is seen at once and does not wait for the disk");
+                check(Until(()=>!app.Unwritten,1500) && Kept().ShowOverlay,"it is written as soon as nothing moves any more");
+                Show().Checked=false;Sound().Checked=true;app.P.Notes="another save";
+                check(app.Save(false) && !app.Unwritten && Kept() is {ShowOverlay:false,ReplySound:true},"any other save takes it along");
+                // Something that never comes to rest may not keep it from being written.
+                Action<double> busy=_=>{};MotionClock.Subscribe(busy);
+                try{Show().Checked=true;check(Until(()=>!app.Unwritten,3200) && Kept().ShowOverlay,"it is written after two seconds even when something still moves");}
+                finally{MotionClock.Unsubscribe(busy);}
+                if(!app.AutoAsk)app.ToggleAsk();bool sent=app.AutoAsk;
+                using(File.Open(file,FileMode.Open,FileAccess.Read,FileShare.Read)){
+                    Show().Checked=false;
+                    check(sent && Until(()=>!app.Unwritten,1500) && app.Error!="" && !app.AutoAsk && !app.S.ShowOverlay,"when it cannot be written the player is told, and what is seen stays");
+                }
+                check(Kept().ShowOverlay && app.Save(false) && !Kept().ShowOverlay && app.AutoAsk,"the next save that works writes it and sending goes on");
+                home.Go(4);home.Everything.OfType<ActionButton>().First(b=>b.Text==Words.SettingsCatOverlay).Exercise();Until(()=>false,400);
+                app.ToggleAsk();Show().Checked=true;
+                check(Until(()=>!app.Unwritten,1500) && !app.AutoAsk,"a switch that is written later never turns sending on again");
+                Preview(home,app,check);
+                Behind(home,check);
+                Sound().Checked=false;
+                check(app.Unwritten && Kept().ReplySound,"the last press still waits when the program ends");
+            }
+            check(Kept() is {ReplySound:false,ShowOverlay:true},"the end of the program writes what waited");
+            using(var app=new Session(new Store(at),Kept(),()=>throw new Exception("Unexpected clipboard access")){TestBridge=true}){
+                ActionButton.MotionOverride=false;
+                using var home=new Home(app,4){StartPosition=FormStartPosition.Manual,ShowInTaskbar=false,Opacity=.01};
+                app.Window=home;home.Show();Until(()=>home.TestBody!=null,3000);home.Everything.OfType<ActionButton>().First(b=>b.Text==Words.SettingsCatOverlay).Exercise();
+                home.TestBody.Controls.OfType<ObsidianSwitch>().Single(s=>s.AccessibleName==Words.Chime).Checked=true;
+                check(!app.Unwritten && Kept().ReplySound,"without animation effects it is written at once");
+            }
+        }finally{ActionButton.MotionOverride=old;}
+        if(Directory.Exists(at))Directory.Delete(at,true);
+    }
+    // Another window above this one hides it only when it covers all of it and lets nothing through.
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int w,int h,uint how);
+    static void Behind(Home home,Action<bool,string> check){
+        using var game=new Quiet{FormBorderStyle=FormBorderStyle.None,ShowInTaskbar=false,StartPosition=FormStartPosition.Manual,BackColor=Color.Black,Opacity=1};
+        var cover=Rectangle.Inflate(home.Bounds,40,40);game.Bounds=new(-30000,-30000,60,60);game.Show();
+        // Only for this look and outside of every screen, so nothing is seen of it.
+        var was=home.Bounds;home.Location=new(-20000,-20000);cover=Rectangle.Inflate(home.Bounds,40,40);
+        void Above(Rectangle at){game.Bounds=at;SetWindowPos(home.Handle,game.Handle,0,0,0,0,0x13);}
+        Above(cover);bool all=Home.Hidden(home.Handle);
+        Above(new(cover.X,cover.Y,cover.Width/2,cover.Height));bool half=Home.Hidden(home.Handle);
+        Above(cover);game.Opacity=.5;bool glass=Home.Hidden(home.Handle);game.Opacity=1;
+        SetWindowPos(game.Handle,home.Handle,0,0,0,0,0x13);bool below=Home.Hidden(home.Handle);
+        Above(cover);game.Hide();bool gone=Home.Hidden(home.Handle);
+        home.Bounds=was;
+        check(all && !half && !glass && !below && !gone,$"a window is hidden only by one that covers all of it: {all} {half} {glass} {below} {gone}");
+    }
+    sealed class Quiet:Form{protected override bool ShowWithoutActivation=>true;}
+    // The card in the settings grows from the size it has on screen, also in the middle of a change, and ends as the picture that stays.
+    static void Preview(Home home,Session app,Action<bool,string> check){
+        var box=home.TestBody.Controls.OfType<CrossfadePreviewBox>().Single();
+        void Size(int percent)=>home.TestBody.Controls.OfType<ActionButton>().First(b=>b.Text==Words.Percent(percent)).Exercise();
+        Bitmap Seen(){var seen=new Bitmap(box.Width,box.Height);box.DrawToBitmap(seen,new(0,0,box.Width,box.Height));return seen;}
+        Size(100);Until(()=>!box.TestMoving && !MotionClock.Active,2000);
+        float rest=box.TestWide;Size(130);
+        check(box.TestWide==rest && app.S.PanelScale==130,"the size of the card changes at once, its picture leaves from where it is");
+        Until(()=>box.TestWide>rest+(rest*.3f*.4f),1000);float on=box.TestWide;Size(85);
+        check(Math.Abs(box.TestWide-on)<.01f && box.TestMoving,$"another size in the middle goes on from the size on screen: {on:0} {box.TestWide:0}");
+        check(Until(()=>!box.TestMoving,2000) && Math.Abs(box.TestWide/rest-.85f)<.02f,$"the card ends at its size: {box.TestWide/rest:0.000}");
+        Size(100);Until(()=>box.TestWide>rest*.9f,1000);bool held=box.TestAt(.9999f);
+        using var last=Seen();Until(()=>!box.TestMoving,2000);using var still=Seen();int off=0,most=0;
+        for(int y=0;y<still.Height;y+=2)for(int x=0;x<still.Width;x+=2){int d=Math.Abs(still.GetPixel(x,y).G-last.GetPixel(x,y).G);most=Math.Max(most,d);if(d>12)off++;}
+        check(held && off==0,$"the last moment of the movement is the picture that stays: {off} points differ, {most} at most");
+        Until(()=>!app.Unwritten,3000);
     }
     // Presses the real switch in a shown window and writes when each frame of the knob was painted.
     internal static void Switch(string target){

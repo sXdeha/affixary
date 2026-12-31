@@ -31,7 +31,8 @@ internal sealed class FirstRun : Form
         SuspendLayout();
         ClientSize = new(Math.Min(D(648), area.Width - D(32)), Math.Min(D(details ? 532 : 524), area.Height - D(68)));
         old?.Dispose();
-        s.Bounds = new(D(24), D(18), D(584), D(details ? 500 : 492)); Controls.Add(s);
+        // The last line of the first page ends 8 above the end of its sheet. Without that room its tails were cut.
+        s.Bounds = new(D(24), D(18), D(584), D(500)); Controls.Add(s);
         Backdrop.Behind(this, s, details ? 40 : 90);
 
         void Switch(string code) { state.UiLanguage = state.ReplyLanguage = code; Words.Apply(state); LayoutForm(); }

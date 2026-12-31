@@ -8,6 +8,8 @@ internal struct FrameTime
     double last;
     internal double Ms { get; private set; }
     internal void Reset() { Ms = 0; last = -1; }
+    // The next movement follows this one without a frame in between that stands still.
+    internal void Restart() => Ms = 0;
     internal double Step(double now)
     {
         if (last >= 0) Ms += Math.Clamp(now - last, 0, Longest);

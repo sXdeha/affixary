@@ -43,31 +43,34 @@ internal static unsafe partial class Orb
             // Between these two places both neighbours lie inside the picture.
             int safe = start >= 0 ? x0 : x0 + (int)((-(long)start + step - 1) / step), last = Math.Min(x1, x0 + (int)Math.Max(0, (((long)(iw - 1) << 16) - 1 - start) / step + 1));
             bool exact = step == 65536 && (start & 0xFFFF) == 0;
-            for (int yy = y0; yy < y1; yy++)
+            Rows.Share(y0, y1, x1 - x0, (top, end) =>
             {
-                float v = (yy + .5f - y) / scale - .5f; int v0 = (int)MathF.Floor(v); uint fv = (uint)((v - v0) * 256);
-                uint* a = v0 >= 0 && v0 < ih ? (uint*)((byte*)data.Scan0 + (long)v0 * data.Stride) : null, b = v0 + 1 >= 0 && v0 + 1 < ih && fv > 0 ? (uint*)((byte*)data.Scan0 + (long)(v0 + 1) * data.Stride) : null;
-                if (a == null && b == null) continue;
-                var row = to.Row(yy); int u = start;
-                for (int xx = x0; xx < x1; xx++, u += step)
+                for (int yy = top; yy < end; yy++)
                 {
-                    int i = u >> 16; uint f = (uint)(u >> 8 & 255), s;
-                    if (xx >= safe && xx < last && a != null && b != null)
+                    float v = (yy + .5f - y) / scale - .5f; int v0 = (int)MathF.Floor(v); uint fv = (uint)((v - v0) * 256);
+                    uint* a = v0 >= 0 && v0 < ih ? (uint*)((byte*)data.Scan0 + (long)v0 * data.Stride) : null, b = v0 + 1 >= 0 && v0 + 1 < ih && fv > 0 ? (uint*)((byte*)data.Scan0 + (long)(v0 + 1) * data.Stride) : null;
+                    if (a == null && b == null) continue;
+                    var row = to.Row(yy); int u = start;
+                    for (int xx = x0; xx < x1; xx++, u += step)
                     {
-                        uint p = a[i], q = a[i + 1], r = b[i], t = b[i + 1];
-                        if ((p | q | r | t) == 0) continue;
-                        s = Between(Between(p, q, f), Between(r, t, f), fv);
+                        int i = u >> 16; uint f = (uint)(u >> 8 & 255), s;
+                        if (xx >= safe && xx < last && a != null && b != null)
+                        {
+                            uint p = a[i], q = a[i + 1], r = b[i], t = b[i + 1];
+                            if ((p | q | r | t) == 0) continue;
+                            s = Between(Between(p, q, f), Between(r, t, f), fv);
+                        }
+                        else if (exact && b == null) { if (i < 0 || i >= iw) continue; s = a[i]; }
+                        else
+                        {
+                            uint At(uint* line, int n) => line != null && n >= 0 && n < iw ? line[n] : 0;
+                            s = Between(Between(At(a, i), At(a, i + 1), f), Between(At(b, i), At(b, i + 1), f), fv);
+                        }
+                        if (s == 0) continue;
+                        row[xx] = Over(row[xx], s, seen);
                     }
-                    else if (exact && b == null) { if (i < 0 || i >= iw) continue; s = a[i]; }
-                    else
-                    {
-                        uint At(uint* line, int n) => line != null && n >= 0 && n < iw ? line[n] : 0;
-                        s = Between(Between(At(a, i), At(a, i + 1), f), Between(At(b, i), At(b, i + 1), f), fv);
-                    }
-                    if (s == 0) continue;
-                    row[xx] = Over(row[xx], s, seen);
                 }
-            }
+            });
         }
         finally { image.UnlockBits(data); }
     }
@@ -82,24 +85,27 @@ internal static unsafe partial class Orb
     static void Trace(Canvas to, float cx, float cy, float r, float wide, Color ink)
     {
         float half = wide / 2, far = r + half + .5f, near = Math.Max(0, r - half - .5f);
-        for (int y = Math.Max(0, (int)(cy - far)); y < Math.Min(to.H, (int)MathF.Ceiling(cy + far)); y++)
+        Rows.Share(Math.Max(0, (int)(cy - far)), Math.Min(to.H, (int)MathF.Ceiling(cy + far)), (int)(far * 2), (head, foot) =>
         {
-            float v = y + .5f - cy, rest = far * far - v * v;
-            if (rest <= 0) continue;
-            float outer = MathF.Sqrt(rest), inner = near * near > v * v ? MathF.Sqrt(near * near - v * v) : 0; var row = to.Row(y);
-            for (int side = -1; side <= 1; side += 2)
+            for (int y = head; y < foot; y++)
             {
-                float from = side < 0 ? cx - outer : cx + inner, end = side < 0 ? cx - inner : cx + outer;
-                for (int x = Math.Max(0, (int)MathF.Ceiling(from - .5f)); x < Math.Min(to.W, (int)MathF.Ceiling(end - .5f)); x++)
+                float v = y + .5f - cy, rest = far * far - v * v;
+                if (rest <= 0) continue;
+                float outer = MathF.Sqrt(rest), inner = near * near > v * v ? MathF.Sqrt(near * near - v * v) : 0; var row = to.Row(y);
+                for (int side = -1; side <= 1; side += 2)
                 {
-                    float u = x + .5f - cx, cover = half + .5f - MathF.Abs(MathF.Sqrt(u * u + v * v) - r);
-                    if (cover <= 0) continue;
-                    int w = (int)(Math.Min(1, cover) * ink.A * 257); uint p = row[x];
-                    int red = (int)(p >> 16 & 255), green = (int)(p >> 8 & 255), blue = (int)(p & 255);
-                    row[x] = 0xFF000000 | (uint)(red + ((ink.R - red) * w + 32768 >> 16)) << 16 | (uint)(green + ((ink.G - green) * w + 32768 >> 16)) << 8 | (uint)(blue + ((ink.B - blue) * w + 32768 >> 16));
+                    float from = side < 0 ? cx - outer : cx + inner, end = side < 0 ? cx - inner : cx + outer;
+                    for (int x = Math.Max(0, (int)MathF.Ceiling(from - .5f)); x < Math.Min(to.W, (int)MathF.Ceiling(end - .5f)); x++)
+                    {
+                        float u = x + .5f - cx, cover = half + .5f - MathF.Abs(MathF.Sqrt(u * u + v * v) - r);
+                        if (cover <= 0) continue;
+                        int w = (int)(Math.Min(1, cover) * ink.A * 257); uint p = row[x];
+                        int red = (int)(p >> 16 & 255), green = (int)(p >> 8 & 255), blue = (int)(p & 255);
+                        row[x] = 0xFF000000 | (uint)(red + ((ink.R - red) * w + 32768 >> 16)) << 16 | (uint)(green + ((ink.G - green) * w + 32768 >> 16)) << 8 | (uint)(blue + ((ink.B - blue) * w + 32768 >> 16));
+                    }
                 }
             }
-        }
+        });
     }
 
     // A round light that falls off softly. Its steps are finer than one shade, so no rings can be seen.
@@ -107,25 +113,28 @@ internal static unsafe partial class Orb
     static void Shine(Canvas to, float cx, float cy, float rx, float ry, Color ink, float a)
     {
         const int fine = 1024;
-        Span<int> fall = stackalloc int[fine + 1]; ReadOnlySpan<float> part = [0, .07f, .25f, .56f, 1];
+        var fall = new int[fine + 1]; ReadOnlySpan<float> part = [0, .07f, .25f, .56f, 1];
         for (int i = 0; i <= fine; i++)
         {
             float t = (1 - MathF.Sqrt(i / (float)fine)) * 4; int k = Math.Min(3, (int)t);
             fall[i] = (int)(Math.Min(255, a) / 255f * (part[k] + (part[k + 1] - part[k]) * (t - k)) * 65536);
         }
         int y0 = Math.Max(0, (int)MathF.Floor(cy - ry)), y1 = Math.Min(to.H, (int)MathF.Ceiling(cy + ry));
-        for (int y = y0; y < y1; y++)
+        Rows.Share(y0, y1, (int)(rx * 2), (top, end) =>
         {
-            float v = (y + .5f - cy) / ry, rest = 1 - v * v;
-            if (rest <= 0) continue;
-            float half = rx * MathF.Sqrt(rest); int x0 = Math.Max(0, (int)MathF.Ceiling(cx - half - .5f)), x1 = Math.Min(to.W, (int)MathF.Floor(cx + half + .5f));
-            var row = to.Row(y); float per = 1 / rx, u = (x0 + .5f - cx) * per, up = v * v;
-            for (int x = x0; x < x1; x++, u += per)
+            for (int y = top; y < end; y++)
             {
-                int w = fall[Math.Min(fine, (int)((u * u + up) * fine))]; uint p = row[x];
-                int r = (int)(p >> 16 & 255), g = (int)(p >> 8 & 255), b = (int)(p & 255);
-                row[x] = 0xFF000000 | (uint)(r + ((ink.R - r) * w + 32768 >> 16)) << 16 | (uint)(g + ((ink.G - g) * w + 32768 >> 16)) << 8 | (uint)(b + ((ink.B - b) * w + 32768 >> 16));
+                float v = (y + .5f - cy) / ry, rest = 1 - v * v;
+                if (rest <= 0) continue;
+                float half = rx * MathF.Sqrt(rest); int x0 = Math.Max(0, (int)MathF.Ceiling(cx - half - .5f)), x1 = Math.Min(to.W, (int)MathF.Floor(cx + half + .5f));
+                var row = to.Row(y); float per = 1 / rx, u = (x0 + .5f - cx) * per, up = v * v;
+                for (int x = x0; x < x1; x++, u += per)
+                {
+                    int w = fall[Math.Min(fine, (int)((u * u + up) * fine))]; uint p = row[x];
+                    int r = (int)(p >> 16 & 255), g = (int)(p >> 8 & 255), b = (int)(p & 255);
+                    row[x] = 0xFF000000 | (uint)(r + ((ink.R - r) * w + 32768 >> 16)) << 16 | (uint)(g + ((ink.G - g) * w + 32768 >> 16)) << 8 | (uint)(b + ((ink.B - b) * w + 32768 >> 16));
+                }
             }
-        }
+        });
     }
 }

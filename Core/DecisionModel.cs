@@ -239,8 +239,17 @@ public static class DecisionModel {
             if(!lacking && !held && note=="" && code is "KEEP" or "PASS")note=HandSwap.Taken(p,row.Item,row.Slot);
             // No line is lower, but what it has more of does not count for this build. The answer stands, and nothing is destroyed for it.
             if(way is {Upgrade:false} && Dominance.Of(row.Item,p.ReadSlot(row.Slot))>0){way=null;if(note=="")note=Words.NoWorseLine;}
-            picks[i]=new(row.Certainty,note,lacking && taken=="",way,held && !lacking && !row.Item.Vendor,row.Counted);
             var (gains,losses)=lacking?("?","?"):ItemFacts.Sides(row.Item,p.ReadSlot(row.Slot),HandSwap.Falls(p,row.Item,row.Slot),p,row.Slot);
+            // The card lists what changes. When no number there speaks for the verdict, the effect that does is told, or that only the model sees it so.
+            if(note=="" && !lacking && !held && way is not {Upgrade:true} && code is "EQUIP" or "BUY" or "KEEP" or "PASS" && ItemFacts.Silent(Takes(code)?gains:losses)){
+                note=ItemFacts.Telling(p,row.Item,row.Slot,Takes(code));
+                if(note=="" && !ItemFacts.Silent(Takes(code)?losses:gains)){
+                    note=Takes(code)?Words.LowerButWanted:row.Item.Vendor?Words.BetterNotBought:Words.NoWorseLine;
+                    // Nothing speaks against it, so nothing is destroyed for it.
+                    if(way is {Upgrade:false})way=null;
+                }
+            }
+            picks[i]=new(row.Certainty,note,lacking && taken=="",way,held && !lacking && !row.Item.Vendor,row.Counted);
             list.Add((Takes(code)?0:1,row.Certainty,new{n=i+1,name=row.Item.Name,slot=row.Slot,decision=code,
                 reason="-",gains,losses,conditions=code=="STASH"?need:"-"}));
         }
@@ -588,6 +597,32 @@ public static class ItemFacts {
     }
     static readonly System.Text.RegularExpressions.Regex Brief=new("^[A-Z][A-Za-z ]{3,23}$",System.Text.RegularExpressions.RegexOptions.CultureInvariant),
         Bad=new(@"\b(?:cannot|no|less|reduced|taken|lose|and|or|on|of|the|with|by|in|is)$|\b(?:cannot use|no|less|reduced|taken|lose)\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase|System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    // An effect without a stat that only one side has. Gain: the swap is the better for it. New: the new item brings the line.
+    public readonly record struct Effect(string Line,bool Gain,bool New);
+    static Effect[] Effects(Item item,Item worn,Item? other,Profile? p,string slot){
+        var shown=p==null?[]:Rules.Shown(p,item,slot);
+        string[] Of(IEnumerable<string> lines)=>[..lines.Where(l=>Inherent.Of(l)=="" && !shown.Contains(l))];
+        var here=Of(item.Effects);var there=Of(worn.Effects.Concat(other?.Effects??[]));
+        // A line that takes something away is a loss for the side that has it.
+        return [..here.Except(there).Select(l=>new Effect(l,!Rules.Costs(l),true)),..there.Except(here).Select(l=>new Effect(l,Rules.Costs(l),false))];
+    }
+    static bool Named(Effect e)=>Brief.IsMatch(e.Line) && !Bad.IsMatch(e.Line) && !(e.Gain && Rules.Costs(e.Line)) || !e.Gain && e.New && e.Line.Length<=40;
+    // 1.23.9. The effects a card could only count, as the item writes them. What this character can use comes first.
+    public static Effect[] Untold(Profile p,Item item,string slot)=>item.Unidentified || p.ReadSlot(slot) is not {Unidentified:false} worn?[]:
+        [..Effects(item,worn,HandSwap.Falls(p,item,slot),p,slot).Where(e=>!Named(e)).OrderBy(e=>Fit.Idle(p,item,slot,e.Line))];
+    // Reads like the price of an item. It only chooses which line a card quotes and never judges the item.
+    static readonly System.Text.RegularExpressions.Regex Price=new(
+        @"^(?!.*\b(?:(?:on|against) you|taken|Life Loss|Requirements|Charges used|reserve|Detonation Time)\b).*\d+% (?:less|reduced|slower)\b|\bincreased (?:\w+ )?Costs?\b(?! Efficiency)|\bcosts? an additional\b|"+
+        @"(?<!cannot )\bbypass(?:es)? (?:your )?Energy Shield\b|^(?:You )?(?:Lose|Take)\b(?! no\b|.*\bBlocked Hits)|\breflected back to you\b|\bas Extra Life Cost\b|\bcannot be Instant\b|^\d+ \w+ Damage taken\b|\bincreased (?:\w+ )?Damage taken\b|\bto be (?:Poisoned|Ignited|Shocked|Chilled|Frozen)\b|"+
+        @"^Has No\b|\bwith this Weapon have no\b|^You are Cursed\b|^(?!Enem|Targets|Cannot be\b).*\bcannot (?!be\b|bypass\b)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase|System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    public static bool Costly(string line)=>Rules.Costs(line) || Price.IsMatch(line);
+    // The card names nothing on this side.
+    internal static bool Silent(string side)=>side=="-" || System.Text.RegularExpressions.Regex.IsMatch(side,"^[0-9]+ Special Effects?$");
+    // The effect that speaks for a verdict no number speaks for: what is worth having comes with the new item or goes with the worn one, or a price does.
+    internal static string Telling(Profile p,Item item,string slot,bool takes)=>
+        // What an item asks for is no reason by itself. Whether it can be worn is told by the guards.
+        Untold(p,item,slot).Where(e=>(e.New!=Costly(e.Line))==takes && !e.Line.Contains("Requirement",StringComparison.OrdinalIgnoreCase)).Select(e=>Words.EffectLine(e.Line,e.New)).FirstOrDefault()??"";
     // other is an item that comes off as well, see HandSwap.
     public static (string Gains,string Losses) Sides(Item item,Item? worn,Item? other=null,Profile? p=null,string slot=""){
         if(worn==null || worn.Unidentified || item.Unidentified)return ("?","?");
@@ -597,12 +632,10 @@ public static class ItemFacts {
             return (x.Delta,x.Weight,Text:Math.Abs(x.Delta).ToString("0.##",CultureInfo.InvariantCulture)+(percent?"% ":" ")+name.TrimEnd('%').TrimEnd());
         }).ToList();
         // Effects without a stat. A short one is named, the rest is counted, so nothing that goes is kept quiet.
-        var shown=p==null?[]:Rules.Shown(p,item,slot);
-        string[] here=[..item.Effects.Where(l=>Inherent.Of(l)=="" && !shown.Contains(l))],there=[..worn.Effects.Concat(other?.Effects??[]).Where(l=>Inherent.Of(l)=="" && !shown.Contains(l))];
+        var effects=Effects(item,worn,other,p,slot);
         foreach(bool gain in new[]{true,false}){
-            // A line that takes something away is a loss for the side that has it.
-            var only=here.Except(there).Where(l=>Rules.Costs(l)!=gain).Concat(there.Except(here).Where(l=>Rules.Costs(l)==gain)).ToArray();
-            var named=only.Where(l=>gain?Brief.IsMatch(l) && !Bad.IsMatch(l) && !Rules.Costs(l):Brief.IsMatch(l) && !Bad.IsMatch(l) || Rules.Costs(l) && l.Length<=40 && here.Contains(l)).ToArray();
+            var only=effects.Where(e=>e.Gain==gain).ToArray();
+            var named=only.Where(Named).Select(e=>e.Line).ToArray();
             void Put(double weight,string text){int at=rows.FindIndex(x=>x.Weight<weight);rows.Insert(at<0?rows.Count:at,(gain?1:-1,weight,text));}
             // What does nothing for this character comes last.
             foreach(string l in named)Put(p!=null && Fit.Idle(p,item,slot,l)?.2:1,l);

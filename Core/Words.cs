@@ -440,6 +440,13 @@ public static partial class Words {
     public static string RecoverResistanceLoss(string stat,int total,int after,bool together) => English?
         (together?"Together: ":"")+$"{stat} {total}% → {after}%. Recover this loss before swapping.":
         (together?"Birlikte takarsan ":"")+$"{stat} {total}% → {after}%. Takmadan önce bu kaybı telafi et.";
+    // Several at once. estimated: the totals were carried over a swap or a few levels.
+    public static string ResistanceLosses(IReadOnlyList<(string Element,int Total,int After)> rows,bool together,bool estimated){
+        string list=string.Join(", ",rows.Select(r=>r.Element+(estimated?English?" about":" yaklaşık":"")+$" {r.Total}% → {r.After}%"));
+        string all=English?rows.Count switch{2=>"both",3=>"all three",_=>"all four"}:rows.Count switch{2=>"ikisini de",3=>"üçünü de",_=>"dördünü de"};
+        return English?(together?"Worn together, Resistances ":"Resistances ")+(estimated?"may fall: ":"fall: ")+list+(estimated?". Confirm the current values first.":$". Recover {all} before swapping."):
+            (together?"Birlikte takarsan Resistance ":"Resistance ")+(estimated?"düşebilir: ":"düşüyor: ")+list+(estimated?". Önce güncel değerleri doğrula.":$". Takmadan önce {all} telafi et.");
+    }
     public static string ConfirmResistanceLoss(string stat,int total,int after) => English?
         $"{stat} may fall from {total}% to {after}%. Confirm the current value first.":
         $"{stat} yaklaşık {total}% → {after}% olabilir. Önce güncel değeri doğrula.";

@@ -220,7 +220,7 @@ internal static class Theme
 // Native labels add a few pixels of padding. This one starts exactly on the page edge.
 internal sealed class EdgeLabel : Label
 {
-    protected override void OnPaintBackground(PaintEventArgs e) => Backdrop.Under(e.Graphics, this, Parent?.BackColor ?? BackColor);
+    protected override void OnPaintBackground(PaintEventArgs e) { MotionClock.Mark("under button"); Backdrop.Under(e.Graphics, this, Parent?.BackColor ?? BackColor, straight: true); MotionClock.Mark("under button end"); }
     protected override void OnPaint(PaintEventArgs e)
     {
         Theme.Draw(e.Graphics, Text, Font, ClientRectangle, ForeColor, TextAlign == ContentAlignment.MiddleRight, TextAlign == ContentAlignment.MiddleCenter);
@@ -495,12 +495,12 @@ internal class ActionButton : Button
         using var pen = new Pen(ink, 1.6f * u) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
         g.DrawLines(pen, [new PointF(cx - side * r / 2, cy - r), new PointF(cx + side * r / 2, cy), new PointF(cx - side * r / 2, cy + r)]);
     }
-    protected override void OnPaint(PaintEventArgs e) { var plain = e.Graphics.Save(); PaintFace(e); e.Graphics.Restore(plain); PageEdge.Soften(e.Graphics, this); }
+    protected override void OnPaint(PaintEventArgs e) { MotionClock.Mark("button"); var plain = e.Graphics.Save(); PaintFace(e); e.Graphics.Restore(plain); PageEdge.Soften(e.Graphics, this); MotionClock.Mark("button end"); }
     void PaintFace(PaintEventArgs e)
     {
         var g = e.Graphics;
         Color ground = Parent!.BackColor;
-        Backdrop.Under(g, this, ground);
+        Backdrop.Under(g, this, ground, straight: true);
         int dpi = Parent is Sheet s ? s.ScaleDpi : DeviceDpi;
         int D(int n) => (int)Math.Round(n * dpi / 96d);
         bool nav = Kind.StartsWith("nav"), primary = Kind == "primary", on = Kind == "on";
@@ -837,6 +837,9 @@ internal sealed partial class Sheet : Panel
     {
         Sum = HashCode.Combine(Sum, text, x, y, color);
         if (bold && !mono) text = Language.Text(text);
+        #if VERIFY_UI
+        Every.Add(text);
+        #endif
         var f = FontAt(s, bold, mono, display); var r = new Rectangle(Pad + Px(x), Px(y), Px(w), Px(h));
         if (foot is int line) r.Y += line - Theme.Foot(f, r.Height);
         Later(g => Draw(g, text, f, r, color ?? White, right));
@@ -1212,8 +1215,8 @@ internal sealed partial class Sheet : Panel
     internal Backdrop? Light;
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Point Origin { get; set; }
-    protected override void OnPaintBackground(PaintEventArgs e) => Backdrop.Under(e.Graphics, this, BackColor);
-    protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); foreach (var draw in drawings) draw(e.Graphics); PageEdge.Soften(e.Graphics, this); }
+    protected override void OnPaintBackground(PaintEventArgs e) { MotionClock.Mark("under sheet"); Backdrop.Under(e.Graphics, this, BackColor, straight: true); MotionClock.Mark("under sheet end"); }
+    protected override void OnPaint(PaintEventArgs e) { MotionClock.Mark("sheet"); base.OnPaint(e); foreach (var draw in drawings) draw(e.Graphics); PageEdge.Soften(e.Graphics, this); MotionClock.Mark("sheet end"); }
     protected override void Dispose(bool disposing) { if (disposing) { StopSheetMotion(); StopMarkers(); } base.Dispose(disposing); if (disposing) { foreach (var f in fonts.Values) f.Dispose(); foreach (var f in own) f.Dispose(); } }
 }
 

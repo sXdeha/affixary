@@ -193,7 +193,7 @@ internal sealed class FrameButton : Control
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (!Visible) { hover = Pressed = false; light.Goal = press.Goal = move.Goal = 0; Land(); } }
     protected override void Dispose(bool disposing) { if (disposing) Stop(); base.Dispose(disposing); }
 
-    protected override void OnPaintBackground(PaintEventArgs e) { Backdrop.Under(e.Graphics, this, BackColor); (Parent as Home)?.PaintBar(e.Graphics, this); }
+    protected override void OnPaintBackground(PaintEventArgs e) { Backdrop.Under(e.Graphics, this, BackColor, straight: true); (Parent as Home)?.PaintBar(e.Graphics, this); }
     protected override void OnPaint(PaintEventArgs e) => Render(e.Graphics, new(0, 0, Width, Height), Dpi / 96f, part, (float)Math.Clamp(light.X, 0, 1), (float)Math.Clamp(press.X, 0, 1), (float)turn.X, (float)move.X);
 
     // The button at rest in a picture of the whole window.

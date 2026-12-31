@@ -171,6 +171,148 @@ internal static class MotionRecorder
         if (Directory.Exists(root)) Directory.Delete(root, true);
     }
 
+    /// <summary>Writes what happens between a press and the first pictures of the answer to it, step by step.</summary>
+    public static void Waits(string target)
+    {
+        var lines = new List<string>();
+        bool? old = ActionButton.MotionOverride;
+        ActionButton.MotionOverride = true;
+        string root = Path.Combine(Path.GetTempPath(), "lens-waits-" + Guid.NewGuid().ToString("N"));
+        void Wait(int ms) { for (double end = MotionClock.NowMs + ms; MotionClock.NowMs < end;) { Application.DoEvents(); Thread.Sleep(1); } }
+        void Try(string name, Action act, int ms = 600)
+        {
+            GC.Collect(); Wait(30);
+            var marks = MotionClock.Marks = [];
+            double begun = MotionClock.NowMs;
+            act();
+            double block = MotionClock.NowMs - begun;
+            Wait(ms);
+            MotionClock.Marks = null;
+            // The long steps by name, the frames as one row of gaps.
+            var shown = marks.Where(m => m.Name == "shown").Select(m => m.At - begun).ToArray();
+            var gaps = shown.Prepend(0).Zip(shown).Select(p => p.Second - p.First).ToArray();
+            lines.Add($"{name} | block {block:F0} | first frame {shown.FirstOrDefault():F0} | longest gap after it {gaps.Skip(1).DefaultIfEmpty().Max():F0} | frames {shown.Length}");
+            lines.Add("   gaps: " + string.Join(" ", gaps.Take(26).Select(g => g.ToString("F0"))));
+            // What the frames of the movement itself are made of.
+            var sums = new Dictionary<string, (double Ms, int N)>(); var open = new Dictionary<string, double>();
+            foreach (var m in marks)
+            {
+                if (m.Name.EndsWith(" end")) { var k = m.Name[..^4]; if (open.Remove(k, out double at)) { var s = sums.GetValueOrDefault(k); sums[k] = (s.Ms + m.At - at, s.N + 1); } }
+                else if (m.Name == "ticked") { if (open.Remove("tick", out double at)) { var s = sums.GetValueOrDefault("all ticks"); sums["all ticks"] = (s.Ms + m.At - at, s.N + 1); } open["present"] = m.At; }
+                else if (m.Name == "shown") { if (open.Remove("present", out double at)) { var s = sums.GetValueOrDefault("all paints"); sums["all paints"] = (s.Ms + m.At - at, s.N + 1); } }
+                else open[m.Name] = m.At;
+            }
+            lines.Add("   parts: " + string.Join(", ", sums.OrderByDescending(s => s.Value.Ms).Select(s => $"{s.Key} {s.Value.N}x{s.Value.Ms / s.Value.N:F1}={s.Value.Ms:F0}")));
+            double was = begun; var steps = new List<string>();
+            foreach (var m in marks.Where(m => m.At - begun < 420)) { if (m.At - was >= 2.5 && m.Name is not ("tick")) steps.Add($"{m.Name} +{m.At - was:F0} @{m.At - begun:F0}"); was = m.At; }
+            lines.Add("   steps: " + string.Join(" | ", steps.Take(40)));
+            // Everything of the first moment and of the longest wait after it, a run of the same name as one.
+            string Told(double a, double b)
+            {
+                var row = new List<string>(); string last = ""; int runs = 0; double at = a, from = a;
+                foreach (var m in marks.Where(m => m.At >= a && m.At <= b).Append((At: b, Name: "")))
+                {
+                    string k = m.Name.EndsWith(" end") ? m.Name[..^4] : m.Name;
+                    if (k != last) { if (last != "") row.Add($"{last}{(runs > 2 ? "x" + runs / 2 : "")} +{at - from:F1} @{at - begun:F0}"); last = k; runs = 0; from = at; }
+                    runs++; at = m.At;
+                }
+                return string.Join(" | ", row);
+            }
+            lines.Add("   early: " + Told(begun, begun + 110));
+            foreach (int i in Enumerable.Range(4, Math.Max(0, gaps.Length - 4)).Where(i => gaps[i] > 17).OrderByDescending(i => gaps[i]).Take(2))
+                lines.Add($"   wait of {gaps[i]:F0}: " + Told(begun + shown[i - 1], begun + shown[i]));
+        }
+        try
+        {
+            Words.Apply(new State { UiLanguage = "tr", ReplyLanguage = "tr" });
+            foreach (var (w, h) in new[] { (928, 624), (2560, 1400) })
+            {
+                if (Environment.GetEnvironmentVariable("LENS_SIZE") is { Length: > 0 } one && one != w.ToString()) continue;
+                using var app = MakeDemoSession(Path.Combine(root, w.ToString()));
+                using var home = ShowRealHome(app, 0, w, h);
+                app.Window = home;
+                Warmup.Start(); Wait(3000);
+                for (int round = 1; round <= 2; round++)
+                {
+                    lines.Add($"==== {w} round {round}");
+                    if (Environment.GetEnvironmentVariable("LENS_ONLY") == "settings")
+                    {
+                        home.Go(4, fromKeyboard: false); Wait(600); int k = 0;
+                        home.ExerciseSettingsFlow((a, _) => Try("settings " + ++k, a));
+                        home.Go(0, fromKeyboard: false); Wait(500);
+                        continue;
+                    }
+                    // The small things of a page: what folds out, menus, the wheel, tabs, an entry of the history and a second window.
+                    if (Environment.GetEnvironmentVariable("LENS_ONLY") == "rest")
+                    {
+                        ActionButton Press(params string[] starts) => home.Everything.OfType<ActionButton>().First(b => starts.Any(s => b.Text.StartsWith(s, StringComparison.Ordinal)));
+                        void Menu(string name, params string[] starts)
+                        {
+                            Try(name, () => Press(starts).Exercise(), 350);
+                            if (AnimatedMenu.TestUp.LastOrDefault(m => m.Visible) is { } open) Try(name + " closes", () => open.Close(), 250);
+                        }
+                        PageHost Host() => home.Controls.OfType<PageHost>().First(h => h.Visible);
+                        var wheel = typeof(PageHost).GetMethod("OnMouseWheel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+                        void Roll(string name, int notches) => Try(name, () => { for (int i = 0; i < Math.Abs(notches); i++) { wheel.Invoke(Host(), [new HandledMouseEventArgs(MouseButtons.None, 0, 200, 200, -120 * Math.Sign(notches))]); Wait(40); } }, 500);
+                        home.Go(0, fromKeyboard: false); Wait(600);
+                        Try("all changes", () => Press("Tüm farklar").Exercise());
+                        Try("fewer changes", () => Press("Daha az").Exercise());
+                        Menu("menu", "Diğer");
+                        Try("next card", () => home.TestBody.Controls.OfType<ActionButton>().Last(b => b.Text == "›").Exercise()); Try("previous card", () => home.TestBody.Controls.OfType<ActionButton>().First(b => b.Text == "‹").Exercise());
+                        home.Go(5, fromKeyboard: false); Wait(700); Roll("wheel down", 5); Roll("wheel up", -5);
+                        home.Go(12, fromKeyboard: false); Wait(700);
+                        home.Go(8, fromKeyboard: false); Wait(700);
+                        Try("history tab 2", () => Press("Değişimler").Exercise());
+                        Try("history tab 1", () => Press("Tümü").Exercise());
+                        if (home.TestBody.Controls.OfType<ActionButton>().FirstOrDefault(b => b.Entry.Name != null) is { } entry) Try("history entry", () => entry.Exercise());
+                        home.Go(0, fromKeyboard: false); Wait(600);
+                        Home? second = null;
+                        Try("second window", () => second = ShowRealHome(app, 0, w, h), 700);
+                        second?.Close(); Wait(300);
+                        continue;
+                    }
+                    if (Environment.GetEnvironmentVariable("LENS_ONLY") == "size") { Fly("compact", true); Fly("full", false); continue; }
+                    if (Environment.GetEnvironmentVariable("LENS_ONLY") == "pages")
+                    {
+                        Try("build page", () => home.Go(7, fromKeyboard: false), 900);
+                        Try("history page", () => home.Go(8, fromKeyboard: false));
+                        Try("home page", () => home.Go(0, fromKeyboard: false));
+                        var tiles = home.TestDock;
+                        Try("dock slot 2", () => { var t = tiles.Tiles[5]; tiles.TestClick(t.Left + t.Size / 2, GearDock.FullHeight - 40); });
+                        home.Go(0, fromKeyboard: false); Wait(500);
+                        continue;
+                    }
+                    Try("build page", () => home.Go(7, fromKeyboard: false), 900);
+                    Try("character", () => app.SwitchProfile(round % 2), 900);
+                    Try("history page", () => home.Go(8, fromKeyboard: false));
+                    Try("settings page", () => home.Go(4, fromKeyboard: false));
+                    int n = 0;
+                    home.ExerciseSettingsFlow((a, _) => Try("settings " + ++n, a));
+                    Try("home page", () => home.Go(0, fromKeyboard: false));
+                    var dock = home.TestDock;
+                    Try("dock slot", () => { var t = dock.Tiles[2]; dock.TestClick(t.Left + t.Size / 2, GearDock.FullHeight - 40); });
+                    Try("dock slot 2", () => { var t = dock.Tiles[5]; dock.TestClick(t.Left + t.Size / 2, GearDock.FullHeight - 40); });
+                    home.Go(0, fromKeyboard: false); Wait(500);
+                    void Fly(string name, bool on)
+                    {
+                        Try(name, () => home.SetCompact(on), 900);
+                        if (home.TestBeats.ToArray() is { Length: > 1 } beats)
+                        {
+                            int first = Array.FindIndex(beats, b => b.Window != beats[0].Window);
+                            lines.Add($"   flight: beats {beats.Length}, first {beats[0].At - home.TestPress:F0}, first that moves {(first < 0 ? -1 : beats[first].At - home.TestPress):F0}, longest gap {beats.Zip(beats.Skip(1)).Max(p => p.Second.At - p.First.At):F0}");
+                        }
+                    }
+                    Fly("compact", true); Fly("full", false);
+                }
+                home.Close();
+            }
+        }
+        catch (Exception e) { lines.Add(e.ToString()); }
+        ActionButton.MotionOverride = old; MotionClock.Marks = null;
+        File.WriteAllLines(target, lines);
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+    }
+
     /// <summary>Draws the change to the compact window and back at fixed moments, on one sheet.</summary>
     public static void Compact(string target)
     {
@@ -311,14 +453,18 @@ internal static class MotionRecorder
             Popup Make(bool waiting) => new(app, null, waiting ? Popup.Pending : "GPT  /  ", waiting ? null : cards) { TestOffscreen = true, TestGhost = true, TestAnimation = true, Demo = !waiting, TestPaints = [] };
             void Try(string name, Popup pop, Action act, int ms)
             {
-                pop.TestPaints!.Clear();
+                pop.TestPaints!.Clear(); var marks = MotionClock.Marks = [];
                 var cpu = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime; long bytes = GC.GetAllocatedBytesForCurrentThread();
                 double start = MotionClock.NowMs; act(); double block = MotionClock.NowMs - start;
                 while (MotionClock.NowMs < start + ms) { Application.DoEvents(); Thread.Sleep(1); }
                 double used = (System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime - cpu).TotalMilliseconds;
-                var seen = pop.TestPaints.ToArray();
+                var seen = pop.TestPaints.ToArray(); MotionClock.Marks = null; double worst = 0, from = start; string busy = "";
+                // What filled the longest wait between two pictures.
+                for (int i = 1; i < seen.Length; i++) if (seen[i].At - seen[i - 1].At > worst) { worst = seen[i].At - seen[i - 1].At; from = seen[i - 1].At; }
+                string Told(double a, double b) { double last = a; var text = new System.Text.StringBuilder(); foreach (var m in marks) if (m.At >= a && m.At <= b) { text.Append($"{m.Name} +{m.At - last:0.0} | "); last = m.At; } return text.ToString(); }
+                busy = $"\n     block: {Told(start, start + block)}\n     wait of {worst:0} at {from - start:0}: {Told(from, from + worst)}";
                 var gaps = seen.Zip(seen.Skip(1)).Select(p => p.Second.At - p.First.At).DefaultIfEmpty().ToArray();
-                lines.Add($"{name,-9} block {block,5:0} | paints {seen.Length,3} | gap avg {gaps.Average(),5:0.0} max {gaps.Max(),5:0.0} | over 17 ms {gaps.Count(g => g > 17)} | cost avg {seen.Select(s => s.Cost).DefaultIfEmpty().Average(),4:0.0} max {seen.Select(s => s.Cost).DefaultIfEmpty().Max(),4:0.0} | cpu {used,4:0} ms in {ms} | {(GC.GetAllocatedBytesForCurrentThread() - bytes) / 1024} KB");
+                lines.Add($"{name,-9} block {block,5:0} | paints {seen.Length,3} | gap avg {gaps.Average(),5:0.0} max {gaps.Max(),5:0.0} | over 17 ms {gaps.Count(g => g > 17)} | cost avg {seen.Select(s => s.Cost).DefaultIfEmpty().Average(),4:0.0} max {seen.Select(s => s.Cost).DefaultIfEmpty().Max(),4:0.0} | cpu {used,4:0} ms in {ms} | {(GC.GetAllocatedBytesForCurrentThread() - bytes) / 1024} KB" + busy);
             }
             Warmup.Start(); for (double end = MotionClock.NowMs + 4000; MotionClock.NowMs < end;) { Application.DoEvents(); Thread.Sleep(5); }
             for (int round = 1; round <= 2; round++)
@@ -479,7 +625,7 @@ internal static class MotionRecorder
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int SetWindowLongW(IntPtr h, int i, int v);
     // Windows paints nothing for a window outside every screen, so timing needs one that stands on a screen.
     // It is almost fully transparent and lets every click through.
-    static Home ShowRealHome(Session app, int startPage, int w, int h)
+    internal static Home ShowRealHome(Session app, int startPage, int w, int h)
     {
         var home = new Home(app, startPage) { StartPosition = FormStartPosition.Manual, FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, Opacity = .01 };
         SetWindowLongW(home.Handle, -20, GetWindowLongW(home.Handle, -20) | 0x20);

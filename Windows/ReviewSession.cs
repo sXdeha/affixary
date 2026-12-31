@@ -3,7 +3,7 @@ internal sealed partial class Session {
     internal ReviewLog Reviews;
     // Next to the profile, on this computer only.
     internal WrongCalls Wrong=>new(Path.GetDirectoryName(Disk.FilePath)!);
-    ReviewLog LoadReviews()=>new(Path.GetDirectoryName(Disk.FilePath)!,P.MemoryId);
+    ReviewLog LoadReviews(){Reviews?.Saved();return new(Path.GetDirectoryName(Disk.FilePath)!,P.MemoryId);}
     #if VERIFY_UI
     internal void TestReviews()=>Reviews=LoadReviews();
     #endif

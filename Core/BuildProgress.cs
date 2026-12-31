@@ -126,12 +126,23 @@ internal static class ResistanceRisk
         if(p.ReadSlot(slot) is not Item worn || next.Unidentified)return "";
         var other=HandSwap.Falls(p,next,slot);var hidden=Hidden(p,worn,next,other);
         double Change(string key)=>Rules.Own(p,next,slot,key)-Rules.Own(p,worn,slot,key)-(other?[key]??0);
+        return Tell(p,Gaps(p,Change,reserve,k=>!hidden.Contains(k)),reserve:reserve);
+    }
+    // 1.23.9. Every Resistance a swap takes too low. With only the first one told, the player repaired it and met the next one with the next copy.
+    internal static List<(string Key,int Total,int After)> Gaps(Profile p,Func<string,double> change,bool reserve,Func<string,bool>? asked=null,bool together=false){
+        var list=new List<(string,int,int)>();
         foreach(string key in Item.Res){
-            if(hidden.Contains(key) || !Known(p,key))continue;
-            int total=p.Totals[key],after=(int)Math.Floor(total+Change(key));
-            if(Loses(p,key,total,after,reserve) && !Shifted(p,key,Change))return Describe(p,key,total,after,reserve:reserve);
+            if(asked?.Invoke(key)==false || !Known(p,key))continue;
+            int total=p.Totals[key],after=(int)Math.Floor(total+change(key));
+            if(Loses(p,key,total,after,reserve) && !Shifted(p,key,change,together))list.Add((key,total,after));
         }
-        return "";
+        return list;
+    }
+    // One sentence for all of them, the widest gap first.
+    internal static string Tell(Profile p,IReadOnlyCollection<(string Key,int Total,int After)> gaps,bool together=false,bool reserve=true){
+        var rows=gaps.OrderByDescending(g=>Math.Min(g.Total,p.CapOf(g.Key))-g.After).ToArray();
+        return rows.Length==0?"":rows.Length==1?Describe(p,rows[0].Key,rows[0].Total,rows[0].After,together,reserve):
+            Words.ResistanceLosses([..rows.Select(g=>(ChatDraft.StatName(g.Key).Replace(" Resistance","").TrimEnd('%',' '),g.Total,g.After))],together,p.Estimated && reserve);
     }
     // Below the cap a loss is also no harm by itself when the same swap lifts the weakest element and the total stays.
     internal static bool Shifted(Profile p,string key,Func<string,double> change,bool together=false){
@@ -181,10 +192,9 @@ public sealed record SwapProjection(SheetChange[] Changes,string[] Unknown,strin
         // What leaves together with the worn item counts as well.
         var falls=HandSwap.Falls(p,next,slot);var hidden=ResistanceRisk.Hidden(p,old,next,falls);
         double Swap(string key)=>Rules.Own(p,next,slot,key)-Rules.Own(p,old,slot,key)-(falls?[key]??0);
-        if(partial && !stale)
-            foreach(string key in Item.Res)
-                if(!hidden.Contains(key) && p.Totals.TryGetValue(key,out int now) && Swap(key)<0 && (int)Math.Floor(now+Swap(key)) is var left && ResistanceRisk.Loses(p,key,now,left) && !ResistanceRisk.Shifted(p,key,Swap))
-                    return new([],[key],ResistanceRisk.Describe(p,key,now,left));
+        if(partial && !stale && ResistanceRisk.Gaps(p,Swap,true,k=>!hidden.Contains(k) && Swap(k)<0) is {Count:>0} open)
+            return new([],[..open.Select(g=>g.Key)],ResistanceRisk.Tell(p,open));
+        var gaps=new List<(string,int,int)>();
         foreach(string key in Item.Attr.Concat(Item.Res)){
             double delta=Swap(key);
             if(delta==0)continue;
@@ -194,9 +204,9 @@ public sealed record SwapProjection(SheetChange[] Changes,string[] Unknown,strin
             }
             int after=total+(int)delta;
             changes.Add(new(key,total,after));
-            if(guard=="" && Item.Res.Contains(key) && ResistanceRisk.Loses(p,key,total,after) && !ResistanceRisk.Shifted(p,key,Swap))
-                guard=ResistanceRisk.Describe(p,key,total,after);
+            if(Item.Res.Contains(key) && ResistanceRisk.Loses(p,key,total,after) && !ResistanceRisk.Shifted(p,key,Swap))gaps.Add((key,total,after));
         }
+        if(guard=="")guard=ResistanceRisk.Tell(p,gaps);
         return new(changes.ToArray(),unknown.ToArray(),guard){Unsure=partial};
     }
     // The totals after the swap for the request. Only a value that really cannot be told stays open. The guards above keep their own, stricter rule.

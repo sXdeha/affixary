@@ -22,7 +22,7 @@ static class GuardTests {
     internal static void Run(Action<bool,string> check){
         bool english=Words.English;
         Words.Apply(new State{UiLanguage="en",ReplyLanguage="en"});
-        Look(check);Offers(check);Lines(check);Differences(check);Hands(check);Missing(check);Goals(check);Shifts(check);Settled(check);Keys(check);NotYet(check);Stops(check);
+        Look(check);Offers(check);Lines(check);Differences(check);Silent(check);Gaps(check);Hands(check);Missing(check);Goals(check);Shifts(check);Settled(check);Keys(check);NotYet(check);Stops(check);
         var broken=DecisionFuzz.Run(1500,115);
         check(broken.Count==0,"1500 invented decisions keep every rule: "+string.Join(", ",broken.Select(x=>x.Value+" "+x.Key)));
         foreach(string met in new[]{"TAK","KORU","BUY","PASS","guard","counted","upgradable","other slot","second slot too","both hands note","no better line","no worse line","changed places","unread line"})
@@ -144,10 +144,58 @@ static class GuardTests {
         check(Ask(p,sale,.05,"Ring L") is {Verdict:"PASS"},"spending gold is left to the model");
         check(Dominance.Of(Make("Rings","+60 to maximum Life","A"),worn)==0 && Dominance.Of(Make("Rings","+60 to maximum Life\n+20% to Fire Resistance\nOdd effect","B"),worn)==0 &&
             Dominance.Of(Make("Rings","+60 to maximum Life\n+20% to Fire Resistance","C","Unique"),worn)==0 && Dominance.Of(null,worn)==0,"mixed, unread, unique and missing items are left to the model");
+        // 1.23.9. A second copy of a Unique differs only in its rolls. A worse one is never worn, a better one stays with the model.
+        var loop=Make("Rings","+40 to maximum Life\n+20% to Fire Resistance\nOdd effect","Odd Loop","Unique");var again=Make("Rings","+34 to maximum Life\n+20% to Fire Resistance\nOdd effect","Odd Loop","Unique");
+        var q=Hero(3,("Ring L",loop),("Ring R",Make("Rings","+90 to maximum Life\n+40% to Fire Resistance\n+30% to Cold Resistance","Good Ring")));
+        check(Dominance.Of(again,loop)==-1 && Ask(q,again,.95,"Ring L") is {Verdict:"KORU",Counted:true,LocalGuard:null} copy && copy.Reason==Words.NoBetterLine(false),"a copy of a worn Unique with lower rolls is never worn");
+        q=Hero(3,("Ring L",again),("Ring R",Make("Rings","+90 to maximum Life\n+40% to Fire Resistance\n+30% to Cold Resistance","Good Ring")));
+        check(Dominance.Of(loop,again)==1 && !Dominance.Wins(q,loop,"Ring L") && Ask(q,loop,.95,"Ring L") is {Verdict:"TAK",Counted:false} && Ask(q,loop,.05,"Ring L").Verdict=="KORU","a copy with higher rolls is left to the model");
+        check(Dominance.Of(Make("Rings","+34 to maximum Life\n+20% to Fire Resistance\nOdd effect","Other Loop","Unique"),loop)==0 && Dominance.Of(Make("Rings","+34 to maximum Life\n+20% to Fire Resistance\nOther effect","Odd Loop","Unique"),loop)==0,"another Unique and another line are no copy");
+        check(!new UniversalRequest(q,new State{UseApi=true,ProviderId="google"},DecisionModel.Id,[loop]).Prompt.Contains("Line by line"),"the request for a Unique stays as it was measured");
         var plain=Make("Boots","+20 to maximum Life",shown:"Armour: 40");var open=Make("Boots","+10 to maximum Life",shown:"Armour: 40\n--------\nSockets: S");
         check(Dominance.Of(open,plain)==0,"a free socket can make up for a lower line");
         string text=new UniversalRequest(p,new State{UseApi=true,ProviderId="google"},DecisionModel.Id,[less]).Prompt;
         check(text.Contains("Line by line Ring L: no line of the candidate is higher"),"the model is told what the lines say");
+    }
+    // 1.23.9. A swap that opens several Resistance gaps names all of them, the widest first.
+    static void Gaps(Action<bool,string> check){
+        var p=Hero(1,("Belt",Make("Belts","+20% to Fire Resistance\n+34% to Lightning Resistance\n+30% to Cold Resistance","Old Belt")),("Helmet",Make("Helmets","+30% to Fire Resistance","Old Helmet")));
+        p.Totals["Fire res"]=80;p.Totals["Cold res"]=70;p.Totals["Lightning res"]=75;p.Totals["Life"]=1500;
+        var bare=Make("Belts","+90 to maximum Life","New Belt");
+        string all=Ask(p,bare,.95,"Belt").LocalGuard??"";
+        check(all=="Resistances fall: Lightning 75% → 41%, Cold 70% → 40%, Fire 80% → 60%. Recover all three before swapping.","every Resistance that falls too low is told at once: "+all);
+        string two=Ask(p,Make("Belts","+90 to maximum Life\n+20% to Fire Resistance","New Belt"),.95,"Belt").LocalGuard??"";
+        check(two=="Resistances fall: Lightning 75% → 41%, Cold 70% → 40%. Recover both before swapping.","two of them as well: "+two);
+        check(Ask(p,Make("Belts","+90 to maximum Life\n+20% to Fire Resistance\n+30% to Cold Resistance","New Belt"),.95,"Belt").LocalGuard=="Lightning Resistance 75% → 41%. Recover 34% before swapping.","one alone reads as before");
+        check(Words.WhyNot("Ring R",two)=="Ring R: Resistances fall: Lightning 75% → 41%, Cold 70% → 40%.","the advice does not follow an item that goes into the other slot: "+Words.WhyNot("Ring R",two));
+        Words.Apply(new State{UiLanguage="tr",ReplyLanguage="tr"});
+        string turkish=Ask(p,bare,.95,"Belt").LocalGuard??"";
+        check(turkish=="Resistance düşüyor: Lightning 75% → 41%, Cold 70% → 40%, Fire 80% → 60%. Takmadan önce üçünü de telafi et.","the same in Turkish: "+turkish);
+        Words.Apply(new State{UiLanguage="en",ReplyLanguage="en"});
+    }
+    // 1.23.9. A verdict no number on the card speaks for tells what does: the effect that comes or goes, or that only the model sees it so.
+    static void Silent(Action<bool,string> check){
+        Item Mace(string mods,string name)=>Make("Two Hand Maces",mods,name,shown:"Physical Damage: 100-160\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.10");
+        var p=Hero(2,("Main I",Mace("+40 to Accuracy Rating\n+20 to Strength","Plain Ram")),("Helmet",Make("Helmets","+20 to maximum Mana","Old Hood",shown:"Energy Shield: 40")));
+        var idol=Mace("50% increased Damage while you have a Totem","Idol Ram");
+        check(Ask(p,idol,.95,"Main I") is {Verdict:"TAK"} up && up.Reason==Words.EffectLine("50% increased Damage while you have a Totem",true),"what an item is worn for is told when every number falls: "+Ask(p,idol,.95,"Main I").Reason);
+        check(Ask(p,idol,.05,"Main I") is {Verdict:"KORU",Reason:"",Out:not null},"a loss on the card is reason enough");
+        var crown=Make("Helmets","+80 to maximum Mana\n10% of Damage taken bypasses Energy Shield","Dark Crown",shown:"Energy Shield: 62");
+        check(Ask(p,crown,.05,"Helmet") is {Verdict:"KORU",Out:not null} no && no.Reason==Words.EffectLine("10% of Damage taken bypasses Energy Shield",true),"the price of an item is told when only gains are on the card: "+Ask(p,crown,.05,"Helmet").Reason);
+        p.Record("Helmet",Make("Helmets","+20 to maximum Mana\nEvery 5 Rage also grants 1% chance to Freeze","Rage Hood","Unique",shown:"Energy Shield: 40"));
+        var plain=Make("Helmets","+80 to maximum Mana","Plain Hood",shown:"Energy Shield: 62");
+        check(Ask(p,plain,.05,"Helmet") is {Verdict:"KORU"} gone && gone.Reason==Words.EffectLine("Every 5 Rage also grants 1% chance to Freeze",false),"so is the effect that goes with the worn one: "+Ask(p,plain,.05,"Helmet").Reason);
+        var slow=Make("Two Hand Maces","40% increased Physical Damage","Slow Ram",shown:"Physical Damage: 110-170\nCritical Hit Chance: 5.00%\nAttacks per Second: 0.70");
+        p.Record("Main I",Make("Two Hand Maces","30% increased Physical Damage","Fast Ram",shown:"Physical Damage: 100-160\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.10"));
+        check(Ask(p,slow,.95,"Main I") is {Verdict:"TAK"} odd && odd.Reason==Words.LowerButWanted,"a verdict against every number says that it is the model's");
+        var quick=Make("Two Hand Maces","20% increased Physical Damage","Quick Ram",shown:"Physical Damage: 95-150\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.60");
+        check(Ask(p,quick,.05,"Main I") is {Verdict:"KORU",Out:null} kept && kept.Reason==Words.NoWorseLine,"and nothing is destroyed for it");
+        var high=Make("Two Hand Maces","20% increased Physical Damage","High Ram",shown:"Physical Damage: 195-250\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.60",needs:"Level 99");high.Vendor=true;p.Level=70;
+        check(Ask(p,high,.95,"Main I") is {Verdict:"PASS"} early && early.LocalGuard==Words.LevelShort("High Ram",99,70),"an offer for a higher Level names the Level of the character: "+Ask(p,high,.95,"Main I").LocalGuard);
+        quick.Vendor=true;
+        check(Ask(p,quick,.05,"Main I") is {Verdict:"PASS"} pass && pass.Reason==Words.BetterNotBought,"an offer says the same about buying");
+        check(new[]{"Curses have no Activation Delay","You have no Accuracy Penalty at Distance","Skills reserve 50% less Spirit","20% less Damage taken if you have not been Hit Recently","Damage over Time cannot bypass your Energy Shield","Cannot be Frozen"}.All(l=>!ItemFacts.Costly(l)) &&
+            new[]{"25% less Life Regeneration Rate","Lose 5 Life when you use a Skill","Curses you inflict are reflected back to you","Projectiles from Spells cannot Pierce","10% increased Mana Cost of Skills"}.All(ItemFacts.Costly),"the price of an item is told from what it gives");
     }
     static void Differences(Action<bool,string> check){
         var old=Make("Rings","24% increased Mana Regeneration Rate\n3.2 Life Regeneration per second","Old Ring");

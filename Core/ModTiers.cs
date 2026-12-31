@@ -68,7 +68,7 @@ public static class ModTiers {
     static ModTier[] Find(Item item){
         var lines=item.Raw.Split('\n',StringSplitOptions.TrimEntries);
         string kind=lines[0].StartsWith("Item Class: ",StringComparison.Ordinal)?lines[0][12..].Trim():"";
-        var ladders=data.Value.GetValueOrDefault(kind)??[];
+        var ladders=(data.Value.GetValueOrDefault(kind)??[]).Where(l=>char.IsLower(l.Side)).ToArray();
         int from=Array.FindIndex(lines,l=>l.StartsWith("Item Level:",StringComparison.Ordinal));
         if(from<0)return [];
         var result=new List<ModTier>();
@@ -103,6 +103,9 @@ public static class ModTiers {
             if(makers.Length!=1)continue;
             var fits=makers[0].Tiers.Select((t,n)=>(t,n)).Where(x=>x.t.Shapes.All(here.ContainsKey) && x.t.Shapes.Select((s,k)=>Inside(here[s][0].Ranges,x.t.Ranges[k])).All(ok=>ok)).ToArray();
             if(fits.Length!=1)continue;
+            // A patch moved the rolls and items from before keep theirs. A value that both place differently has no certain tier.
+            if(data.Value[kind].Any(l=>l.Side==char.ToUpperInvariant(makers[0].Side) && l.Tiers[0].Shapes.SequenceEqual(makers[0].Tiers[0].Shapes) &&
+                l.Tiers.Select((t,n)=>(t,n)).Any(x=>x.n!=fits[0].n && x.t.Shapes.Select((s,k)=>Inside(here[s][0].Ranges,x.t.Ranges[k])).All(ok=>ok))))continue;
             var parts=fits[0].t.Shapes;
             // The other lines of a combined modifier must not come from anywhere else either.
             if(parts.Any(s=>possible.Count(l=>l.Tiers.Any(t=>t.Shapes.Contains(s) && t.Shapes.All(here.ContainsKey)))!=1))continue;
@@ -115,6 +118,7 @@ public static class ModTiers {
     internal static IEnumerable<(char Side,Dictionary<string,double> Stats)> Best(Item item,int level){
         string kind=item.Raw.StartsWith("Item Class: ",StringComparison.Ordinal)?item.Raw[12..].Split('\n')[0].Trim():"";
         foreach(var ladder in data.Value.GetValueOrDefault(kind)??[]){
+            if(char.IsUpper(ladder.Side))continue;
             int n=Array.FindIndex(ladder.Tiers,t=>t.Level<=level);
             if(n>=0)yield return (ladder.Side,new(Middle(ladder,n)));
         }

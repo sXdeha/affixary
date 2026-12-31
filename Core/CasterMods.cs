@@ -48,6 +48,7 @@ internal static class CasterMods
         ["Minions have #% increased Immobilisation buildup"]="Minion Immobilisation Buildup %",
         ["Minions Revive #% faster"]="Minion Revival Speed %",
         ["#% increased Minion Duration"]="Minion Duration %",
+        ["#% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill"]="Puppet Master chance %",
         ["#% increased Reservation Efficiency of Minion Skills"]="Minion Reservation Efficiency %",
         ["Allies in your Presence deal #% increased Damage"]="Ally Damage %",
         ["Allies in your Presence have #% increased Attack Speed"]="Ally Attack Speed %",

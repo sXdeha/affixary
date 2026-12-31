@@ -129,7 +129,7 @@ internal static class SheetEffect
     static readonly (string Key,System.Text.RegularExpressions.Regex Word)[]
         Elements=[..Item.Res.Select(k=>(k,new System.Text.RegularExpressions.Regex(@"\b"+k.Split(' ')[0]+@"\b",Any)))],
         Stats=[("Str",new(@"\bStrength\b",Any)),("Dex",new(@"\bDexterity\b",Any)),("Int",new(@"\bIntelligence\b",Any))];
-    internal static bool Touches(string line)=>Inherent.Of(line)=="" && !Rules.Plain(line) && Rest(line) is var rest && (Broad.IsMatch(rest) || Attribute.IsMatch(rest) || Resist.IsMatch(rest) || Stats.Any(x=>x.Word.IsMatch(rest)));
+    internal static bool Touches(string effect)=>GameLines.Told(effect) is var line && Inherent.Of(line)=="" && !Rules.Plain(line) && Rest(line) is var rest && (Broad.IsMatch(rest) || Attribute.IsMatch(rest) || Resist.IsMatch(rest) || Stats.Any(x=>x.Word.IsMatch(rest)));
     static string Rest(string line)=>Named.Replace(Harmless.Replace(line,""),"");
     // With the character at hand, a line whose effect is exact leaves nothing open, see Rules.Own.
     internal static HashSet<string> Unclear(Item item,Profile? p=null){
@@ -138,7 +138,7 @@ internal static class SheetEffect
         if(item.Grants.Any(g=>g.Contains("Purity",StringComparison.OrdinalIgnoreCase)))keys.UnionWith(Item.Res);
         foreach(string raw in item.Unknown){
             // It ends what an Attribute gives. The Attribute itself and every Resistance stay as they are.
-            string plain=Reader.Clean(raw);
+            string plain=GameLines.Told(Reader.Clean(raw));
             if(Inherent.Of(raw)!="" || Rules.Plain(plain) || p!=null && Rules.Exact(p,plain))continue;
             string line=Rest(plain);
             if(Broad.IsMatch(line)){keys.UnionWith(Item.Attr);keys.UnionWith(Item.Res);return keys;}

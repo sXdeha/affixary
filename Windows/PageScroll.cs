@@ -48,7 +48,7 @@ internal sealed class PageScroll : Control
     internal bool Active => active;
     // The dock lies over the lower end of the page while its tiles are grown. It shows the same picture below them.
     internal Action? Moved, Rested;
-    internal void PaintBehind(Graphics g, Point origin) { if (frame != null) g.DrawImageUnscaled(frame.Image, Left - origin.X, Top - origin.Y); }
+    internal void PaintBehind(Canvas into, Point origin, Rectangle part) { if (frame != null) into.Take(frame, new(Left - origin.X, Top - origin.Y), part); }
     internal int Goal => active ? goal : -page.AutoScrollPosition.Y;
     /// <summary>Brings the given line of the page to the upper edge. Without a time it is there at once.</summary>
     internal void To(int target, double ms)
@@ -80,9 +80,9 @@ internal sealed class PageScroll : Control
         PageEdge.Tint(page, plain: true);
         try
         {
-            dark = new(room.Width, body.Height); bright = new(room.Width, body.Height);
-            Backdrop.Flat = (body, Color.Black); dark.Print(body, new(-side, 0));
-            Backdrop.Flat = (body, Color.White); bright.Print(body, new(-side, 0));
+            dark = Paper(room.Width, body.Height, 0xFF000000); bright = Paper(room.Width, body.Height, 0xFFFFFFFF);
+            Backdrop.Flat = (body, Color.Black); dark.Print(body, new(-side, 0), laid: true);
+            Backdrop.Flat = (body, Color.White); bright.Print(body, new(-side, 0), laid: true);
         }
         catch (Exception e) when (e is OutOfMemoryException or ArgumentException) { Free(); return false; }
         finally { Backdrop.Flat = null; body.BarsAside = false; }
@@ -93,6 +93,14 @@ internal sealed class PageScroll : Control
         if (above.Visible && window.Controls.GetChildIndex(above) == 0) window.Controls.SetChildIndex(this, 1); else BringToFront();
         Visible = true; Invalidate(); Update();
         return true;
+    }
+
+    // The plain ground is laid by several hands, the page only writes on it. The first step of the wheel waits for both pictures.
+    static Canvas Paper(int w, int h, uint ink)
+    {
+        var paper = new Canvas(w, h, raw: true);
+        Rows.Share(0, paper.H, paper.W, (top, end) => { for (int y = top; y < end; y++) paper.Row(y).Fill(ink); });
+        return paper;
     }
 
     void Frame(double now)
@@ -128,12 +136,15 @@ internal sealed class PageScroll : Control
     void Compose(int place)
     {
         at = place;
-        for (int y = 0; y < frame!.H; y++)
+        Rows.Share(0, frame!.H, frame.W, (first, end) =>
         {
-            int line = y + place - top;
-            if (line < 0 || line >= dark!.H) ground!.Row(y).CopyTo(frame.Row(y)); else Lay(frame.Row(y), ground!.Row(y), dark.Row(line), bright!.Row(line));
-            Canvas.Lerp(frame.Row(y), ground!.Row(y), PageEdge.Cover(frame.H - 1 - y, top + dark!.H - place - frame.H, sheet));
-        }
+            for (int y = first; y < end; y++)
+            {
+                int line = y + place - top;
+                if (line < 0 || line >= dark!.H) ground!.Row(y).CopyTo(frame.Row(y)); else Lay(frame.Row(y), ground!.Row(y), dark.Row(line), bright!.Row(line));
+                Canvas.Lerp(frame.Row(y), ground!.Row(y), PageEdge.Cover(frame.H - 1 - y, top + dark!.H - place - frame.H, sheet));
+            }
+        });
         GlassBar.Of(page)?.Lean(place);
     }
     // What the page is on black, plus as much of the light as white is brighter there than black.

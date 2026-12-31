@@ -48,13 +48,19 @@ public sealed class ReviewLog {
     static string Digest(object value)=>Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
     // Dates of identical slot rechecks and private notes have no bearing on comparison.
     public static string BuildKey(Profile p)=>Digest(new{
-        version=29,spare=Fit.Spare(p),gems=p.Skills.Select(p.SeenNow),pool=p.Carried.OrderBy(x=>x.Key,StringComparer.Ordinal),phase=p.TargetBuild?.ResolveProgression(p),p.Act,p.Focus,p.SelectedSkill,p.SheetLevel,p.SheetAt,p.MemoryId,p.Class,p.Ascendancy,Plan=p.PlanPending?null:p.PlanKey,p.Set,p.EffectiveLevel,p.Estimated,p.Cap,
+        version=30,spare=Fit.Spare(p),gems=p.Skills.Select(p.SeenNow),pool=p.Carried.OrderBy(x=>x.Key,StringComparer.Ordinal),phase=p.TargetBuild?.ResolveProgression(p),p.Act,p.Focus,p.SelectedSkill,p.SheetLevel,p.SheetAt,p.MemoryId,p.Class,p.Ascendancy,Plan=p.PlanPending?null:p.PlanKey,p.Set,p.EffectiveLevel,p.Estimated,p.Cap,
         target=p.TargetBuild is {HasData:true} tb?tb.Digest():null,
         stats=p.Totals.OrderBy(x=>x.Key,StringComparer.Ordinal),skills=p.Skills.OrderBy(x=>x.Name,StringComparer.Ordinal).Select(Gem.Identity),
         gear=LiveBuild.SlotsFor(p).Select(slot=>new{slot,raw=p.Gear.GetValueOrDefault(slot),source=p.Sources.GetValueOrDefault(slot)})
     });
     static string QueryKey(IReadOnlyList<Item> items)=>Digest(items.Select(i=>new{i.Vendor,i.Raw}));
-    public bool Record(Profile p,IReadOnlyList<Item> items,IReadOnlyList<LootReply> results){
+    public bool Record(Profile p,IReadOnlyList<Item> items,IReadOnlyList<LootReply> results)=>Enter(p,items,results) && Saved();
+    // The rows stand at once. The file is written beside the caller, who asks Saved when there is time to wait for it.
+    Task<bool> writing=Task.FromResult(true);
+    public Task<bool> Written=>writing;
+    public bool Saved()=>writing.GetAwaiter().GetResult();
+    public bool Enter(Profile p,IReadOnlyList<Item> items,IReadOnlyList<LootReply> results){
+        Saved();
         if(!Available || owner!=p.MemoryId || items.Count==0 || items.Count>VendorOffer.Limit || results.Count!=items.Count || results.Any(r=>r.Unreadable || r.Doctor || r.Cached || r.Archive!=null) ||
             !results.Select(x=>x.Candidate).Order().SequenceEqual(Enumerable.Range(1,items.Count)))return false;
         foreach(var row in results){
@@ -65,11 +71,16 @@ public sealed class ReviewLog {
         var build=BuildKey(p);var query=QueryKey(items);var when=DateTimeOffset.Now;
         rows.InsertRange(0,results.Select(x=>new ReviewEntry(request,build,query,items.Count,when,x.Verdict is "SAT" or "PARÇALA" ? x with { SavedDisposal=DecisionHeadline.FormatDisposal(items[x.Candidate-1],x.Verdict,true) } : x){Kind=items[x.Candidate-1].Kind}));
         if(rows.Count>Limit)rows.RemoveRange(Limit,rows.Count-Limit);
-        return Persist();
+        var all=rows.ToArray();writing=Task.Run(()=>Persist(all));
+        return true;
     }
     static readonly JsonSerializerOptions options=new(){IgnoreReadOnlyProperties=true};
-    bool Persist(){
-        if(!Available)return false;
+    // Puts one record into words and forgets it, so the first real one does not wait for the code.
+    public static void Warm(Profile p,Item item,LootReply[] replies){
+        string build=BuildKey(p);
+        _=JsonSerializer.SerializeToUtf8Bytes(replies.Select(r=>new ReviewEntry(Guid.NewGuid(),build,QueryKey([item]),1,DateTimeOffset.Now,r){Kind=item.Kind}).ToList(),options);
+    }
+    bool Persist(ReviewEntry[] rows){
         try{
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             var data=JsonSerializer.SerializeToUtf8Bytes(rows,options);
@@ -82,6 +93,7 @@ public sealed class ReviewLog {
         }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){return false;}
     }
     public bool Clear(){
+        Saved();
         try{
             if(Directory.Exists(Path.GetDirectoryName(file)))foreach(string end in new[]{".unfinished",".tmp",""})SafeFile.Patient(()=>{File.Delete(file+end);return true;});
             rows.Clear();expected=null;Available=true;return true;

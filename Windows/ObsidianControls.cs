@@ -29,7 +29,7 @@ internal sealed class ObsidianCheck : CheckBox
     void PaintFace(PaintEventArgs e)
     {
         var g = e.Graphics;
-        Backdrop.Under(g, this, Parent?.BackColor ?? BackColor);
+        Backdrop.Under(g, this, Parent?.BackColor ?? BackColor, straight: true);
         int dpi = Parent is Sheet s ? s.ScaleDpi : DeviceDpi;
         int D(int n) => (int)Math.Round(n * dpi / 96d);
         int box = D(17);
@@ -136,7 +136,7 @@ internal sealed class ObsidianSwitch : CheckBox
     void PaintFace(PaintEventArgs e)
     {
         var g = e.Graphics;
-        Backdrop.Under(g, this, Parent?.BackColor ?? BackColor);
+        Backdrop.Under(g, this, Parent?.BackColor ?? BackColor, straight: true);
         float u = (Parent is Sheet s ? s.ScaleDpi : DeviceDpi) / 96f;
         float k = animating ? Math.Clamp(knob, 0f, 1f) : Checked ? 1f : 0f;
         float hl = animating ? Math.Clamp(hoverLight, 0f, 1f) : hover ? 1f : 0f;
@@ -211,6 +211,9 @@ internal sealed class AnimatedMenu : ContextMenuStrip
         base.OnOpened(e);
         if (IsDisposed || !IsHandleCreated) return;
         RoundCorners(this);
+        #if VERIFY_UI
+        TestUp.Add(this);
+        #endif
         reduced = !ActionButton.Motion;
         anchorX = Left;
         anchorY = Top;
@@ -237,6 +240,10 @@ internal sealed class AnimatedMenu : ContextMenuStrip
         if (t >= 1f) StopMotion();
     }
 
+    #if VERIFY_UI
+    // Every menu that was opened, the newest last.
+    internal static readonly List<AnimatedMenu> TestUp = [];
+    #endif
     void StopMotion() { if (!animating) return; animating = false; MotionClock.Unsubscribe(tickHandler); }
     protected override void OnClosed(ToolStripDropDownClosedEventArgs e) { StopMotion(); base.OnClosed(e); }
     protected override void Dispose(bool disposing) { if (disposing) StopMotion(); base.Dispose(disposing); if (disposing) face?.Dispose(); }
@@ -275,113 +282,109 @@ internal sealed class Hint : ToolTip
 }
 
 /// <summary>
-/// Crossfading PictureBox replacement for the inline Settings -> Overlay preview so changing
-/// %85/%100/%115/%130 scale smoothly crossfades the preview without rebuilding the Settings page.
+/// The card in the settings. A press on another size lets it grow or shrink in its place. Both pictures are brought to their
+/// size once, a frame only lays them, so the last frame is the picture that stays.
 /// </summary>
-internal sealed class CrossfadePreviewBox : PictureBox
+internal sealed class CrossfadePreviewBox : Control
 {
-    Bitmap? prevImg, currImg;
-    Size prevSize, currSize;
-    double startMs;
-    float progress = 1f;
-    bool animating;
-    readonly Action<double> tickHandler;
+    const float Ms = 300;
+    Bitmap? was, now;
+    FrameTime time;
+    float part = 1;
+    bool moving;
+    Canvas? ground, face;
+    Func<(Bitmap Image, Size Fit)>? next;
+    readonly Action<double> tick;
 
     public CrossfadePreviewBox()
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.Opaque, true);
+        SetStyle(ControlStyles.Selectable, false);
+        AccessibleRole = AccessibleRole.Graphic;
         BackColor = Obsidian.Recessed;
         TabStop = false;
-        tickHandler = OnMotionFrame;
+        tick = OnFrame;
     }
 
-    public void SetImage(Bitmap next, bool animate, Size? targetSize = null)
+    // The new picture is made in the first frame after the press, so the choice itself moves at once.
+    internal void Turn(Func<(Bitmap Image, Size Fit)> make)
     {
-        Size nextSz = targetSize ?? new Size(Width, Height);
-        if (animate && currImg != null && Visible && IsHandleCreated)
+        if (!ActionButton.Motion || now == null || !Visible || !IsHandleCreated) { Rest(); Put(make()); return; }
+        next = make; Run();
+    }
+    internal void Put((Bitmap Image, Size Fit) picture) { now?.Dispose(); now = Fitted(picture); Invalidate(); }
+    // Never larger than the box and never out of proportion.
+    Bitmap Fitted((Bitmap Image, Size Fit) picture)
+    {
+        using var image = picture.Image;
+        float scale = Math.Min((float)Math.Clamp(picture.Fit.Width, 1, Math.Max(1, Width)) / image.Width, (float)Math.Clamp(picture.Fit.Height, 1, Math.Max(1, Height)) / image.Height);
+        var made = new Bitmap(Math.Max(1, (int)Math.Round(image.Width * scale)), Math.Max(1, (int)Math.Round(image.Height * scale)), System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using var g = Graphics.FromImage(made); using var edge = new System.Drawing.Imaging.ImageAttributes();
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality; edge.SetWrapMode(WrapMode.TileFlipXY);
+        g.DrawImage(image, new Rectangle(Point.Empty, made.Size), 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, edge);
+        return made;
+    }
+
+    void Run() { if (moving) return; moving = true; time.Reset(); MotionClock.Subscribe(tick); }
+    void Rest()
+    {
+        next = null; part = 1; was?.Dispose(); was = null; ground?.Dispose(); face?.Dispose(); ground = face = null;
+        if (moving) { moving = false; MotionClock.Unsubscribe(tick); }
+    }
+    void OnFrame(double at)
+    {
+        if (IsDisposed || !Visible) { if (next is { } late && !IsDisposed) Put(late()); Rest(); return; }
+        float ms = (float)time.Step(at);
+        if (next is { } make)
         {
-            prevImg?.Dispose();
-            prevImg = currImg;
-            prevSize = CurrentInterpolatedSize();
-            currImg = next;
-            currSize = nextSz;
-            base.Image = next;
-            progress = 0f;
-            startMs = MotionClock.NowMs;
-            if (!animating) { animating = true; MotionClock.Subscribe(tickHandler); }
-            Invalidate();
-            return;
+            // It goes on from the size on screen, also in the middle of an earlier change.
+            next = null; var old = now!; float seen = Grown;
+            was?.Dispose(); was = old; now = Fitted(make()); from = old.Width * seen; part = 0; time.Restart(); ms = 0;
         }
-        StopMotion();
-        prevImg?.Dispose(); prevImg = null;
-        currImg?.Dispose(); currImg = next;
-        prevSize = currSize = nextSz;
-        base.Image = next;
-        progress = 1f;
+        part = FluidSpring.Ease(ms / Ms);
+        if (ms >= Ms) Rest();
         Invalidate();
     }
+    // How wide the card stood when the change began, and how large the new picture is shown right now.
+    float from;
+    float Grown => now == null || part >= 1 ? 1 : (from + (now.Width - from) * part) / now.Width;
+    #if VERIFY_UI
+    internal bool TestMoving => moving;
+    internal float TestWide => now == null ? 0 : now.Width * Grown;
+    // Holds one moment of the movement. False once it has ended.
+    internal bool TestAt(float at) { if (was == null) return false; part = at; return true; }
+    #endif
 
-    Size CurrentInterpolatedSize()
+    protected override void OnPaint(PaintEventArgs e) { var plain = e.Graphics.Save(); PaintFace(e.Graphics); e.Graphics.Restore(plain); PageEdge.Soften(e.Graphics, this); }
+    void PaintFace(Graphics g)
     {
-        if (prevSize.Width <= 0 || prevSize.Height <= 0) return currSize;
-        int w = Math.Max(1, (int)Math.Round(prevSize.Width + (currSize.Width - prevSize.Width) * progress));
-        int h = Math.Max(1, (int)Math.Round(prevSize.Height + (currSize.Height - prevSize.Height) * progress));
-        return new Size(w, h);
-    }
-
-    void OnMotionFrame(double nowMs)
-    {
-        if (IsDisposed || !Visible) { StopMotion(); return; }
-        double dur = ActionButton.Motion ? 205.0 : 120.0;
-        float t = (float)Math.Clamp((nowMs - startMs) / dur, 0.0, 1.0);
-        progress = Obsidian.EaseOutStrong(t);
-        if (t >= 1f) { prevImg?.Dispose(); prevImg = null; prevSize = currSize; progress = 1f; StopMotion(); }
-        Invalidate();
-    }
-
-    void StopMotion() { if (!animating) return; animating = false; MotionClock.Unsubscribe(tickHandler); }
-
-    protected override void OnPaint(PaintEventArgs e) { var plain = e.Graphics.Save(); PaintFace(e); e.Graphics.Restore(plain); PageEdge.Soften(e.Graphics, this); }
-    void PaintFace(PaintEventArgs e)
-    {
-        var g = e.Graphics;
-        Backdrop.Under(g, this, BackColor);
-        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        Size box = CurrentInterpolatedSize();
-        if (prevImg != null && progress < 0.995f)
-            DrawInBox(g, prevImg, box, 1f - progress);
-        if (currImg != null)
-            DrawInBox(g, currImg, box, prevImg != null ? progress : 1f);
-    }
-
-    void DrawInBox(Graphics g, Bitmap img, Size box, float alpha)
-    {
-        if (alpha <= 0.01f) return;
-        int bw = Math.Max(1, Math.Min(Width, box.Width));
-        int bh = Math.Max(1, Math.Min(Height, box.Height));
-        float scale = Math.Min((float)bw / img.Width, (float)bh / img.Height);
-        int dw = Math.Max(1, (int)Math.Round(img.Width * scale));
-        int dh = Math.Max(1, (int)Math.Round(img.Height * scale));
-        int dx = (Width - dw) / 2, dy = (Height - dh) / 2;
-        if (alpha >= 0.995f)
+        if (now == null || was == null || part >= 1)
         {
-            g.DrawImage(img, new Rectangle(dx, dy, dw, dh));
+            Backdrop.Under(g, this, BackColor);
+            if (now != null) g.DrawImageUnscaled(now, (Width - now.Width) / 2, (Height - now.Height) / 2);
             return;
         }
-        using var attrs = new System.Drawing.Imaging.ImageAttributes();
-        attrs.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix { Matrix33 = alpha },
-            System.Drawing.Imaging.ColorMatrixFlag.Default, System.Drawing.Imaging.ColorAdjustType.Bitmap);
-        g.DrawImage(img, new Rectangle(dx, dy, dw, dh), 0, 0, img.Width, img.Height, GraphicsUnit.Pixel, attrs);
+        if (ground == null || ground.W != Width || ground.H != Height)
+        {
+            ground?.Dispose(); face?.Dispose(); ground = new(Width, Height); face = new(Width, Height, raw: true);
+            using var under = Graphics.FromImage(ground.Image); Backdrop.Under(under, this, BackColor);
+        }
+        face!.CopyFrom(ground);
+        float wide = now.Width * Grown;
+        using (var on = Graphics.FromImage(face.Image))
+        {
+            Orb.Onto(face, on);
+            // The old picture goes as soon as the new one covers it. Only at its soft edge something of it could still be seen.
+            float covers = Math.Min(1, part * 1.6f), leaves = Math.Clamp((1 - part) / .375f, 0, 1);
+            try { foreach (var (image, show) in new[] { (was, leaves), (now, covers) }) Orb.Lay(on, image, (Width - image.Width) / 2, (Height - image.Height) / 2, show, wide / image.Width); }
+            finally { Orb.Onto(null, null); }
+        }
+        face.Show(g);
     }
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
-        {
-            StopMotion();
-            prevImg?.Dispose(); prevImg = null;
-            currImg?.Dispose(); currImg = null;
-        }
+        if (disposing) { Rest(); now?.Dispose(); now = null; }
         base.Dispose(disposing);
     }
 }
@@ -422,7 +425,7 @@ internal sealed class AccentSwatch : Control
     void PaintFace(PaintEventArgs e)
     {
         var g = e.Graphics;
-        Backdrop.Under(g, this, Parent?.BackColor ?? Obsidian.Void);
+        Backdrop.Under(g, this, Parent?.BackColor ?? Obsidian.Void, straight: true);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         int s = Math.Min(Width, Height) - 2;

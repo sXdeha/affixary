@@ -149,6 +149,9 @@ public static partial class Words
         "" => English ? "Both hands" : "İki el", "Body" => slot, _ => English ? "Both rings" : "İki Ring" }, main + (English ? " and " : " ve ") + off);
     // Effects that are no number. A line that forbids something arrives with the item, so it is new on the side of the losses as well.
     public static string OtherEffects => English ? "Other effects" : "Diğer etkiler";
+    public static string EffectWord(bool fresh) => fresh ? English ? "New" : "Yeni" : English ? "Lost" : "Gider";
+    // The game writes the line in English, so only the word in front is translated.
+    public static string EffectLine(string line, bool fresh) => EffectWord(fresh) + ": " + line + ".";
     public static string EffectChange(string line, bool gain) => gain || Rules.Costs(line) ? English ? "New" : "Yeni" : English ? "Lost" : "Gider";
     public static string SlotIsClosed(string owner, string slot, string next) => English
         ? $"{owner} allows no {(slot == "Body" ? "Body Armour" : "second ring")}. Take it off first to wear {next}."
@@ -203,7 +206,10 @@ public static partial class Words
     public static string OnlyBetter => English ? "Nothing on it is worse than on the one you wear." : "Hiçbir değeri üzerindekinden kötü değil.";
     public static string KeepForGuide(string item) => English ? $"Keep {item}. Your guide requires it." : $"{item} rehberinde gerekli. Sakla.";
     public static string OneSided => English ? "The reverse comparison did not answer, so this was judged from one side." : "Ters yönde karşılaştırma yanıt vermedi, karar tek yönlü verildi.";
-    public static string NoWorseLine => English ? "Nothing on it is worse than on the one you wear, so do not sell it yet." : "Hiçbir değeri üzerindekinden kötü değil. Şimdilik elinden çıkarma.";
+    public static string NoWorseLine => English ? "Its values are better, but the AI does not find it right for your build. Keep it for now." : "Değerleri daha iyi ama yapay zekâ build'ine uygun bulmadı. Şimdilik elinden çıkarma.";
+    public static string LevelShort(string item, int need, int now) => English ? $"{item} needs Level {need}, you are {now}." : $"{item} için Level {need} gerekiyor, şu an {now}.";
+    public static string BetterNotBought => English ? "Its values are better, but the AI does not find it worth buying." : "Değerleri daha iyi ama yapay zekâ almaya değer bulmadı.";
+    public static string LowerButWanted => English ? "Its values are lower, but the AI finds it the better fit for your build." : "Değerleri daha düşük ama yapay zekâ build'ine daha uygun buldu.";
     public static string WeaponAddsNoDamage(string name, bool minions) => English
         ? $"{name} adds nothing to your {(minions ? "minions" : "spells")}" : $"{name} {(minions ? "minion" : "Spell")} hasarına bir şey katmıyor";
     public static string NoAddedDamage => English ? "Gloves and rings add no damage to attacks" : "Gloves ve Ring'ler saldırı hasarı eklemiyor";

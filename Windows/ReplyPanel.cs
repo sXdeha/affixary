@@ -28,6 +28,8 @@ internal sealed partial class Popup
     FrameTime showTime;
     float shownMs = -1;
     bool toolsTurn;
+    // A slow movement takes every picture of a 60 Hz screen, every second one at 120 or 144 Hz and every third one at 180 Hz.
+    const double SmokeMs = 12.5;
     // The panel that waited for this answer: its place, its brightness and what was written on it.
     (Rectangle Bounds, byte Opacity, Pixels Ink, Pixels Glow, OrbShow.State? Orb)? grownFrom;
     internal void GrowFrom(Popup waiting)
@@ -78,6 +80,9 @@ internal sealed partial class Popup
     internal int Pages => cards.Count;
     internal bool Standalone => HasCards && (cards[0].Doctor || cards[0].Archive != null);
     internal bool Expanded { get; private set; }
+    #if VERIFY_UI
+    internal void TestOpen(bool on) => Expanded = on;
+    #endif
     readonly string? classicLabel;
     readonly Color? classicInk;
     readonly bool classicDetails;
@@ -330,9 +335,9 @@ internal sealed partial class Popup
         }
         else if (orb != null && (settling || IsLoading && !closingPanel && !ReducedFadeOnly))
         {
-            // Only the smoke still moves. About fifty steps a second are enough for it, the rest belongs to the game.
+            // Only the smoke still moves. About sixty steps a second are enough for it on every screen, the rest belongs to the game.
             double step = nowMs - orbLast;
-            if (step >= 18)
+            if (step >= SmokeMs)
             {
                 orbMs += (float)Math.Min(step, 60); orbLast = nowMs;
                 if (settling && orbMs >= orb.Show.Tail) { settling = false; needPaint = true; }
@@ -361,9 +366,8 @@ internal sealed partial class Popup
         bool tracing = Working && !closingPanel && !ReducedFadeOnly;
         if (tracing)
         {
-            // A slow light needs no more than about seventy steps a second. The game keeps the rest.
             float at = (float)(nowMs / TraceMs % 1);
-            if (Math.Abs(at - TracePhase) * TraceMs >= 13)
+            if (Math.Abs(at - TracePhase) * TraceMs >= SmokeMs)
             {
                 TracePhase = at;
                 if (IsLoading && orb == null) Invalidate();
@@ -629,7 +633,7 @@ internal sealed partial class Popup
     {
         int w = s.W, cx = w / 2;
         s.BackColor = Black;
-        var candidate = Demo || card.Archive != null ? null : result?.Next ?? app.ItemForDisplay(card);
+        var candidate = Demo || card.Archive != null ? null : result?.Next ?? Sample ?? app.ItemForDisplay(card);
         var slot = Odak.SlotFor(card, candidate);
         cue = LensCue.For(card,candidate,Odak.GapFor(app.P,candidate,slot),classicLabel);
         var worn = Demo || card.Doctor || card.Archive != null || slot == "" || app.P.Sources.GetValueOrDefault(slot) == AutoGear.Drop ? null :
@@ -671,11 +675,16 @@ internal sealed partial class Popup
         var extras = review ? Odak.Extras(app.P, card, candidate, slot).ToArray() : [];
         foreach (var (more, ink) in extras.Where(x => x.Ink == Warn)) Say(more, Odak.Note, false, ink, null, true);
         if (review && card.Out is { } way) Say(way.Note, Odak.Body, true, White);
+        // No number below speaks for this verdict, so its reason stands on the closed card as well.
+        bool alone = !stops && told == "" && lead != "" && card.Certainty != null && !summary.Any(row => row.Positive == card.Verdict is "TAK" or "BUY" or "TEMP");
+        if (alone) Say(lead, Odak.Note, false, Soft, names);
+        // How many effects differ is no news next to the one that decided.
+        if (alone && summary is [{ Label: var count }] && count == Words.OtherEffects) summary.Clear();
         Say(told, Odak.Body, false, Soft, names);
         if (told == "" && review && ReferenceEquals(app.ExplainFor, card) && app.ExplainNote != "") Say(app.ExplainNote, Odak.Note, false, Warn);
         foreach (var (more, ink) in extras.Where(x => x.Ink != Warn)) Say(more, Odak.Note, false, ink);
-        if (!stops) Say(lead, Odak.Note, false, Soft, names);
-        foreach (var line in Expanded ? says : says.Take(stop == "" && says.Count > 0 && says[0].Warns ? 2 : 1)) Block(line.Text, 0, line.Size, line.Bold, line.Ink, 8, line.Names);
+        if (!stops && !alone) Say(lead, Odak.Note, false, Soft, names);
+        foreach (var line in Expanded ? says : says.Take(stop == "" && says.Count > 0 && (says[0].Warns || alone && card.Out is { Note: not "" }) ? 2 : 1)) Block(line.Text, 0, line.Size, line.Bold, line.Ink, 8, line.Names);
         // Where the Resistances stand after the swap is written under the number it belongs to.
         var totals = review ? SwapTotal.For(app.P, candidate, slot, card.With) : [];
         SwapTotal? Total(Obsidian.DeltaRow row) => row.Label == Obsidian.AllElements ? totals.Where(t => t.Key != "Chaos res").MinBy(t => t.After) : totals.FirstOrDefault(t => row.Label.StartsWith(t.Name + " ", StringComparison.Ordinal) && row.Label.Contains("Resist", StringComparison.Ordinal));
@@ -739,7 +748,8 @@ internal sealed partial class Popup
                 // Structured Obsidian Stat Delta Table on F8 expand (zero nested rounded card)
                 var rows = Obsidian.FromReply(card, 8, balanceSides: true);
                 foreach (var shown in summary) rows.Remove(shown);
-                rows = Obsidian.Paired(rows, summary);
+                rows = Obsidian.Told(Obsidian.Paired(rows, summary), app.P, card, candidate, slot);
+                rows.RemoveAll(row => row.Line && lead == Words.EffectLine(row.Label, row.Delta == Words.EffectWord(true)));
                 if (rows.Count > 0)
                 {
                     y = s.DeltaTable(rows, 0, y + 6, w, withBaseline: false) + 10;
