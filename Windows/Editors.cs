@@ -5,7 +5,7 @@ internal sealed partial class Home
 {
     // Every line has the same room on the left and on the right, and the panel the same room on all four sides.
     // Under a button that stands in the middle of the page the panel is centered as well.
-    internal static AnimatedMenu BuildMenu(Action<int> choose, IEnumerable<string> values, int dpi, int least = 0)
+    internal static AnimatedMenu BuildMenu(Action<int> choose, IEnumerable<string> values, int dpi, int least = 0, int current = -1)
     {
         int D(int n) => (int)Math.Round(n * dpi / 96d);
         var menu = new AnimatedMenu { Renderer = new LensMenuRenderer(), BackColor = Obsidian.Surface, ForeColor = White, ShowImageMargin = false, ShowCheckMargin = false };
@@ -19,19 +19,20 @@ internal sealed partial class Home
             item.AutoSize = false; item.Margin = Padding.Empty; item.Padding = Padding.Empty;
             item.Size = new Size(Math.Max(wide, least), D(32));
         }
+        menu.Current = current >= 0 && current < menu.Items.Count ? menu.Items[current] : null;
         return menu;
     }
 #if VERIFY_UI
     // A test picks an entry without a menu on the screen.
     internal static int? TestPick;
 #endif
-    internal static void Choose(Action<int> choose, IEnumerable<string> values, Control anchor, bool centered = false)
+    internal static void Choose(Action<int> choose, IEnumerable<string> values, Control anchor, bool centered = false, int current = -1)
     {
 #if VERIFY_UI
         if (TestPick is int pick) { choose(pick); return; }
 #endif
         int dpi = anchor.Parent is Sheet page ? page.ScaleDpi : anchor.DeviceDpi;
-        var menu = BuildMenu(choose, values, dpi, centered ? D96(120, dpi) : 0);
+        var menu = BuildMenu(choose, values, dpi, centered ? D96(120, dpi) : 0, current);
         var parent = anchor.FindForm() as Control ?? anchor;
         menu.Closed += (_, _) =>
         {
@@ -39,6 +40,8 @@ internal sealed partial class Home
             else menu.Dispose();
         };
         menu.Show(anchor, centered ? (anchor.Width - menu.PreferredSize.Width) / 2 : 0, anchor.Height);
+        // The list opens on the line that is chosen, the keys go on from there.
+        menu.Current?.Select();
     }
     static int D96(int n, int dpi) => (int)Math.Round(n * dpi / 96d);
 
@@ -65,7 +68,7 @@ internal sealed partial class Home
         body.Center(add ? Words.TheNewCharacterHasIndependent : Words.ProfileFormHint, 0, 48, W, 20, 14, Soft);
 
         var who = body.Button(add ? Words.Cancel : Short(P.Name, 18) + "   ▾", 0, 76, 180, () => { }, "", 30);
-        who.Click += (_, _) => { if (add) Go(3); else Choose(Switch, S.Profiles.Select(x => x.Name), who); };
+        who.Click += (_, _) => { if (add) Go(3); else Choose(Switch, S.Profiles.Select(x => x.Name), who, current: S.Index); };
         body.Button(Words.AddProfile, 188, 76, 112, () => { draft = S.Profiles.Count; RefreshPage(); }, "", 30);
         if (!add && S.Profiles.Count > 1) body.Button(Words.Remove, 308, 76, 88, () =>
         {
@@ -89,9 +92,9 @@ internal sealed partial class Home
         var start = kept?.Start ?? new Dictionary<string, string>(values);
         var other = kept?.Other ?? new Dictionary<string, string>();
         var boxes = new Dictionary<string, TextBox>();
-        TextBox Input(string key, string title, int x, int y, int w, int length, bool mono = false)
+        TextBox Input(string key, string title, int x, int y, int w, int length, bool mono = false, string? caption = null)
         {
-            var box = boxes[key] = body.Field(title, values[key], x, y, w, length, false, mono);
+            var box = boxes[key] = body.Field(title, values[key], x, y, w, length, false, mono, caption);
             box.TextChanged += (_, _) => values[key] = box.Text;
             return box;
         }
@@ -106,10 +109,10 @@ internal sealed partial class Home
         body.Pad += body.Px(16); body.W -= 32;
         body.Card(-16, 112, full, 138);
         body.Card(-16, 258, full, 96);
-        int third = (W - 24) / 3;
-        Input("Name", Words.Name, 0, 122, third, 32);
-        Input("Class", "Class", third + 12, 122, third, 32);
-        Input("Ascendancy", "Ascendancy", 2 * (third + 12), 122, third, 48);
+        int second = (W + 12) / 3, third = (W + 12) * 2 / 3;
+        Input("Name", Words.Name, 0, 122, second - 12, 32);
+        Input("Class", "Class", second, 122, third - second - 12, 32);
+        Input("Ascendancy", "Ascendancy", third, 122, W - third, 48);
         Input("Level", p.LastLogLevel > p.Level ? "Log " + p.LastLogLevel : "Level", 0, 186, 85, 3, true);
 
         string plan = kept?.Plan ?? p.Plan, set = kept?.Set ?? p.Set, kind = kept?.Kind ?? (p.PlanPending ? "" : p.Scoring);
@@ -119,7 +122,7 @@ internal sealed partial class Home
         int side = profileMore || set != "I" ? 130 : 0;
         var goalBox = Input("Goal", Words.BuildGoal, 97, 186, W - 329 - side, 80);
         var scoring = body.Button("", W - 222 - side, 208, 110, () => { }, "", 30);
-        body.Label(Words.PlanKind, W - 222 - side, 186, 110);
+        body.FieldName(Words.PlanKind, W - 222 - side, 186, 110);
         void ShowKind()
         {
             int id = Array.IndexOf(Profile.Kinds, Profile.KindOf(goalBox.Text.Trim(), kind));
@@ -133,7 +136,7 @@ internal sealed partial class Home
             // A preset states its own scoring. Another choice means the matching preset.
             if (Profile.KindOf(goalBox.Text.Trim(), kind) != kind) goalBox.Text = Profile.Plans[id + 2];
             ShowKind();
-        }, Words.PlanKinds, scoring);
+        }, Words.PlanKinds, scoring, current: Array.IndexOf(Profile.Kinds, Profile.KindOf(goalBox.Text.Trim(), kind)));
         goalBox.TextChanged += (_, _) =>
         {
             var text = goalBox.Text.Trim();
@@ -152,8 +155,8 @@ internal sealed partial class Home
                 Put("Class", id == 0 ? "Monk" : "Ranger");
                 Put("Ascendancy", id == 0 ? "Acolyte of Chayula" : "Deadeye");
             }
-        }, Profile.Plans, model);
-        if (side > 0) body.Label("Weapon set", W - 118, 186, 118);
+        }, Profile.Plans, model, current: Array.IndexOf(Profile.Plans, goalBox.Text.Trim()));
+        if (side > 0) body.FieldName("Weapon set", W - 118, 186, 118);
         var swap = body.Button("Set " + set, W - 118, 208, 118, () => { }, "", 30);
         swap.Visible = side > 0;
 
@@ -161,8 +164,8 @@ internal sealed partial class Home
         int span = (W + 12) / 5;
         void Totals(string[] keys, int y, int row)
         {
-            int step = (W + 12) / row;
-            for (int i = 0; i < keys.Length; i++) Input(keys[i], keys[i], i % row * step, y + i / row * 64, step - 12, 7, true);
+            int At(int i) => i * (W + 12) / row;
+            for (int i = 0; i < keys.Length; i++) Input(keys[i], keys[i], At(i % row), y + i / row * 64, At(i % row + 1) - At(i % row) - 12, 7, true, keys[i].Replace(" res", "")); // The card says Resistance.
         }
         Totals(MainTotals, 292, MainTotals.Length);
 
@@ -190,7 +193,7 @@ internal sealed partial class Home
         }, "", 26);
 
         int y = 358;
-        var more = body.Button(Words.ProfileMore(profileMore), 0, y + 8, 190, () => { }, "", 30);
+        var more = body.Button(Words.ProfileMore(profileMore), -16, y + 8, 190, () => { }, "", 30);
         more.Click += (_, _) =>
         {
             Rebuild(!profileMore);
@@ -199,7 +202,7 @@ internal sealed partial class Home
         var summary = body.Add(new EdgeLabel
         {
             Font = body.FontAt(12), ForeColor = Muted, BackColor = Color.Transparent, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft
-        }, 198, y + 8, W - 198, 30);
+        }, 186, y + 8, W - 186, 30);
         void ShowSummary() => summary.Text = profileMore ? "" : Words.ProfileMoreHint(MoreFields.Count(k => values[k].Trim() != ""));
         ShowSummary();
         y += 48;
@@ -300,7 +303,7 @@ internal sealed partial class Home
         // The long form needs a second button at its end. The short one keeps both ends in view.
         if (profileMore) body.Button(Words.SaveProfile, W - 134, y, 134, SaveBuild, "primary", 30);
         if (side > 0) body.Txt(Words.SwitchingSetsClearsTotals, 0, y + 2, W - 146, 11, Muted);
-        return y + 44;
+        return y + (profileMore ? 44 : side > 0 ? 30 : 4);
     }
 
     // Sensitive AI credential edits live in a separate draft requiring explicit confirmation.
@@ -534,7 +537,8 @@ internal sealed partial class Home
             int textW = Math.Max(140, paneW - controlWidth - 20);
             int descH = desc == "" ? 0 : MeasureWrapped(desc, textW, body.FontAt(Odak.Note));
             int contentH = desc == "" ? 22 : 21 + 3 + descH;
-            int rowH = Math.Max(Compact ? 40 : 48, contentH + 18);
+            // The first page has the most lines. It fits into the window as it opens.
+            int rowH = Math.Max(Compact ? 40 : 48, contentH + (settingsCategory == 0 ? 13 : 18));
             int textTop = y + (rowH - contentH) / 2;
 
             body.Txt(title, paneX, textTop, textW, Odak.Body, enabled ? White : Dim, true, 21);
@@ -579,7 +583,7 @@ internal sealed partial class Home
         {
             case 0: // General
             {
-                int langW = Math.Min(184, paneW - 180);
+                int langW = Math.Min(190, paneW - 180);
                 y = Row(y, Words.AppLanguage, Words.DescUiLanguage, langW, (cx, ry, rh) =>
                 {
                     Segmented(cx, ry + (rh - 32) / 2, langW, Words.Languages.ToArray(), S.UiLanguage == "tr" ? 1 : 0, i =>
@@ -600,17 +604,16 @@ internal sealed partial class Home
                     });
                 });
 
-                int lookW = Math.Min(190, paneW - 180);
-                y = Row(y, Words.FontTitle, Words.DescFont, lookW, (cx, ry, rh) =>
+                y = Row(y, Words.FontTitle, Words.DescFont, langW, (cx, ry, rh) =>
                 {
-                    Segmented(cx, ry + (rh - 32) / 2, lookW, [Words.FontBook, Words.FontPlain], Obsidian.Booked ? 0 : 1, i =>
+                    Segmented(cx, ry + (rh - 32) / 2, langW, [Words.FontBook, Words.FontPlain], Obsidian.Booked ? 0 : 1, i =>
                     {
                         string next = i == 0 ? "book" : "sans";
                         if (IsHandleCreated && Visible) BeginInvoke(() => SetFace(next)); else SetFace(next);
                     });
                 });
 
-                int accentW = Obsidian.Accents.Length * 32 - 4;
+                int accentW = Obsidian.Accents.Length * 32 - 6;
                 y = Row(y, Words.AccentColor, Words.DescAccentColor, accentW, (cx, ry, rh) =>
                 {
                     int sy = ry + (rh - 26) / 2;
@@ -694,10 +697,10 @@ internal sealed partial class Home
 
                 int rightStatusW = Math.Min(paneW - 210, 340);
                 body.Txt(summaryTitle, paneX + 38, y + 12, paneW - rightStatusW - 60, 14, White, true, 24);
-                body.Txt(summaryRight, paneX + paneW - rightStatusW - 20, y + 13, rightStatusW, 12,
+                body.Txt(summaryRight, paneX + paneW - rightStatusW - 20, y + 12, rightStatusW, 12,
                     viewingApi && (api.Dirty || api.PendingApi || !app.Configured) ? Warn : viewingApi && app.Connection == Words.ApiSuccess ? Mint : Soft,
-                    false, 22, right: true);
-                y += 62;
+                    false, 24, right: true, foot: body.Foot(14, 24, true));
+                y += 60;
                 Open(y);
 
                 // Row 1: Evaluation Method
@@ -864,7 +867,7 @@ internal sealed partial class Home
                 // Sending with the decision model starts without a question, so what it does and costs is told here.
                 string hintText = Words.ApiHint(provider.Id) + (DecisionModel.Is(provider.Id, activeModel) ? Words.BothWays + Words.ExplainNotice : "");
                 int hintH = MeasureWrapped(hintText, hintW, body.FontAt(12));
-                body.Wrapped(hintText, body.FontAt(12), new Rectangle(body.Px(paneX), body.Px(y + 44), body.Px(hintW), body.Px(hintH + 6)), Muted);
+                body.Wrapped(hintText, body.FontAt(12), new Rectangle(body.Px(paneX), body.Px(y + 42), body.Px(hintW), body.Px(hintH + 6)), Muted);
 
                 int btnRight = paneX + paneW;
                 confirmBtn = body.Button(api.PendingApi ? Words.SaveAndEnableApi : Words.SaveAndApply,
@@ -905,7 +908,7 @@ internal sealed partial class Home
                         }
                     }, "", 32);
                 }
-                y += 44 + hintH + 10;
+                y += 42 + hintH + 6;
                 break;
             }
 
@@ -915,7 +918,7 @@ internal sealed partial class Home
                 int posIndex = Math.Max(0, Array.IndexOf(Positions, S.Position));
                 int cardX = sidePreview ? paneW + 14 : paneX, cardW = sidePreview ? W - cardX : paneW, cardY = y;
                 int px = cardX + 16, pw = cardW - 32, py = y + 12;
-                body.Txt(Words.PreviewHeading, px, py, pw - 150, 14, White, true);
+                body.Txt(Words.PreviewHeading, px, py + 1, pw - 150, Odak.Body, White, true, 21);
 
                 var image = Popup.Preview(app, body.ScaleDpi);
                 var sizeLabel = body.Add(new EdgeLabel
@@ -947,8 +950,7 @@ internal sealed partial class Home
                     int? ox = S.PanelX, oy = S.PanelY;
                     AutoSave(() => { S.PanelX = null; S.PanelY = null; }, () => { S.PanelX = ox; S.PanelY = oy; }, note: Words.SettingsPositionReset, refresh: false);
                 }, "", 30);
-                body.Card(cardX, cardY, cardW, toolsY + 44 - cardY);
-                if (!sidePreview) y = toolsY + 58;
+                if (!sidePreview) { body.Card(cardX, cardY, cardW, toolsY + 44 - cardY); y = toolsY + 58; }
                 Open(y);
                 y = SwitchRow(y, Words.Display, Words.DescOverlayShow, S.ShowOverlay, next =>
                 {
@@ -958,11 +960,11 @@ internal sealed partial class Home
 
                 y = Row(y, Words.Chime, Words.English ? "Iron, coin and glass sounds for verdicts, gear and clicks." : "Karar, ekipman ve basışlarda demir, para ve cam sesi çalar.", 154, (cx, ry, rh) =>
                 {
-                    var test=body.Button(Words.TestSound,cx,ry+(rh-28)/2,100,()=>{},"quiet",28);
+                    var test=body.Button(Words.TestSound,cx,ry+(rh-30)/2,100,()=>{},"",30);
                     test.Click+=(_,_)=>Choose(i=>Chime.Play(i>=20?i+3:i>=3?i+2:i+1,S.CrystalVolume,preview:true),
                         (Words.English?"Equip|Sell|Do not equip|Recorded|Salvage|Disenchant|Stash|Skip|Buy|Temporary|Pass|Price|Equipped|Level|Identify|Wait|Wait to buy|Do not sell|Build check|Error|Confirm|Updated|Stats|Upgradable":
                         "Tak|Sat|Takma|Kaydedildi|Salvage|Disenchant|Sakla|Geç|Satın al|Geçici al|Satın alma|Fiyat|Takılı|Seviye|Tanımla|Henüz takma|Henüz alma|Satma|Eksikler|Hata|Doğrula|Güncellendi|İstatistik|Geliştirilebilir").Split('|'),test);
-                    var sw = body.Switch(Words.Chime, S.ReplySound, cx + 108, ry + (rh - 26) / 2);
+                    var sw = body.Switch(Words.Chime, S.ReplySound, cx + 110, ry + (rh - 26) / 2);
                     sw.CheckedChanged += (_, _) =>
                     {
                         bool prev = S.ReplySound;
@@ -971,15 +973,14 @@ internal sealed partial class Home
                 });
 
                 y = Row(y, Words.English?"Sound volume":"Ses seviyesi", "", 100, (cx,ry,rh)=>{
-                    var level=body.Button($"{Words.Percent(S.CrystalVolume)}  ▾",cx,ry+(rh-28)/2,100,()=>{},"quiet",28);
-                    level.Flush=1;
+                    var level=body.Button($"{Words.Percent(S.CrystalVolume)}  ▾",cx,ry+(rh-30)/2,100,()=>{},"",30);
                     void Named()=>level.AccessibleName=(Words.English?"Sound volume":"Ses seviyesi")+"   "+Words.Percent(S.CrystalVolume);
                     Named();
                     level.Click+=(_,_)=>Choose(i=>{
                         int old=S.CrystalVolume;
                         if(AutoSave(()=>S.CrystalVolume=i*10,()=>S.CrystalVolume=old,refresh:false))
                             {level.Text=$"{Words.Percent(S.CrystalVolume)}  ▾";Named();}
-                    },Enumerable.Range(0,11).Select(i=>Words.Percent(i*10)),level);
+                    },Enumerable.Range(0,11).Select(i=>Words.Percent(i*10)),level,current:S.CrystalVolume%10==0?S.CrystalVolume/10:-1);
                 });
                 y = Row(y, Words.PanelPosition, Words.DescOverlayPosition, 176, (cx, ry, rh) =>
                 {
@@ -998,7 +999,7 @@ internal sealed partial class Home
                             picker.AccessibleName = Words.PanelPosition + "   " + positions[i];
                             picker.Invalidate();
                         }
-                    }, positions, picker);
+                    }, positions, picker, current: Array.IndexOf(Positions, S.Position));
                 });
 
                 int[] scales = [85, 100, 115, 130];
@@ -1017,6 +1018,12 @@ internal sealed partial class Home
                     }, liveUpdate: true);
                 });
 
+                if (sidePreview)
+                {
+                    // Both cards end on one line.
+                    y = Math.Max(y, toolsY + 40);
+                    body.Card(cardX, cardY, cardW, y + 4 - cardY);
+                }
                 if (!More(ref y)) { y = Math.Max(y, toolsY + 58); break; }
                 y = SwitchRow(y, Words.AlwaysUseThePrimaryDisplay, Words.DescOverlayPrimary, S.PrimaryOnly, next =>
                 {
@@ -1210,7 +1217,7 @@ internal sealed partial class Home
 
                 y = Row(y, Words.LabelVersion, Words.ThisProductIsnTAffiliated, 132, (cx, ry, rh) =>
                 {
-                    body.Txt("Affixary " + Updates.Current, cx, ry + (rh - 20) / 2, 132, 12, Soft, true, 20, right: true);
+                    body.Txt("Affixary " + Updates.Current, cx, ry + (rh - 22) / 2, 132, 12, Soft, true, 21, right: true, foot: body.Foot(Odak.Body, 21, true));
                 });
 
                 y = Row(y, Words.ExitAffixary, Words.DescExitApp, 152, (cx, ry, rh) =>

@@ -18,6 +18,9 @@ internal sealed partial class Sheet
     {
         int pad = Pad;
         CardWide = Math.Max(CardWide, w); Sum = HashCode.Combine(Sum, x, y, w, h);
+        #if VERIFY_UI
+        Frames.Add(new(Pad + Px(x), Px(y), Px(w), Px(h)));
+        #endif
         under.Add(g =>
         {
             var saved = g.Save();
@@ -69,6 +72,9 @@ internal sealed partial class Sheet
     internal ActionButton[] Choices(string id, int x, int y, int w, IReadOnlyList<string> labels, int active, Action<int> pick, int h = 34, IReadOnlyList<int>? widths = null, bool live = false, bool enabled = true)
     {
         int n = labels.Count, left = x + 3, room = w - 6, current = active, pad = Pad;
+        // Equal parts, unless a name needs more than its part.
+        if (widths == null && labels.Select(t => Measure(t, 13, true) + 24).ToArray() is { Length: > 0 } need && need.Max() * n > room && need.Sum() is var used && used <= room)
+            widths = [.. need.Select(t => t + (room - used) / n)];
         var edges = new int[n + 1];
         edges[0] = left;
         int sum = widths?.Sum() ?? n;

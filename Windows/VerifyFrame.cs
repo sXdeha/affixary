@@ -61,6 +61,11 @@ internal static class VerifyFrame
                 int most = 0; long sum = 0; for (int y = 0; y < shown.Height; y += 3) for (int x = 0; x < shown.Width; x += 3) { var p = shown.GetPixel(x, y); var q = real!.Image.GetPixel(x, y); int d = Math.Max(Math.Abs(p.R - q.R), Math.Max(Math.Abs(p.G - q.G), Math.Abs(p.B - q.B))); most = Math.Max(most, d); sum += d; }
                 double mean = sum / (shown.Width * shown.Height / 9d);
                 check(most <= 48 && mean < .8, $"the gliding page is the real page {where} {most} {mean:0.00}");
+                // The page goes on below its area, so its last row is only light, in the glide as in the page that stands.
+                using var light = TransitionStage.Ground(lens, home.Light); int low = lens.Height - 1, off = 0;
+                for (int x = 0; x < lens.Width; x++) { var p = light.Image.GetPixel(x, low); foreach (var q in new[] { shown.GetPixel(x, low), real!.Image.GetPixel(x, low) }) off = Math.Max(off, Math.Max(Math.Abs(p.R - q.R), Math.Max(Math.Abs(p.G - q.G), Math.Abs(p.B - q.B)))); }
+                check(off <= 2, $"no line of the page is cut in half at its lower edge {where} {off}");
+                check(PageEdge.Cover(0, 0, 96) == 0 && PageEdge.Cover(0, 200, 96) == 256 && PageEdge.Cover(0, 6, 96) is > 0 and < 80 && PageEdge.Cover(29, 200, 96) < 4 && PageEdge.Cover(31, 200, 96) == 0, "the end of a page is not covered");
             }
             check(VerifyPolish.Until(() => !glide.Active, 2000) && page5.AutoScrollPosition.Y == -130 && !glide.Visible, "the glide ends at its goal " + where);
             // The first button of the page has the focus, as after a click on it. Scrolling away from it holds, a layout does not bring it back.

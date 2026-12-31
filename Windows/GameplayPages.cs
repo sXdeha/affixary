@@ -92,18 +92,18 @@ internal sealed partial class Home
         string ram = Words.Measuring, cpu = Words.Measuring;
         long last = 0; TimeSpan previous = default;
         var labels = new List<Label>();
-        int y = 76, top = y;
+        int y = 76, top = y, line = Compact ? 27 : 32;
         for (int idx = 0; idx < measures.Length; idx++)
         {
             string name = measures[idx];
             if (idx is 0 or 4 or 7 or 9) body.Mark(y); else body.Rect(18, y, W - 36, 1, Hairline);
-            body.Txt(name, 18, y + 5, 178, 13, Muted, false, 22);
+            body.Txt(name, 18, y + (line - 22) / 2, 178, 13, Muted, false, 22);
             labels.Add(body.Add(new EdgeLabel
             {
                 TextAlign = ContentAlignment.MiddleRight, BackColor = Color.Transparent, ForeColor = White, AutoEllipsis = true,
                 UseMnemonic = false, Font = body.FontAt(13, true, true), AccessibleName = name
-            }, 202, y + 5, W - 220, 22));
-            y += 32;
+            }, 202, y + (line - 22) / 2, W - 220, 22));
+            y += line;
             if (idx is 3 or 6 or 8 || idx == measures.Length - 1) { body.Card(0, top - 2, W, y - top + 4); y += 12; top = y; }
         }
         void UpdateValues()
@@ -113,7 +113,7 @@ internal sealed partial class Home
             var time = process.TotalProcessorTime;
             if (last != 0) cpu = Words.OneCore((time - previous).TotalMilliseconds / Stopwatch.GetElapsedTime(last, now).TotalMilliseconds * 100);
             previous = time; last = now;
-            ram = $"{process.WorkingSet64 / 1048576d:0.0} MiB";
+            ram = string.Create(Words.Culture, $"{process.WorkingSet64 / 1048576d:0.0} MiB");
             var rows = ReadHealth(cpu, ram, integrity);
             for (int i = 0; i < labels.Count; i++)
             {

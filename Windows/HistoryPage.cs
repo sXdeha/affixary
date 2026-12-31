@@ -83,7 +83,7 @@ internal sealed partial class Home
                 if (entry != pageItems[0]) body.Rule(y);
                 var cue = LensCue.For(r with { Archive = "history" }, null, "");
                 string meta = entry.When.ToLocalTime().ToString("dd MMM HH:mm", Words.Culture)
-                    + (r.Vendor ? "   ·   " + r.PriceLabel : "") + (entry.Count > 1 ? "   ·   " + entry.Count + Words.Items : "");
+                    + (r.Vendor ? "   ·   " + r.PriceLabel : "") + (entry.Count > 1 ? "   ·   " + Words.ItemCount(entry.Count) : "");
                 string reason = Odak.Condition(r) is { Length: > 0 } condition ? condition : Odak.CleanReason(Odak.Summary(r, Obsidian.FromReply(r, 3, true)), r.Slot, false);
                 // The whole line opens the verdict.
                 var row = body.Button("", -10, y + 1, W + 20, () => app.ShowReview(entry), "entry", high - 2, Odak.SlotFor(r, null), reason);
@@ -100,7 +100,7 @@ internal sealed partial class Home
         if (pages > 1)
         {
             body.Button(Words.Previous, mid - 140, y, 100, () => Turn(-1), "", 32).Enabled = historyPage > 0;
-            body.Center((historyPage + 1) + " / " + pages, mid - 36, y + 4, 72, 24, 15, Soft, true, true);
+            body.Center((historyPage + 1) + " / " + pages, mid - 36, y, 72, 32, 15, Soft);
             body.Button(Words.Next, mid + 40, y, 100, () => Turn(1), "", 32).Enabled = historyPage + 1 < pages;
         }
         int clear = body.Measure(Words.ClearHistory, 13, true) + 34;

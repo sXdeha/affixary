@@ -51,7 +51,7 @@ internal sealed partial class Session {
     internal void LocaleChanged(){
         if(manual.Any(x=>x.Language!=S.ReplyLanguage))ClearManual();
         var old=StatusLabels();
-        string cached=Words.Cached2,local=Words.Local3,classic=Words.Local,items=Words.Items;
+        string cached=Words.Cached2,local=Words.Local3,classic=Words.Local;
         Words.Apply(S);
         var current=StatusLabels();
         string Label(string value){int index=Array.IndexOf(old,value);return index<0?value:current[index];}
@@ -60,8 +60,8 @@ internal sealed partial class Session {
         int start=LastFailure.IndexOf("   ·   ",StringComparison.Ordinal);
         if(start>=0)LastFailure=LastFailure[..(start+7)]+Label(LastFailure[(start+7)..]);
         if(LastSuccess.EndsWith(classic,StringComparison.Ordinal))LastSuccess=LastSuccess[..^classic.Length]+Words.Local;
-        else if(LastSuccess.EndsWith(items,StringComparison.Ordinal))
-            LastSuccess=LastSuccess[..^items.Length].Replace(cached,Words.Cached2).Replace(local,Words.Local3)+Words.Items;
+        else if(LastSuccess.LastIndexOf("   ·   ",StringComparison.Ordinal) is >0 and var end && int.TryParse(LastSuccess[(end+7)..].Split(' ')[0],out int count))
+            LastSuccess=LastSuccess[..(end+7)].Replace(cached,Words.Cached2).Replace(local,Words.Local3)+Words.ItemCount(count);
         if(!Asking && Queue.Count==0 && !AskWarning){
             AskStatus=AutoAsk?Words.ApiOn:Words.ManualGuide;
             LastResult=Words.Ready;

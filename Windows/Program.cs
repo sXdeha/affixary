@@ -38,6 +38,7 @@ internal static class Program
             File.WriteAllLines(Path.Combine(args[1],"polish.txt"),found);return;
         }
         if(args.Length==2 && args[0]=="--showcase"){Showcase.Run(args[1]);return;}
+        if(args.Length==2 && args[0]=="--post"){Showcase.Post(args[1]);return;}
         if(args.Length==2 && args[0]=="--sounds"){
             Directory.CreateDirectory(args[1]);
             for(int id=1;id<=Forge.Glass;id++){long began=System.Diagnostics.Stopwatch.GetTimestamp();if(Forge.Wav(id) is {} data){File.WriteAllBytes(Path.Combine(args[1],id+".wav"),data);File.AppendAllText(Path.Combine(args[1],"made.txt"),$"{id} {System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds:0.0} ms\n");}}
@@ -45,7 +46,8 @@ internal static class Program
         }
         if(args.Length==2 && args[0]=="--orb"){OrbSheet.Run(args[1]);return;}
         if(args.Length==2 && args[0]=="--real"){Showcase.Real(args[1]);return;}
-        if(args.Length==2 && args[0]=="--pages"){Showcase.Pages(args[1]);return;}
+        if(args.Length==2 && args[0]=="--pages"){Showcase.Pages(args[1],Environment.GetEnvironmentVariable("LENS_FIT")??"");return;}
+        if(args.Length==2 && args[0]=="--states"){Showcase.States(args[1]);return;}
         if(args.Length==2 && args[0]=="--compact"){MotionRecorder.Compact(args[1]);return;}
         if(args.Length==2 && args[0]=="--panel-time"){MotionRecorder.PanelTime(args[1]);return;}
         if(args.Length==2 && args[0]=="--orb-time"){MotionRecorder.OrbTime(args[1]);return;}
@@ -208,8 +210,9 @@ internal sealed partial class Session : ApplicationContext
             menu.Opening+=(_,_)=>item.Text=label();
             return item;
         }
-        menu.Opening+=(_,e)=>e.Cancel|=Answer();
-        menu.BackColor=Theme.Raised;menu.ForeColor=Theme.White;menu.Renderer=new LensMenuRenderer();
+        menu.Opening+=(_,e)=>{e.Cancel|=Answer();LensMenuRenderer.Dress(menu);};
+        menu.Opened+=(_,_)=>Theme.RoundCorners(menu);
+        menu.BackColor=Obsidian.Surface;menu.ForeColor=Theme.White;menu.Renderer=new LensMenuRenderer();
         Tray(()=>Words.OpenAffixary,(_,_)=>Open());
         var characters=new ToolStripMenuItem("Build");
         characters.DropDownOpening+=(_,_)=>{
@@ -455,7 +458,7 @@ internal sealed partial class Session : ApplicationContext
         if(Error==""){
             Results=Compare.All(P,item);
             Chosen=Results.FindIndex(x=>x.Slot==slot);
-            TrackingNote=(drop?Words.InferredRecord:Words.SlotVerified)+"   /   "+slot+"   /   "+Selected!.Build.Scale;
+            TrackingNote=(drop?Words.InferredRecord:Words.SlotVerified)+"   ·   "+slot+"   ·   "+Selected!.Build.Scale;
             if(Window?.Page==2)Window.RefreshPage();
         }
         if(S.ShowOverlay){

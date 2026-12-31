@@ -25,7 +25,8 @@ internal sealed class ObsidianCheck : CheckBox
     #if VERIFY_UI
     internal float TestMark => mark.Now;
     #endif
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaint(PaintEventArgs e) { var plain = e.Graphics.Save(); PaintFace(e); e.Graphics.Restore(plain); PageEdge.Soften(e.Graphics, this); }
+    void PaintFace(PaintEventArgs e)
     {
         var g = e.Graphics;
         Backdrop.Under(g, this, Parent?.BackColor ?? BackColor);
@@ -37,7 +38,7 @@ internal sealed class ObsidianCheck : CheckBox
 
         g.SmoothingMode = SmoothingMode.AntiAlias;
         float hover = light.Now, on = mark.Now;
-        Orb.Tick(g, rect, dpi / 96f, on, hover, Enabled, Focused && ShowFocusCues);
+        Orb.Tick(g, rect, dpi / 96f, on, hover, Enabled, Ring(this, ShowFocusCues));
 
         var textRect = new Rectangle(box + D(10), 0, Math.Max(1, Width - box - D(10)), Height);
         Color ink = !Enabled ? Obsidian.InkGhost : Obsidian.Mix(ForeColor, Obsidian.Ink, hover);
@@ -131,7 +132,8 @@ internal sealed class ObsidianSwitch : CheckBox
     protected override void OnKeyUp(KeyEventArgs e) { if (e.KeyCode == Keys.Space && pressed) { pressed = false; StartTween(); } base.OnKeyUp(e); }
     protected override void OnLostFocus(EventArgs e) { if (pressed) { pressed = false; StartTween(); } base.OnLostFocus(e); }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaint(PaintEventArgs e) { var plain = e.Graphics.Save(); PaintFace(e); e.Graphics.Restore(plain); PageEdge.Soften(e.Graphics, this); }
+    void PaintFace(PaintEventArgs e)
     {
         var g = e.Graphics;
         Backdrop.Under(g, this, Parent?.BackColor ?? BackColor);
@@ -140,7 +142,7 @@ internal sealed class ObsidianSwitch : CheckBox
         float hl = animating ? Math.Clamp(hoverLight, 0f, 1f) : hover ? 1f : 0f;
         float pr = animating ? Math.Clamp(pressAmt, 0f, 1f) : pressed ? 1f : 0f;
         float h = Math.Min(24 * u, Height - 2), w = h * 46 / 26;
-        PaintSwitch(g, new RectangleF(Width - w - 1, (Height - h) / 2f, w, h), k, pr, hl, Enabled, Focused && ShowFocusCues);
+        PaintSwitch(g, new RectangleF(Width - w - 1, (Height - h) / 2f, w, h), k, pr, hl, Enabled, Ring(this, ShowFocusCues));
     }
 }
 
@@ -161,6 +163,8 @@ internal sealed class AnimatedMenu : ContextMenuStrip
     readonly Action<double> tickHandler;
 
     internal int Dpi { get; private set; } = 96;
+    // The line that is chosen now. It keeps the colour of a chosen thing while the pointer is elsewhere.
+    internal ToolStripItem? Current;
     public AnimatedMenu()
     {
         tickHandler = OnMotionFrame;
@@ -238,6 +242,38 @@ internal sealed class AnimatedMenu : ContextMenuStrip
     protected override void Dispose(bool disposing) { if (disposing) StopMotion(); base.Dispose(disposing); if (disposing) face?.Dispose(); }
 }
 
+/// <summary>The small text beside the pointer. Windows draws its own on white, this one stands on the dark plate of a menu.</summary>
+internal sealed class Hint : ToolTip
+{
+    const TextFormatFlags Lines = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+    internal Hint()
+    {
+        InitialDelay = 320; ReshowDelay = 1; BackColor = Obsidian.Surface; ForeColor = Obsidian.Ink; OwnerDraw = true;
+        Popup += (_, e) =>
+        {
+            if (e.AssociatedControl is not { } of) return;
+            int dpi = Scale(of); int D(int n) => (int)Math.Round(n * dpi / 96d);
+            using var font = Obsidian.CreateFont(D(13)); var (name, key) = Parts(GetToolTip(of));
+            var text = TextRenderer.MeasureText(name, font, new(D(340), 0), Lines);
+            int more = key == "" ? 0 : TextRenderer.MeasureText(key, font, Size.Empty, Lines).Width + D(14);
+            e.ToolTipSize = new(text.Width + more + 2 * D(10) + 2, text.Height + 2 * D(6));
+        };
+        Draw += (_, e) =>
+        {
+            var g = e.Graphics; int dpi = e.AssociatedControl is { } of ? Scale(of) : 96; int D(int n) => (int)Math.Round(n * dpi / 96d);
+            g.Clear(Obsidian.Surface);
+            using (var rim = new Pen(Obsidian.LineBright)) g.DrawRectangle(rim, 0, 0, e.Bounds.Width - 1, e.Bounds.Height - 1);
+            using var font = Obsidian.CreateFont(D(13)); var (name, key) = Parts(e.ToolTipText);
+            var room = Rectangle.Inflate(e.Bounds, -D(10), -D(6));
+            TextRenderer.DrawText(g, name, font, room, Obsidian.Ink, Lines);
+            if (key != "") TextRenderer.DrawText(g, key, font, room, Obsidian.InkMuted, Lines | TextFormatFlags.Right);
+        };
+    }
+    static int Scale(Control c) => c.Parent is Sheet page ? page.ScaleDpi : c.DeviceDpi;
+    // The key of a command stands apart from its name and is quieter.
+    static (string Name, string Key) Parts(string? text) => text?.Split("   ", 2) is [var name, var key] ? (name, key) : (text ?? "", "");
+}
+
 /// <summary>
 /// Crossfading PictureBox replacement for the inline Settings -> Overlay preview so changing
 /// %85/%100/%115/%130 scale smoothly crossfades the preview without rebuilding the Settings page.
@@ -305,7 +341,8 @@ internal sealed class CrossfadePreviewBox : PictureBox
 
     void StopMotion() { if (!animating) return; animating = false; MotionClock.Unsubscribe(tickHandler); }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaint(PaintEventArgs e) { var plain = e.Graphics.Save(); PaintFace(e); e.Graphics.Restore(plain); PageEdge.Soften(e.Graphics, this); }
+    void PaintFace(PaintEventArgs e)
     {
         var g = e.Graphics;
         Backdrop.Under(g, this, BackColor);
@@ -381,7 +418,8 @@ internal sealed class AccentSwatch : Control
         base.OnKeyDown(e);
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaint(PaintEventArgs e) { var plain = e.Graphics.Save(); PaintFace(e); e.Graphics.Restore(plain); PageEdge.Soften(e.Graphics, this); }
+    void PaintFace(PaintEventArgs e)
     {
         var g = e.Graphics;
         Backdrop.Under(g, this, Parent?.BackColor ?? Obsidian.Void);
@@ -389,7 +427,13 @@ internal sealed class AccentSwatch : Control
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         int s = Math.Min(Width, Height) - 2;
         int x = (Width - s) / 2, y = (Height - s) / 2;
-        if (selected || (Focused && ShowFocusCues))
+        // The chosen colour has a round ring. The mark of the keyboard is the same as on every button, so the two are told apart.
+        if (Ring(this, ShowFocusCues))
+        {
+            float u = (Parent is Sheet sheet ? sheet.ScaleDpi : DeviceDpi) / 96f; Orb.Ring(g, new(1, 1, Width - 2.5f, Height - 2.5f), Height / 2f, u);
+            int room = (int)MathF.Round(4 * u); x += room; y += room; s -= room * 2;
+        }
+        if (selected)
         {
             using var ring = new Pen(Obsidian.Ink, Math.Max(1.5f, s * 0.08f));
             g.DrawEllipse(ring, x + 1, y + 1, s - 2, s - 2);

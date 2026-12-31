@@ -70,7 +70,7 @@ static class RuleTests {
         check(Of(p,heart,"Body","Spirit")==-130 && SpiritSense.Note(p,heart,"Body").StartsWith("You lose 130 Spirit and keep 0."),"all Spirit goes: "+SpiritSense.Note(p,heart,"Body"));
         check(Ask(p,heart).Contains("Spirit Body: -130 (130 -> 0).") && Back(p,heart).Contains("Spirit Body: +130 (0 -> 130).") && Back(p,heart).Contains("Spirit stays 0, now 130, so nothing that reserves Spirit can be active. Recorded skills that need it: Herald of Ice"),"and comes back in the swapped question");
         check(!SpiritSense.Worth(p,heart,"Body") && SpiritSense.Worth(p,plate,"Body")==false,"the obstacle is not told twice");
-        check(SlotChoice.Obstacle(p,heart,"Body")=="It takes all your Spirit, so Herald of Ice, Wind Dancer would turn off.","buffs that turn off for good stop the item: "+SlotChoice.Obstacle(p,heart,"Body"));
+        check(SlotChoice.Obstacle(p,heart,"Body")=="It takes all your Spirit, so Herald of Ice and Wind Dancer would turn off.","buffs that turn off for good stop the item: "+SlotChoice.Obstacle(p,heart,"Body"));
         var warm=Make("Body Armours","+1500 to maximum Life\n+20% to Fire Resistance\nYou have no Spirit","Evasion Rating: 900");
         check(SlotChoice.Obstacle(p,warm,"Body")!="" && SlotChoice.Obstacle(Hero(Skill("Lightning Arrow")),warm,"Body")=="","without a buff the Spirit is free to go");
         var few=Hero(Skill("Herald of Ice"),Skill("Archmage"),Skill("Wind Dancer"));check(SlotChoice.Obstacle(few,warm,"Body")=="","buffs that cannot all be on prove nothing");
@@ -152,7 +152,7 @@ static class RuleTests {
         }
         check(bad.Count==0,$"every Unique can be told and counted ({told} told, {counted} counted, {closed} closing a slot)"+string.Concat(bad.Take(5).Select(x=>"\n"+x)));
         Words.Apply(new State{UiLanguage="tr",ReplyLanguage="tr"});
-        check(Words.Falls(p,rain,"Helmet","Eski Zırh")=="Eski Zırh bununla takılamaz." && Words.ResistanceGone([("Lightning Resistance",75)])=="Lightning Resistance değerini 0'da tutar, şu an %75.","in Turkish as well");
+        check(Words.Falls(p,rain,"Helmet","Eski Zırh")=="Eski Zırh bununla takılamaz." && Words.ResistanceGone([("Fire Resistance",75),("Cold Resistance",68)])=="Fire ve Cold Resistance değerini 0'da tutar, şu an %75 ve %68." && Words.ResistanceGone([("Lightning Resistance",75)])=="Lightning Resistance değerini 0'da tutar, şu an %75.","in Turkish as well");
         Words.Apply(new State{UiLanguage=english?"en":"tr",ReplyLanguage=english?"en":"tr"});
     }
 }

@@ -87,7 +87,7 @@ public sealed record BuildHealth(Diagnosis Report,Finding[] Findings,string Targ
                 var other=known.FirstOrDefault(x=>x.row.Slot==p.Partner(slot)).item;
                 bool behind=p.Blade && other?.Kind=="Dagger" && other.Rate>0 && i.Rate<.75*other.Rate;
                 if(behind || row.Fit.Grade is "Limited" or "Weak"){
-                    var detail=behind?$"{i.Rate:0.#} / {other!.Rate:0.#} Weapon DPS":$"{i.Rate:0.#} Weapon DPS";
+                    var detail=string.Format(Words.Culture,behind?"{0:0.#} / {1:0.#} Weapon DPS":"{0:0.#} Weapon DPS",i.Rate,other?.Rate);
                     issues.Add(new(p.Focus=="Hasar"?88:behind?83:70,Words.Weak2(Slot(slot),i.Kind,detail),slot,
                         Words.FindAAboveWeaponDPS(Slot(slot),i.Rate,i.Kind)));
                 }

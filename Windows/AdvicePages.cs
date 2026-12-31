@@ -34,7 +34,7 @@ internal sealed partial class Home
             var r = report.Defences[j];
             var ink = r.Total == null || health.Estimated ? Muted : r.Missing >= 40 && j != 3 ? Bad : r.Missing > 0 ? Warn : Good;
             body.Dot(tx, stripY + 10, 6, Obsidian.StatCategoryColor(r.Name));
-            body.Txt(ChatDraft.StatName(r.Name), tx + 12, stripY + 3, cellW - 14, S.CompactView ? 13 : 14, Soft, false, 20);
+            body.Txt(S.CompactView ? ChatDraft.StatName(r.Name).Replace(" Resistance", " Res") : ChatDraft.StatName(r.Name), tx + 12, stripY + 3, cellW - 14, S.CompactView ? 13 : 14, Soft, false, 20);
             bool hasTotal = r.Total is int;
             int totalVal = r.Total ?? 0;
             float targetRatio = hasTotal && totalVal > 0 ? (float)Math.Clamp((double)totalVal / Math.Max(1, r.Cap), 0, 1) : 0f;
@@ -49,7 +49,7 @@ internal sealed partial class Home
             body.AnimatedBar(tx, stripY + 58, tw, 5, fromRatio, targetRatio, ink, Obsidian.Rail, stagger[j],
                 drawValue: hasTotal, fromVal: fromVal, toVal: totalVal, valPrefix: health.Estimated ? "~" : "",
                 valX: tx, valY: stripY + 26, valW: tw, valSize: 22, valRight: false, fromInk: fromInk);
-            body.Txt(r.Total == null ? (P.Gear.Count == 0 ? Words.MissingData : Words.GearOnly) : health.Estimated ? Words.CheckTotal : r.Missing > 0 ? r.Missing + Words.PointsShort : Words.Capped,
+            body.Txt(r.Total == null ? (P.Gear.Count == 0 ? Words.MissingData : Words.GearOnly) : health.Estimated ? Words.CheckTotal : r.Missing > 0 ? Words.PointsShort(r.Missing.Value) : Words.Capped,
                 tx, stripY + 67, tw, 13, Muted, false, 18);
         }
         lastResRatios = nextRatios; lastResValues = nextValues; lastResInks = nextInks; lastResProfile = P.MemoryId; lastResPage = 5;
@@ -81,12 +81,14 @@ internal sealed partial class Home
         }
 
         // Real problems get a row each. Missing records share one line, the first of them is already the next step.
-        var problems = health.Findings.Where(f => f.Score >= Finding.Problem).Take(4).ToArray();
-        var records = health.Findings.Skip(problems.Length == 0 ? 1 : 0).Where(f => f.Score < Finding.Problem).Select(f => f.Summary.Split("   ·   ")[0]).ToArray();
+        // The bars at the top show every open resistance and the slots below tell their own problem, so the list repeats neither.
+        var shown = report.Defences.Where(r => r.Missing > 0).Select(r => Words.PointsShort2(ChatDraft.StatName(r.Name), r.Total, r.Missing)).Concat(report.Priorities.Select(row => health.Guidance(P, row).Why)).ToHashSet();
+        var problems = health.Findings.Where(f => f.Score >= Finding.Problem && !shown.Contains(f.Summary)).Take(4).ToArray();
+        var records = health.Findings.Skip(health.Findings.Any(f => f.Score >= Finding.Problem) ? 0 : 1).Where(f => f.Score < Finding.Problem).Select(f => f.Summary.Split("   ·   ")[0]).ToArray();
         if (problems.Length > 0 || health.Findings.Length == 0)
         {
-            body.Label(Words.Nav[5], 0, y, 180);
-            body.Txt((health.Estimated ? Words.EstimatedCap : Words.ActiveSetCap) + P.Cap + "%", 186, y - 1, W - 186, 13, Muted, false, 18, true, true);
+            body.Label(Words.ToFix, 0, y, 180);
+            body.Txt((health.Estimated ? Words.EstimatedCap : Words.ActiveSetCap) + P.Cap + "%", 186, y, W - 186, 13, Muted, false, 18, true, true, foot: body.Foot(13, 18, true, true));
             y += 26;
         }
         if (problems.Length > 0) y = InCard(y, y =>
@@ -97,7 +99,7 @@ internal sealed partial class Home
                 if (i > 0) body.Rule(y);
                 Color ink = f.Score >= 90 ? Bad : f.Score >= 65 ? Warn : Obsidian.Info;
                 body.Dot(0, y + 17, 7, ink);
-                body.Txt(f.Severity, 16, y + 9, 78, 13, ink, true, 22);
+                body.Txt(f.Severity, 16, y + 9, 78, 13, ink, true, 22, foot: body.Foot(14, 22));
                 body.Txt(f.Summary, 96, y + 9, W - 96, 14, White, false, 22);
                 y += 40;
             }
@@ -110,7 +112,7 @@ internal sealed partial class Home
         if (report.Priorities.Count > 0)
         {
             body.Label(Words.SlotPriority, 0, y, 220);
-            body.Txt(report.Priorities.Count + Words.Recorded + report.Inferred + Words.Estimated, 224, y - 1, W - 224, 13, Muted, false, 18, true, true);
+            body.Txt(report.Priorities.Count + Words.Recorded + (report.Inferred > 0 ? "   ·   " + report.Inferred + Words.Estimated : ""), 224, y, W - 224, 13, Muted, false, 18, true, true, foot: body.Foot(13, 18, true, true));
             y += 26;
         }
         if (report.Priorities.Count > 0) y = InCard(y, y => {
@@ -125,18 +127,21 @@ internal sealed partial class Home
             body.ItemTitle(row.Name, 58, y + 9, W - 250, 16, 24);
             string grade = FitGrade(row.Fit);
             bool tentative = P.Sources.GetValueOrDefault(row.Slot) == AutoGear.Drop || row.Fit.Estimated;
-            body.Txt(tentative ? Words.Check : grade, W - 186, y + 10, 92, 13, tentative ? Warn : ink, true, 22, true);
+            body.Txt(tentative ? Words.Check : grade, W - 186, y + 9, 92, 13, tentative ? Warn : ink, true, 24, true, foot: Foot(body.ItemFont(16), D(24)));
             body.Button(Words.Inspect, W - 80, y + 8, 80, () => app.Review(row.Slot), "", 28).AccessibleName = Words.Inspect + ", " + row.Slot;
 
             var (why, goal) = health.Guidance(P, row);
-            if (health.Targets.TryGetValue(row.Slot, out var stats) && !goal.Contains(stats, StringComparison.Ordinal) && !goal.Contains(" için " + stats.Split(',')[0], StringComparison.Ordinal))
-                goal = stats + "   ·   " + goal;
+            // The sentence at the top is the goal of this row. It is not told twice.
+            bool told = row.Slot == health.TargetSlot && goal == health.Target;
+            string rest = told ? "" : goal;
+            if (health.Targets.TryGetValue(row.Slot, out var stats) && !goal.Contains(stats, StringComparison.Ordinal) && !goal.Contains(Words.Listed(stats), StringComparison.Ordinal) && !goal.Contains(" için " + stats.Split(',')[0], StringComparison.Ordinal))
+                rest = told ? stats : stats + "   ·   " + goal;
             // The name and the slot stand above and beside it already.
             if (why == Words.ContributesLittleToYourPlan(row.Slot, row.Name)) why = Words.ContributesLittle;
             else if (why.StartsWith(row.Slot + "   ·   ", StringComparison.Ordinal)) why = why[(row.Slot.Length + 7)..];
             body.Txt(row.Slot + "   ·   " + why, 58, y + 33, W - 150, 13, Muted, false, 20);
-            int high = body.TextHeight(goal, W - 62, 13);
-            body.WrappedSemantic(goal, 13, new Rectangle(D(58), D(y + 55), D(W - 62), D(high + 4)), Soft, null);
+            int high = body.TextHeight(rest, W - 62, 13);
+            if (rest != "") body.WrappedSemantic(rest, 13, new Rectangle(D(58), D(y + 55), D(W - 62), D(high + 4)), Soft, null);
             y += 68 + high;
         }
         return y; }, top: 2, bottom: 2);

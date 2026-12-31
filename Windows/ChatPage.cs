@@ -212,7 +212,7 @@ internal sealed partial class Home
         if (queue && app.Queue.Count <= 5 && app.Queue.Active.Length == 0 && !fullDraft &&
             app.Queue.Waiting.All(item => Logical(TextRenderer.MeasureText(item.Name, body.ItemFont(Odak.Body)).Width) < W - 332))
         {
-            body.Headline(W / 2, top + 4, W - 40, 28, (app.Queue.Paused ? Words.QueuePaused : app.Queue.Count + Words.ItemsQueued, false));
+            body.Headline(W / 2, top + 4, W - 40, 28, (app.Queue.Paused ? Words.QueuePaused : Words.ItemsQueued(app.Queue.Count), false));
             y = InCard(top + 56, y =>
             {
             int index = 0;
@@ -232,12 +232,13 @@ internal sealed partial class Home
         else
         {
             int view = Math.Clamp(Room - top - 104, 200, 520);
-            body.Well(0, top, W, view, null, true);
-            string heading = queue ? (app.Queue.Paused ? Words.QueuePaused : app.Queue.Count + Words.ItemsQueued) : chatTab == 0 && parts.Length > 1 ? parts[0] : app.DraftName;
+            body.TextPlate(0, top, W, view);
+            string heading = queue ? (app.Queue.Paused ? Words.QueuePaused : Words.ItemsQueued(app.Queue.Count)) : chatTab == 0 && parts.Length > 1 ? parts[0] : app.DraftName;
             body.Txt(heading, 20, top + 14, W - 180, 18, White, true, 28);
             body.Txt(queue ? (app.Queue.Active.Concat(app.Queue.Waiting).Any(i => i.Vendor) ? Words.VendorShort : S.BatchCompare ? Words.BatchComparison : Words.OneAtATime) : chatTab == 0 ? app.ReplyTime : chatTab == 1 ? Words.Draft : Words.OriginalText,
                 W - 170, top + 18, 150, 12, Muted, false, 20, true);
-            ReadBox(value, tabs[chatTab], 20, top + 52, W - 40, view - 68, queue || chatTab == 0 ? Odak.Body : Odak.Meta, Obsidian.Recessed, !queue && chatTab != 0);
+            // A field keeps a little room before its letters, so it begins that much earlier than the heading.
+            ReadBox(value, tabs[chatTab], 18, top + 52, W - 38, view - 68, queue || chatTab == 0 ? Odak.Body : Odak.Meta, Obsidian.Surface, !queue && chatTab != 0);
             y = top + view + 12;
         }
         body.Mark(y);
@@ -250,7 +251,8 @@ internal sealed partial class Home
             HeroButton(chatTab == 0 ? Words.CopyReply : chatTab == 1 ? Words.CopyDraft : Words.CopyText, W / 2, y, () => CopyOut(chatTab == 0 ? app.AnswerText : value),
                 chatTab == 0 || chatTab == 1 && app.CanImport ? "" : "primary"); y += 48;
         }
-        y = StatusLine(y);
+        // The heading of the queue already says how many items wait.
+        if (!queue || homeNote != "" || Message() != Words.Waiting + Words.ItemCount(app.Backlog)) y = StatusLine(y);
         var row = new List<Quiet>();
         if (queue && app.Backlog > 0) row.Add(new(Words.ClearQueue, app.ClearQueue));
         if (queue && !fullDraft && app.Queue.Count <= 5) row.Add(new(Words.Details, () => { fullDraft = true; RefreshPage(); }));
@@ -310,7 +312,7 @@ internal sealed partial class Home
             Multiline = true, ReadOnly = true, ScrollBars = scroll ? ScrollBars.Vertical : ScrollBars.None, BorderStyle = BorderStyle.None,
             BackColor = bg ?? Black, ForeColor = Soft, AccessibleName = title, Font = font, Text = content.ReplaceLineEndings("\r\n")
         }, x, y, w, h);
-        if (scroll) DarkScroll(box);
+        if (scroll) DarkScroll(Sheet.Whole(box));
     }
 
     string Message()
@@ -326,8 +328,8 @@ internal sealed partial class Home
         if (app.Api && !app.AutoAsk && !app.AskWarning && app.AnswerText == "") return Words.ApiOff;
         if (!app.Api && !app.AskWarning && app.Draft == "" && !app.VendorMode && app.AnswerText == "" && app.LastFailure == "") return "";
         if (app.Reconnecting) return Words.Reconnecting;
-        if (app.Asking && app.Queue.Active.Length > 0) return Words.Evaluating + app.Queue.Active.Length + Words.Items;
-        if (app.Backlog > 0 && !app.AskWarning) return Words.Waiting + app.Backlog + Words.Items;
+        if (app.Asking && app.Queue.Active.Length > 0) return Words.Evaluating + Words.ItemCount(app.Queue.Active.Length);
+        if (app.Backlog > 0 && !app.AskWarning) return Words.Waiting + Words.ItemCount(app.Backlog);
         string detail = Session.FriendlyStatus(app.AskStatus);
         if (app.AskWarning && app.LastResult == Words.Failed) return Words.Failed2 + detail;
         if (!app.AskWarning && app.AnswerText != "" && app.LastResult == Words.Completed && app.AskStatus.StartsWith(Words.ReplyReceived2))

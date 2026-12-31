@@ -9,8 +9,7 @@ internal sealed partial class Session
     int generation;
     internal string LastArea=>S.AutoProgress && logAvailable?progress.ZoneText:"";
     internal string ProgressLabel=>!S.AutoProgress?Words.LogTrackingOff:!logAvailable?Words.WaitingForPoEClientTxt:
-        P.Progress is LevelEvent e?$"Client.txt   /   {e.Character}   /   Level {e.Level}":Words.NoUniqueLevelMatchSet;
-    internal string AreaLabel=>LastArea!=""?Words.LastZone+LastArea:string.Join("   /   ",new[]{P.Act,P.Area}.Where(t=>t!=""));
+        P.Progress is LevelEvent e?$"Client.txt   ·   {e.Character}, Level {e.Level}":Words.NoUniqueLevelMatchSet;
     internal readonly List<Item> Recent=new();
     #if VERIFY_UI
     internal Advice? Loot=>Results.Count==0?null:SmartLoot.Decide(P,Results,S.PreferGold);

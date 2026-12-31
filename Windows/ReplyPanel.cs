@@ -84,14 +84,13 @@ internal sealed partial class Popup
     internal int PanelWidth => classicDetails && Expanded ? 480 : Notice != null ? 440 : HasCards ? (Expanded ? 492 : 440) : IsLoading ? 400 : 480;
     internal int Inset => HasCards || Notice != null ? Odak.Group : 20;
     internal int Inner => PanelWidth - Inset * 2;
-    bool detailHeld, closingPanel, fading, morphing, noticeAccentActive, clockSubscribed;
+    bool detailHeld, closingPanel, fading, morphing, clockSubscribed;
     readonly Action<double> motionHandler;
-    double fadeMs, boundsMs, noticeAccentStartMs;
+    double fadeMs, boundsMs;
     FrameTime fadeTime, boundsTime;
     byte opacity = 1;
     Point anchorLocation;
     Rectangle boundsGoal;
-    float noticeAccentProgress = 1f;
     #if VERIFY_UI
     internal byte CurrentOpacity => opacity;
     internal bool IsMorphing => morphing;
@@ -106,8 +105,7 @@ internal sealed partial class Popup
         MovePairAtomic(new((int)Math.Round(leftEdge.At(ms, done)), (int)Math.Round(topEdge.At(ms, done)), (int)Math.Round(extentX.At(ms, done)), (int)Math.Round(extentY.At(ms, done))), true);
     }
     internal Bitmap TestAt(float ms) { show!.Ms = ms; return CaptureLiveComposite(); }
-    internal float NoticeAccentProgress => noticeAccentProgress;
-    internal Bitmap CaptureProgressFrame(float accentProgress, float dwellRemainingRatio, float loadingSweep = -1f)
+    internal Bitmap CaptureProgressFrame(float dwellRemainingRatio, float loadingSweep = -1f)
     {
         using var bmp = new Bitmap(layer!.Width, layer.Height);
         using var g = Graphics.FromImage(bmp);
@@ -115,10 +113,7 @@ internal sealed partial class Popup
         if (IsLoading && loadingSweep >= 0f && orb != null) { orbMs = loadingSweep * (float)TraceMs * 2; PaintOrb(g, bmp.Width, bmp.Height); }
         else if (IsLoading && loadingSweep >= 0f) { using var orbit = Waiting(bmp.Width, bmp.Height, loadingSweep); g.DrawImageUnscaled(orbit.Image, 0, 0); }
         else if (Notice != null)
-        {
-            EdgeLine(g, bmp.Width, 3, Math.Clamp(accentProgress, 0f, 1f), 230);
             EdgeLine(g, bmp.Width, bmp.Height * 96f / PanelDpi - 6, Math.Clamp(dwellRemainingRatio, 0f, 1f), 150);
-        }
         if (Dismiss is { IsDisposed: false } d)
         {
             using var bar = new Bitmap(Math.Max(1, d.Width), Math.Max(1, d.Height));
@@ -283,7 +278,6 @@ internal sealed partial class Popup
         if (exit && closingPanel) return;
         if (NoMotion)
         {
-            noticeAccentProgress = 1f; noticeAccentActive = false;
             if (exit) Close(); else SetOpacity(255);
             return;
         }
@@ -291,18 +285,7 @@ internal sealed partial class Popup
         bool reversing = fading, back = !exit && closingPanel;
         closingPanel = exit;
         fading = true;
-        if (exit) { timer.Stop(); noticeAccentActive = false; }
-        else if (Notice != null && !ReducedFadeOnly && !back)
-        {
-            noticeAccentProgress = 0f;
-            noticeAccentActive = true;
-            noticeAccentStartMs = MotionClock.NowMs;
-        }
-        else
-        {
-            noticeAccentProgress = 1f;
-            noticeAccentActive = false;
-        }
+        if (exit) timer.Stop();
         if (!ReducedFadeOnly)
         {
             var rest = new Rectangle(anchorLocation, layer?.Size ?? Size);
@@ -375,14 +358,6 @@ internal sealed partial class Popup
             needPaint = true;
             if (done) { morphing = false; Dismiss?.Shape(); Dismiss?.Invalidate(); }
         }
-        if (noticeAccentActive)
-        {
-            float t = (float)Math.Clamp((nowMs - noticeAccentStartMs) / 240.0, 0.0, 1.0);
-            noticeAccentProgress = Obsidian.EaseOutStrong(t);
-            int h = Math.Max(3, DeviceDpi / 32);
-            Invalidate(new Rectangle(0, 0, Width, h + 2));
-            if (t >= 1f) { noticeAccentProgress = 1f; noticeAccentActive = false; }
-        }
         bool tracing = Working && !closingPanel && !ReducedFadeOnly;
         if (tracing)
         {
@@ -396,7 +371,7 @@ internal sealed partial class Popup
             }
         }
         if (needPaint) Invalidate();
-        if (!tracing && !fading && !settling && show == null && !morphing && !noticeAccentActive) StopMotionClock();
+        if (!tracing && !fading && !settling && show == null && !morphing) StopMotionClock();
     }
 
     internal bool Demo;
@@ -421,7 +396,7 @@ internal sealed partial class Popup
         HasCards ? LensState.Completed : LensState.Idle;
 
     // What stands beside the mark while nobody looks at the buttons: only something the card itself does not say.
-    internal bool Speaks => Bridge || Demo || Standalone || Working || app.Queue.Paused || Notice == null && HasCards && (unread.Count > 0 || cards[index].TopPick || app.LastResult == Words.Failed && app.AskWarning);
+    internal bool Speaks => Bridge || Demo || HasCards && cards[index].Archive != null || Working || app.Queue.Paused || Notice == null && HasCards && (unread.Count > 0 || cards[index].TopPick || app.LastResult == Words.Failed && app.AskWarning);
 
     internal string HeaderText
     {
@@ -521,8 +496,7 @@ internal sealed partial class Popup
     void DrawProgress(Graphics g)
     {
         if (IsLoading) return;
-        if (Notice != null) EdgeLine(g, Width, 3, noticeAccentProgress, 230);
-        else if (!IsAnswer) return;
+        if (Notice == null && !IsAnswer) return;
         // The remaining time shrinks toward the middle, in the color of the verdict.
         if (total > 0) EdgeLine(g, Width, Height * 96f / PanelDpi - 6, (float)((double)clock.Remaining / total) * (show?.Bar ?? 1), 150);
     }
@@ -664,7 +638,7 @@ internal sealed partial class Popup
         orbSlot = Demo && card.Slot == "" ? index switch { 0 => "Main Hand", 1 => "Body", _ => "Amulet" } : slot != "" ? slot : candidate != null && Slots.For(candidate.Kind) is [var first, ..] ? first : "";
         string context = card.Doctor ? "Set " + app.P.Set : card.Vendor ? (slot == "" ? "" : slot + "   ·   ") + card.PriceLabel : slot == "" ? "" : Words.WearingNow(slot, worn);
         if (worn != null && !card.Vendor && candidate != null && HandSwap.Falls(app.P, candidate, slot) is { } falls && Words.WearingBoth(candidate, slot, worn, falls.Name) is var both && s.Measure(both, 13) <= w) context = both;
-        int y = Hero(s, context, card.Doctor ? app.P.Name : card.Name, cue.Text, cue.Ink, candidate, card.Doctor);
+        int y = Hero(s, context, card.Doctor ? app.P.Name : card.Name, cue.Word, cue.Ink, candidate, card.Doctor);
         void Block(string value, int x, int size, bool bold, Color color, int gap = 6, IReadOnlyList<string>? itemNames = null)
         {
             if (x == 0) { y = s.CenterText(value, cx, y, w - 6, size, color, itemNames) + gap; return; }
@@ -686,11 +660,12 @@ internal sealed partial class Popup
         // What stops the item is the answer itself. Alone on the closed card, before anything the model wrote.
         string stop = review ? card.Obstacle ?? "" : "";
         if (stop != "") Say(Odak.CleanReason(stop, slot, compact: !Expanded), Odak.Body, false, White, names);
+        else if (deficit && cue.Missing != "") Say(cue.Missing + ".", Odak.Body, false, White);
         else if (review && card.Verdict=="SAKLA" && !string.IsNullOrWhiteSpace(card.Conditions) && card.Conditions is not ("-" or "?"))
             Say(Odak.Later(card), Odak.Note, true, Soft, null, true);
         else if (review && Odak.Condition(card) is { Length: > 0 } condition && (Odak.Guarded(card) || !card.Reason.StartsWith(condition,StringComparison.Ordinal)))
             Say(condition, Odak.Note, true, Soft, null, true);
-        string lead = !guided || stop != "" ? "" : deficit && !Expanded ? (Words.English ? "Meet the attribute requirement before equipping." : "Takmadan önce eksik niteliği tamamla.") : Odak.CleanReason(Odak.Summary(card, summary), slot, compact: !Expanded);
+        string lead = !guided || stop != "" ? "" : deficit && !Expanded ? "" : Odak.CleanReason(Odak.Summary(card, summary), slot, compact: !Expanded);
         bool stops = Odak.Guarded(card) || deficit || card.With != null;
         if (stops) Say(lead, Odak.Note, false, Soft, Odak.Guarded(card) ? null : names, true);
         var extras = review ? Odak.Extras(app.P, card, candidate, slot).ToArray() : [];
@@ -728,7 +703,7 @@ internal sealed partial class Popup
             var report = BuildHealth.Analyze(app.P);
             foreach (var f in report.Findings.Take(Expanded ? 6 : 3))
             {
-                s.Txt(f.Severity, 0, y - 2, 68, 12, f.Score >= 90 ? Bad : f.Score >= 65 ? Warn : Soft, true, 20, false, true);
+                s.Txt(f.Severity, 0, y, 68, 12, f.Score >= 90 ? Bad : f.Score >= 65 ? Warn : Soft, true, 20, false, true, foot: s.Foot(13));
                 Block(f.Summary, 72, 13, false, White);
             }
             if (report.Estimated) Block(Words.CharacterTotalsAreEstimated, 0, 11, false, Warn);
@@ -785,11 +760,12 @@ internal sealed partial class Popup
             if (Expanded)
             {
                 if (candidate != null && ModTiers.Of(candidate) is { Length: > 0 } tiers) y = s.Tiers(tiers, cx, y + 4, w - 6);
-                if (result is { Current: Item kept } comparison) Block(comparison.Slot + "  ·  " + kept.Name, 0, 13, false, Soft, itemNames: itemNames);
+                // What is worn stands above the name already.
+                if (result is { Current: Item kept } comparison) { if (kept.Name != worn) Block(comparison.Slot + "  ·  " + kept.Name, 0, 13, false, Soft, itemNames: itemNames); }
                 else if (result != null) Block(Words.NoAnswer, 0, 12, false, Soft);
                 var info = card.Archive ?? card.Source;
                 if (card.Archive == null && card.Certainty is double known && Odak.Judged(card) && guided && !Odak.Guarded(card)) info = Words.Certainty(known) + (info == "" ? "" : "  ·  " + info);
-                if (!card.Vendor && card.Timing != "") info += "  ·  " + card.Timing;
+                if (!card.Vendor && !card.Cached && card.Timing != "") info += "  ·  " + card.Timing;
                 s.Center(info, 0, y, w, 18, 12, Muted);
                 y += 22;
             }

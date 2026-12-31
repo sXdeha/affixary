@@ -40,8 +40,8 @@ public static partial class Words
         ? $"Added {added} new chars ({total} total). Duplicate site menus were filtered."
         : $"{added} yeni karakter eklendi (toplam {total}). Yinelenen menüler temizlendi.";
     public static string GuideClipped => English
-        ? $"The guide is very long, so only its first {BuildGuide.MaxGuideChars:N0} characters were taken. If something important comes later, import that part alone."
-        : $"Rehber çok uzun, yalnız ilk {BuildGuide.MaxGuideChars:N0} karakteri alındı. Önemli bir bölüm sonda kaldıysa yalnız onu aktar.";
+        ? $"The guide is very long, so only its first {BuildGuide.MaxGuideChars.ToString("N0", Words.Culture)} characters were taken. If something important comes later, import that part alone."
+        : $"Rehber çok uzun, yalnız ilk {BuildGuide.MaxGuideChars.ToString("N0", Words.Culture)} karakteri alındı. Önemli bir bölüm sonda kaldıysa yalnız onu aktar.";
     public static string GuideTabNoNewText => English
         ? "No new guide text found in clipboard. Open another tab (Skills, Gear, Leveling) and press Ctrl+A → Ctrl+C."
         : "Panoda yeni rehber metni bulunamadı. Başka bir sekmeyi (Skills, Gear, Leveling) açıp Ctrl+A → Ctrl+C yap.";
@@ -52,7 +52,7 @@ public static partial class Words
         "gear" => English ? "Gear" : "Ekipman",
         "stats" => English ? "Stat priorities" : "Stat öncelikleri",
         "uniques" => English ? "Uniques" : "Unique'ler",
-        "defenses" => English ? "Defenses" : "Savunma",
+        "defenses" => English ? "Defences" : "Savunma",
         "leveling" => "Leveling",
         "endgame" => "Endgame",
         "variants" => English ? "Variants" : "Varyantlar",
@@ -89,6 +89,9 @@ public static partial class Words
     public static string GuideTextHint => English
         ? "Paste a Path of Building code, text from Mobalytics or Maxroll, or your own notes. A code is read on your PC without AI."
         : "Path of Building kodu, Mobalytics veya Maxroll metni ya da kendi notlarını yapıştır. Kod, yapay zekâ olmadan bilgisayarında okunur.";
+    public static string GuideUrlHint => English
+        ? "Paste the link of a Mobalytics or Maxroll build, then press Fetch guide. A Path of Building code works here too."
+        : "Mobalytics veya Maxroll build'inin bağlantısını yapıştırıp Rehberi getir'e bas. Path of Building kodu da olur.";
     public static string GuideAnalyzing => English ? "Analyzing build guide…" : "Rehber analiz ediliyor…";
     public static string GuideReading => English ? "Reading the guide. A long one can take a little while." : "Rehber okunuyor. Uzunsa biraz sürebilir.";
     // Each one says what the player can do now. The text stays in the window, nothing is sent again by itself.
@@ -162,7 +165,7 @@ public static partial class Words
     public static string BpShortSkills => English ? "Skills" : "Skill'ler";
     public static string BpShortScaling => English ? "Scaling" : "Ölçekleme";
     public static string BpShortPriorities => English ? "Priorities" : "Öncelikler";
-    public static string BpShortDefenses => English ? "Defenses" : "Savunma";
+    public static string BpShortDefenses => English ? "Defences" : "Savunma";
     public static string BpShortUniques => English ? "Uniques" : "Unique'ler";
     public static string BpShortGear => English ? "Gear" : "Ekipman";
     public static string BpShortAvoid => English ? "Avoid" : "Kaçın";

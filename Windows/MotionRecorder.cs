@@ -369,7 +369,7 @@ internal static class MotionRecorder
                 if (rows[r].Name == "loading")
                 {
                     wait.Display(); Rest(1200);
-                    for (int i = 0; i < 10; i++) { using var shot = wait.CaptureProgressFrame(1, 1, rows[r].At[i]); g.DrawImageUnscaled(shot, i % 5 * cw + (cw - shot.Width) / 2, i / 5 * ch + 12); }
+                    for (int i = 0; i < 10; i++) { using var shot = wait.CaptureProgressFrame(1, rows[r].At[i]); g.DrawImageUnscaled(shot, i % 5 * cw + (cw - shot.Width) / 2, i / 5 * ch + 12); }
                     sheet.Save(Path.Combine(Path.GetDirectoryName(target)!, "panel-loading.png"));
                     continue;
                 }

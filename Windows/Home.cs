@@ -59,7 +59,7 @@ internal sealed partial class Home : Form
     int lastResPage = -1;
     Rectangle? pendingReveal;
     float pendingRevealMs = Obsidian.DurNavMs;
-    readonly ToolTip hints = new() { InitialDelay = 320, ReshowDelay = 1, BackColor = Obsidian.Surface, ForeColor = Obsidian.Ink };
+    readonly Hint hints = new();
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
@@ -287,11 +287,16 @@ internal sealed partial class Home : Form
         nav.CreateControl(); body.CreateControl();
         nav.DrawToBitmap(image, nav.Bounds);
         body.DrawToBitmap(image, new Rectangle(origin, body.Size));
+        using (var canvas = Graphics.FromImage(image))
+        {
+            var room = host.Bounds; canvas.TranslateTransform(room.X, room.Y);
+            PageEdge.Paint(canvas, Light, new(0, 0, room.Width, room.Height), room.Location, room.Height, origin.Y + body.Height - room.Bottom, UiDpi);
+        }
         if (rail is { } bar) { Controls.Remove(bar); bar.Light = Light; bar.Origin = bar.Location; bar.CreateControl(); bar.DrawToBitmap(image, bar.Bounds); }
         DrawDock(image, false);
         using (var canvas = Graphics.FromImage(image)) foreach (var b in corner) b.Stand(canvas);
         nav.Dispose(); body.Dispose(); ready = false;
-        image.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+        if (path != "") image.Save(path, System.Drawing.Imaging.ImageFormat.Png);
     }
 
     // The dock at rest covers only its bar. With tall it also shows grown tiles and the name above them.
@@ -1214,7 +1219,7 @@ internal sealed partial class Home : Form
 
     int Overview() => S.ChatMode ? Chat() : LocalHome();
 
-    static string SlotOrigin(string source) => source switch { AutoGear.Drop => Words.Inferred, AutoGear.Copy => Words.Verified, _ => Words.Manual };
+    static string SlotOrigin(string source) => source switch { AutoGear.Drop => Words.Inferred, AutoGear.Copy => Words.Verified, _ => "" };
 
     void RemoveGear(string slot)
     {
@@ -1243,11 +1248,11 @@ internal sealed partial class Home : Form
         if (item is { Rate: > 0 }) stats = [.. new[] { (F(item.Rate), "Weapon DPS", White) }.Concat(stats.Where(s => s.Item2 != "Weapon DPS")).Take(4)];
         string goal = health != null && health.Targets.TryGetValue(slot, out var want) ? Words.LookFor(want) : "";
         int top = BuildTabs(), room = Room - top, text = Math.Min(W - 40, 620);
-        const int art = 104;
-        int height = art + 24 + 42 + (item != null ? (P.PlanPending || Compact ? 26 : 48) + (stats.Count > 0 ? 74 : 8) : 30) + (goal == "" ? 0 : body.TextHeight(goal, text, 14) + 8) + 48;
-        int r = Math.Clamp((int)((room - (height - art)) / 2 / Orb.Reach), 34, open ? 46 : 78), cx = W / 2;
+        const int art = 104; int least = Compact ? 29 : 34;
+        int height = art + 24 + 42 + (item != null ? (P.PlanPending || Compact ? 26 : 48) + (stats.Count > 0 ? 74 : 8) : 30) + (goal == "" ? 0 : body.TextHeight(goal, text, 14) + 8) + (Compact ? 50 : 48);
+        int r = Math.Clamp((int)((room - (height - art)) / 2 / Orb.Reach), least, open ? 46 : 78), cx = W / 2;
         int y = top + (open ? 0 : Math.Max(0, (room - (height - art) - Sheet.OrbHigh(r)) / 2));
-        body.Flex = new(top + height - art, 34, open ? 46 : 78, open ? 0 : .5f);
+        body.Flex = new(top + height - art, least, open ? 46 : 78, open ? 0 : .5f);
         y = body.OrbAt(new("", 0, item == null ? Obsidian.InkGhost : item.Rarity is "Normal" or "" ? Gold : Obsidian.ItemInk(item), slot), cx, y, r) + 4;
         body.Mark(y);
         body.Center(slot, 0, y, W, 22, 15, Muted); y += 22;
@@ -1258,7 +1263,7 @@ internal sealed partial class Home : Form
             fit = P.PlanPending ? null : FitScale.Grade(P, item, slot);
             if (fit != null) { body.Center(FitText(fit) + (Compact && item.Level > 0 ? "   ·   " + Words.NeedsLevel(item.Level) : ""), 0, y, W, 22, 15, FitInk(fit), true); if (!Compact) y += 22; }
             // The small window has room for one line, and the number is what the page is opened for.
-            if (fit == null || !Compact) body.Center((item.Level > 0 ? Words.NeedsLevel(item.Level) + "   ·   " : "") + SlotOrigin(source), 0, y, W, 22, 14,
+            if (fit == null || !Compact) body.Center(string.Join("   ·   ", new[] { item.Level > 0 ? Words.NeedsLevel(item.Level) : "", SlotOrigin(source) }.Where(t => t != "")), 0, y, W, 22, 14,
                 source == AutoGear.Drop ? Warn : Muted);
             y += 28;
             if (stats.Count > 0)
@@ -1290,9 +1295,9 @@ internal sealed partial class Home : Form
             body.Mark(y);
             // What the number above means and where it comes from.
             if (fit != null && RankWhy(fit, item!) is { Length: > 0 } why) y = body.CenterText(why, cx, y + 6, Math.Min(W - 40, 660), 14, Soft) + 6;
-            body.Well(0, y + 8, W, 200, null, true);
+            body.TextPlate(0, y + 8, W, 200);
             body.Txt(Caption(item!), 18, y + 18, W - 36, 13, Soft, false, 22);
-            Raw(item!, y + 48, 18, W - 36, 148, Obsidian.Recessed);
+            Raw(item!, y + 48, 16, W - 34);
             y += 220;
         }
         return y;
@@ -1301,33 +1306,36 @@ internal sealed partial class Home : Form
     int Changes(int y)
     {
         if (P.Changes.Count == 0) return Nothing(y, Words.NoChangesYet, Words.ChangeHelp);
+        var rows = P.Changes.Take(12).ToArray();
+        // The whole list stands on the page. A long one moves closer together.
+        int high = Math.Clamp((Room - y - 40) / rows.Length, 40, 46), at = (high - 22) / 2;
         return InCard(y, y =>
         {
             bool first = true;
-            foreach (var c in P.Changes.Take(12))
+            foreach (var c in rows)
             {
                 if (!first) body.Rule(y);
                 first = false;
-                body.SlotArt(c.Slot, 0, y + 8, 30);
-                body.Txt(c.Slot, 46, y + 12, 76, 13, White, true, 22);
-                body.Txt((c.Before ?? Words.Empty) + "   →   " + (c.After ?? Words.Empty), 126, y + 12, W - 246, 13, Soft, false, 22);
-                body.Txt(c.When.ToString("dd MMM HH:mm", Words.Culture), W - 116, y + 12, 116, 13, Muted, false, 22, true);
-                y += 46;
+                body.SlotArt(c.Slot, 0, y + (high - 30) / 2, 30);
+                body.Txt(c.Slot, 46, y + at, 76, 13, White, true, 22);
+                body.Txt((c.Before ?? Words.Empty) + "   →   " + (c.After ?? Words.Empty), 126, y + at, W - 246, 13, Soft, false, 22);
+                body.Txt(c.When.ToString("dd MMM HH:mm", Words.Culture), W - 116, y + at, 116, 13, Muted, false, 22, true);
+                y += high;
             }
             return y;
         });
     }
 
-    int Raw(Item item, int y, int x = 0, int? width = null, int height = 148, Color? bg = null)
+    int Raw(Item item, int y, int x = 0, int? width = null, int height = 148)
     {
         int w = width ?? W;
         var text = body.Add(new TextBox
         {
             Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, WordWrap = true,
             BorderStyle = BorderStyle.None, Font = body.FontAt(12, false, true),
-            BackColor = bg ?? Obsidian.Surface, ForeColor = Soft, Text = item.Raw.Replace("\n", Environment.NewLine)
+            BackColor = Obsidian.Surface, ForeColor = Soft, Text = item.Raw.Replace("\n", Environment.NewLine)
         }, x, y, w, height);
-        DarkScroll(text);
+        DarkScroll(Sheet.Whole(text));
         text.Select(0, 0);
         return y + height + 14;
     }
@@ -1361,7 +1369,7 @@ internal sealed partial class Home : Form
         var facts = Evaluation.Facts(P, r.Next);
         string verdict = facts?.Decision ?? (r.Current == null ? Words.MissingSlot : Words.StatsMode);
         Color signal = facts == null ? Soft : Popup.Ink(facts.Verdict);
-        int topY = body.VerdictHeader(verdict, r.Next.Name, r.Slot + "   ·   " + (r.Current == null ? Words.NoBaseline : Words.CURRENT + r.Current.Name), 0, 74, W - 160, signal);
+        int topY = body.VerdictHeader(verdict, r.Next.Name, r.Current == null ? r.Slot + "   ·   " + Words.NoBaseline : Words.WearingNow(r.Slot, r.Current.Name), 0, 74, W - 160, signal);
         if (P.PlanPending) body.Button(Words.PickGoal, W - 144, 80, 144, () => Go(3), "", 28);
         body.Txt(facts?.Reason ?? (r.Current == null ? Words.SlotHelp(r.Slot) : Words.OfflineStats), 15, topY + 2, W - 16, 13, Soft, false, 22);
 
@@ -1410,7 +1418,7 @@ internal sealed partial class Home : Form
         body.Rect(leftW + 10, splitY + 10, 1, Math.Max(140, dy - splitY), Hairline);
         body.Label(Words.ITEMDETAILS, rightX, splitY + 14, rightW);
         int ry = splitY + 38;
-        foreach (var t in new[] { Caption(r.Next), "Quality " + r.Next.Quality + "%   ·   Sockets " + r.Next.Sockets, Words.MarketNoPriceData })
+        foreach (var t in new[] { Caption(r.Next), "Quality " + r.Next.Quality + "%   ·   Sockets " + r.Next.Sockets })
         {
             body.Txt(t, rightX, ry, rightW, 12, Soft, false, 22, false, true);
             ry += 25;

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.23.8
+
+A tidier app. Nothing about the verdicts changed.
+
+- **The Build pages say things once.** Open resistances and weak items were listed again right next to the bars and slots that already show them.
+- **Skills tell their level and the level they need apart.** It used to say "Level 17, Level 58". Now it says "Requires Level 58".
+- **Your guide lists support gems by name,** and tells you which main skills you have not recorded yet.
+- **Menus show what is chosen.** The current choice is gold and marked. The tray menu and the small hints by the pointer now look like the rest of the app.
+- **You can see where the keyboard is.** Press Tab and the same gold line follows you over every button, row and choice.
+- **The card shows that it is waiting.** Its gold mark glows slowly until the answer comes.
+- **Pages fit better.** No settings page needs scrolling at the normal window size, and longer pages fade out at the bottom instead of cutting a line in half.
+- **The weakest element is named only when that is true.** The open card could say "Still weakest: Fire" although Lightning had been weaker a moment before.
+- **Small things.** Texts of different sizes share one line, button texts have room again, the forms line up, one item is no longer "1 items", and big numbers are written the same way everywhere.
+
 ## 1.23.7
 
 - **Ultrawide and 16:10 screens.** The app now records the gear you wear on screens from 16:10 to 21:9. Before, it only did so at 16:9 and judged your own gear as if you had just found it.

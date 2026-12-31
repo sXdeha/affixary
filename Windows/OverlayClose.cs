@@ -45,8 +45,10 @@ internal sealed class OverlayClose : Form
     int NextOffset => Tight ? 55 : 72;
     int PrevOffset => Tight ? 105 : 158;
     int PinOffset => popup.Bridge || !popup.HasCards ? Tight ? 27 : 36 : popup.Pages > 1 ? Tight ? 131 : 194 : Tight ? 56 : 72;
-    Rectangle ImportRect => new(Width - D(267), 0, D(86), Head);
-    Rectangle WebRect => new(Width - D(175), 0, D(103), Head);
+    // The two words differ in length with the language. Each button is as wide as its word needs, with the same room around both.
+    static int ReplyWide => Words.English ? 102 : 88;
+    Rectangle ImportRect => new(Width - D(267), 0, D(ReplyWide), Head);
+    Rectangle WebRect => new(Width - D(261 - ReplyWide), 0, D(189 - ReplyWide), Head);
     Tool over, down;
     // The light of each tool comes and goes softly.
     readonly Eased[] lights;
@@ -286,7 +288,9 @@ internal sealed class OverlayClose : Form
         #endif
     }
 
-    internal void PulseLens() => Invalidate(new Rectangle(D(16), D(4), D(22), D(22)));
+    // The mark with the light around it, the only part that is drawn again while an answer is on its way.
+    internal Rectangle Lens => new(D(14), D(2), D(26), D(26));
+    internal void PulseLens() => Invalidate(Lens);
     internal void RenderTools(Graphics g, bool whole = true)
     {
         popup.PaintGround(g, new Point(D(10), Top - popup.Top is var drop && drop > 0 && drop < D(20) ? drop : D(4)), whole);
@@ -321,8 +325,9 @@ internal sealed class OverlayClose : Form
         // The mark of the application. Its light breathes while an answer is on its way.
         void Always(Graphics g, bool full)
         {
-            if (popup.Working && ActionButton.Motion) Obsidian.DrawLensCore(g, new Rectangle(D(18), D(6), D(18), D(18)), popup.OverlayState, popup.TracePhase);
-            else { int px = D(24); Orb.Lay(g, Orb.Crest(px), D(27) - px / 2, D(15) - px / 2, 1, 1); }
+            int px = D(24); var mark = Orb.Crest(px);
+            Orb.Lay(g, mark, D(27) - px / 2, D(15) - px / 2, 1, 1);
+            if (popup.Working && ActionButton.Motion) Orb.Lay(g, Orb.Glowing(mark), D(27) - px / 2, D(15) - px / 2, .28f + .28f * MathF.Sin(popup.TracePhase * 2 * MathF.PI), 1);
             if (popup.HasCards || popup.Bridge)
             {
                 var kr = new Rectangle(Rect(DetailOffset).X + 1, D(4), D(Side) - 2, Height - D(8));

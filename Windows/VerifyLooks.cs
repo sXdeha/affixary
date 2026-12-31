@@ -138,7 +138,8 @@ internal static class VerifyLooks
         Until(() => !MotionClock.Active, 2000);
         check(!MotionClock.Active, "nothing runs after the change");
         check(new Store(at).Load().Face == "sans", "the letters are saved");
-        home.ClientSize = new(928, 430); Until(() => false, 350);
+        // Short enough that the first settings page has a good way to scroll.
+        home.MinimumSize = Size.Empty; home.ClientSize = new(928, 390); Until(() => false, 350);
         var scroll = home.Controls.OfType<GlassBar>().SingleOrDefault();
         check(scroll is { Visible: true } && scroll.TestThumb.Height > 20, "a long page has a bar of its own");
         if (scroll != null)

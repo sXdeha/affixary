@@ -38,7 +38,7 @@ public static partial class Words {
     public static string Percent(int n)=>n+"%";
     public static string RetryStep(int attempt,int seconds,bool reading)=>
         (English?$"Attempt {attempt}   ·   {seconds} s   ·   ":$"{attempt}. deneme   ·   {seconds} sn   ·   ")+(reading?ReadingReply:Connection);
-    public static string RecordPrompt(string slot,string name)=>(English?$"{slot}   /   Record {name}":slot+" için "+name)+AsEquippedNCheckTotalsIn;
+    public static string RecordPrompt(string slot,string name)=>(English?$"{slot}: record {name}":slot+" için "+name)+AsEquippedNCheckTotalsIn;
     public static string AppLanguage=>English?"Interface language":"Arayüz dili";
     public static string[] Languages=>["English","Türkçe"];
     public static string[] Anchors=>[NearPointer,TopRight,TopLeft,BottomRight,BottomLeft];
@@ -61,7 +61,7 @@ public static partial class Words {
     public static string GearAlreadyTitle=>English?"Already recorded":"Zaten kayıtlı";
     public static string GearInferredTitle=>English?"Inferred gear move":"Tahmini ekipman";
     public static string GearFailedTitle=>English?"Could not record gear":"Ekipman kaydedilemedi";
-    public static string GearContextUpdated=>English?"Current Build updated · old results cleared":"Mevcut Build güncellendi · eski sonuçlar temizlendi";
+    public static string GearContextUpdated=>English?"New verdicts compare with this item, older ones are cleared.":"Yeni kararlar bu eşyaya göre verilecek, eskiler temizlendi.";
     public static string GearNoChange=>English?"No change · Current slot record is up to date":"Değişiklik yok · Mevcut kayıt güncel";
     public static string GearConfirmHint=>English?"Press Ctrl+C on the equipped slot to confirm":"Doğrulamak için takılı slotta Ctrl+C yap";
     public static string GearReplacedDetail(string oldName,string newName)=>English?$"Previous: {oldName} → New: {newName}":$"Önceki: {oldName} → Yeni: {newName}";

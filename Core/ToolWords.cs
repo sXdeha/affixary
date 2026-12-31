@@ -16,7 +16,7 @@ public static partial class Words
     public static string TierHeading => English ? "Modifier tiers, T1 is the best" : "Mod tier'ları, en iyisi T1";
     public static string AfterSwap => English ? "If worn" : "Takınca";
     public static string SearchCopy => English ? "Copy vendor search" : "Satıcı aramasını kopyala";
-    public static string SearchWants(string[] wants) => (English ? "Highlights " : "Parlayacaklar: ") + string.Join(", ", wants);
+    public static string SearchWants(string[] wants) => (English ? "Highlights " : "Parlayacaklar: ") + Listed(wants);
     public static string SearchCopied => English ? "Copied. Click the vendor's search box and press Ctrl+V." : "Kopyalandı. Satıcının arama kutusuna tıkla, Ctrl+V yap.";
     // 1.15.0
     public static string UpgradeSteps(string steps) => English
@@ -116,11 +116,14 @@ public static partial class Words
     // 1.16.0
     public static string BiggestHit(string element) => English ? $"Biggest {element} hit you survive" : $"Dayanabildiğin en büyük {element} vuruşu";
     public static string BiggestHits => English ? "Biggest hit you survive" : "Dayanabildiğin en büyük vuruş";
-    public static string WeakestHit(string name) => English ? "still weakest: " + name : "en zayıf yine " + name;
+    // Chaos may be lower. It is no element, so the sentence says what it speaks of.
+    public static string WeakestHit(string name) => English ? "Your weakest element is still " + name : "En zayıf elementin yine " + name;
     // Under the number of a card: the share of hits an enemy misses, or the share Armour takes off a usual Physical hit.
     public static string DefenceShare(bool evasion, int was, int then) => English ? $"{(evasion ? "evades" : "absorbs")} ~{was}% → {then}%" : $"{(evasion ? "kaçınma" : "emilen")} ~{was}% → {then}%";
     public static string BiggestHitsNote => English ? "From Life, Energy Shield and Resistances, without Armour or Evasion." : "Life, Energy Shield ve Resistance ile hesaplandı, Armour ve Evasion hariç.";
     static string Listed(string[] parts) => parts.Length < 2 ? string.Concat(parts) : string.Join(", ", parts[..^1]) + (English ? " and " : " ve ") + parts[^1];
+    // Up to three skills by name, the rest as a number.
+    static string Some(string[] skills) => skills.Length <= 3 ? Listed(skills) : string.Join(", ", skills[..3]) + (English ? $" and {skills.Length - 3} more" : $" ve {skills.Length - 3} skill daha");
     public static string EquipTogether => English ? "Equip together" : "Birlikte tak";
     public static string WearTogether(string name, string slot, string[] stats) => English
         ? $"{name} ({slot}) makes up for the lost {Listed(stats)}." : $"{name} ({slot}), {Listed(stats)} kaybını kapatıyor.";
@@ -143,27 +146,27 @@ public static partial class Words
         _ => English ? $"{name} cannot be worn with it." : $"{name} bununla takılamaz." };
     // What the headline of the card names when two items come off for one.
     public static string WearingBoth(Item next, string slot, string main, string off) => WearingNow(Rules.Closes(next, slot) switch {
-        "" => English ? "Both hands" : "İki el", "Body" => slot, _ => English ? "Both rings" : "İki yüzük" }, main + ", " + off);
+        "" => English ? "Both hands" : "İki el", "Body" => slot, _ => English ? "Both rings" : "İki Ring" }, main + (English ? " and " : " ve ") + off);
     // Effects that are no number. A line that forbids something arrives with the item, so it is new on the side of the losses as well.
     public static string OtherEffects => English ? "Other effects" : "Diğer etkiler";
     public static string EffectChange(string line, bool gain) => gain || Rules.Costs(line) ? English ? "New" : "Yeni" : English ? "Lost" : "Gider";
     public static string SlotIsClosed(string owner, string slot, string next) => English
         ? $"{owner} allows no {(slot == "Body" ? "Body Armour" : "second ring")}. Take it off first to wear {next}."
-        : $"{owner} takılıyken {(slot == "Body" ? "Body Armour" : "ikinci yüzük")} kullanılamıyor. {next} için önce onu çıkar.";
+        : $"{owner} takılıyken {(slot == "Body" ? "Body Armour" : "ikinci Ring")} kullanılamıyor. {next} için önce onu çıkar.";
     // Rules of an item that no other gear and no waiting can make up for.
     public static string SkillsForbidden(string[] skills, string what) {
-        string names = string.Join(", ", skills.Take(3)) + (skills.Length > 3 ? English ? $" and {skills.Length - 3} more" : $" ve {skills.Length - 3} skill daha" : "");
+        string names = Some(skills);
         string kind = what switch { "Warcries" => "Warcry", "Shield Skills" => "Shield Skill", _ => "Projectile Attack" };
         return English ? $"It forbids {what}, so {names} would stop working." : $"{kind} kullanımını kapatır, {names} çalışmaz.";
     }
     public static string SpiritGone(string[] skills) {
-        string names = string.Join(", ", skills.Take(3)) + (skills.Length > 3 ? English ? $" and {skills.Length - 3} more" : $" ve {skills.Length - 3} skill daha" : "");
+        string names = Some(skills);
         return English ? $"It takes all your Spirit, so {names} would turn off." : $"Bütün Spirit'i götürür, {names} kapanır.";
     }
     // Skills that only work with other weapons than the new one.
     public static string WrongWeapon((string Skill, string[] Weapons)[] skills, string kind) {
         static string Name(string k) => k switch { "Great mace" => "Mace", "Great sword" => "Sword", "Great axe" => "Axe", "Buckler" => "Shield", _ => k };
-        string names = string.Join(", ", skills.Take(3).Select(s => s.Skill)) + (skills.Length > 3 ? English ? $" and {skills.Length - 3} more" : $" ve {skills.Length - 3} skill daha" : "");
+        string names = Some([.. skills.Select(s => s.Skill)]);
         string[][] of = skills.Select(s => s.Weapons.Select(Name).Distinct().ToArray()).ToArray();
         // One weapon is named, a long list is not. The great and the small mace have one name here, so the new kind must not be among them.
         if (of.All(w => w.Length == 1 && w[0] == of[0][0]) && Name(kind) != of[0][0])
@@ -173,7 +176,7 @@ public static partial class Words
     }
     public static string ForBuild(string kind) => English ? $"Fits {kind} builds." : $"{kind} build'lerine yarar.";
     public static string ResistanceGone((string Name, int Now)[] rows) {
-        string names = rows.Length == 3 && rows.All(r => !r.Name.StartsWith("Chaos", StringComparison.Ordinal)) ? "Elemental" : string.Join(English ? " and " : " ve ", rows.Select(r => r.Name.Split(' ')[0])), now = string.Join(", ", rows.Select(r => r.Now).Distinct().Count() == 1 ? [English ? $"{rows[0].Now}%" : $"%{rows[0].Now}"] : rows.Select(r => English ? $"{r.Now}%" : $"%{r.Now}"));
+        string names = rows.Length == 3 && rows.All(r => !r.Name.StartsWith("Chaos", StringComparison.Ordinal)) ? "Elemental" : string.Join(English ? " and " : " ve ", rows.Select(r => r.Name.Split(' ')[0])), now = Listed(rows.Select(r => r.Now).Distinct().Count() == 1 ? [English ? $"{rows[0].Now}%" : $"%{rows[0].Now}"] : [.. rows.Select(r => English ? $"{r.Now}%" : $"%{r.Now}")]);
         return English ? $"It keeps your {names} Resistance at 0, now {now}." : $"{names} Resistance değerini 0'da tutar, şu an {now}.";
     }
     // The small panel after a gem was copied.
@@ -182,9 +185,9 @@ public static partial class Words
     public static string GemKnownTitle => English ? "Up to date" : "Kayıt güncel";
     public static string GemCopiedTitle => English ? "Copied" : "Kopyalandı";
     public static string GemUpdatedDetail(string needs) => needs == "" ? English ? "Verdicts now count with this gem." : "Kararlar artık bu gem'e göre verilecek." :
-        English ? $"It needs {needs}. Verdicts now count with that." : $"{needs} istiyor. Kararlar artık buna göre verilecek.";
+        English ? $"It needs {Listed(needs)}. Verdicts now count with that." : $"{Listed(needs)} istiyor. Kararlar artık buna göre verilecek.";
     public static string GemKnownDetail(string needs) => needs == "" ? English ? "This skill is part of your build." : "Bu skill build'inde kayıtlı." :
-        English ? $"It needs {needs}." : $"{needs} istiyor.";
+        English ? $"It needs {Listed(needs)}." : $"{Listed(needs)} istiyor.";
     public static string GemNewDetail(string key) => English ? $"It is not part of your build yet. If you use it, press {key} to add it." : $"Build'inde kayıtlı değil. Kullanıyorsan eklemek için {key} tuşlarına bas.";
     public static string GemAddedTitle => English ? "Added to your build" : "Build'ine eklendi";
     public static string GemLowerDetail(int level, string key) => English ? $"Your record stays at Level {level}. Press {key} to use this one instead." : $"Kaydın Level {level} olarak kalıyor. Bunu kullanmak için {key} tuşlarına bas.";
@@ -203,8 +206,8 @@ public static partial class Words
     public static string NoWorseLine => English ? "Nothing on it is worse than on the one you wear, so do not sell it yet." : "Hiçbir değeri üzerindekinden kötü değil. Şimdilik elinden çıkarma.";
     public static string WeaponAddsNoDamage(string name, bool minions) => English
         ? $"{name} adds nothing to your {(minions ? "minions" : "spells")}" : $"{name} {(minions ? "minion" : "Spell")} hasarına bir şey katmıyor";
-    public static string NoAddedDamage => English ? "Gloves and rings add no damage to attacks" : "Gloves ve yüzükler saldırı hasarı eklemiyor";
-    public static string NoAddedDamageHelp => English ? "Look for Added Damage to Attacks on gloves or a ring." : "Gloves veya yüzükte Added Damage to Attacks ara.";
+    public static string NoAddedDamage => English ? "Gloves and rings add no damage to attacks" : "Gloves ve Ring'ler saldırı hasarı eklemiyor";
+    public static string NoAddedDamageHelp => English ? "Look for Added Damage to Attacks on gloves or a ring." : "Gloves veya Ring üzerinde Added Damage to Attacks ara.";
     public static string RankOf(double rank, int uncounted, bool special) => (uncounted > 0 || special ? English ? "at least " : "en az " : "") + rank.ToString("0", Culture) + "/100";
     public static string RankNote(int uncounted, bool special) => special
         ? English ? "special effects are not counted" : "özel etkileri sayılmadı"
@@ -217,7 +220,7 @@ public static partial class Words
         (English ? " Strong starts at 60, Good at 40, Limited at 20." : " Güçlü 60, İyi 40, Sınırlı 20 puandan başlar.");
     public static string RankFrom(string[] parts)
     {
-        string list = parts.Length < 2 ? string.Concat(parts) : string.Join(", ", parts[..^1]) + (English ? " and " : " ve ") + parts[^1];
+        string list = Listed(parts);
         return English ? $" Here most of it comes from {list}." : $" Bu eşyada puanı en çok {list} getiriyor.";
     }
     public static string Unclear => English ? "Unclear" : "Belirsiz";

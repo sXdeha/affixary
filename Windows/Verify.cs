@@ -460,10 +460,9 @@ internal static class Verify
                 var noticeDemo=new GearNotice("Boots","Dragon Stride","Storm Trail","Aangully",Words.GearUpdatedTitle,Words.GearReplacedDetail("Storm Trail","Dragon Stride"),false,false,false);
                 using var gnPop=new Popup(preview,null,""){Notice=noticeDemo,TestOffscreen=true};
                 gnPop.Display();
-                float[] acc=[0.05f,0.38f,0.72f,0.94f,1f];
                 float[] dwell=[1f,0.92f,0.76f,0.52f,0.28f];
-                for(int i=0;i<acc.Length;i++){
-                    using var f=gnPop.CaptureProgressFrame(acc[i],dwell[i]);
+                for(int i=0;i<dwell.Length;i++){
+                    using var f=gnPop.CaptureProgressFrame(dwell[i]);
                     f.Save(Path.Combine(folder,$"motion-gear-{i}.png"),ImageFormat.Png);
                 }
                 gnPop.Close();
@@ -472,7 +471,7 @@ internal static class Verify
                 ldPop.Display();
                 float[] sweeps=[0f,0.18f,0.38f,0.50f,0.72f,0.92f];
                 for(int i=0;i<sweeps.Length;i++){
-                    using var f=ldPop.CaptureProgressFrame(1f,0f,sweeps[i]);
+                    using var f=ldPop.CaptureProgressFrame(0f,sweeps[i]);
                     f.Save(Path.Combine(folder,$"motion-load-{i}.png"),ImageFormat.Png);
                 }
                 ldPop.Close();
@@ -480,9 +479,9 @@ internal static class Verify
                 // Capture real F8 compact -> expanded morph frames (t = 0, 35, 75, 115, 155ms)
                 using var f8Pop=new Popup(preview,null,"GPT  /  ",demo040){TestOffscreen=true,Demo=true};
                 f8Pop.Display();
-                using var compactBmp=f8Pop.CaptureProgressFrame(1f,1f);
+                using var compactBmp=f8Pop.CaptureProgressFrame(1f);
                 f8Pop.ToggleDetails();
-                using var expBmp=f8Pop.CaptureProgressFrame(1f,1f);
+                using var expBmp=f8Pop.CaptureProgressFrame(1f);
                 float[] f8Times=[0f,35f,75f,115f,155f];
                 for(int i=0;i<f8Times.Length;i++){
                     float e=Obsidian.EaseDrawer(f8Times[i]/Obsidian.DurMorphMs);
@@ -1021,7 +1020,7 @@ internal static class Verify
             Check((GetWindowLong(app.Overlay!.Handle,-20)&0x08080020)==0x08080020,"noactivate, layered, transparent styles");
             Shot(app.Overlay!,"Overlay");Log($"Overlay {app.Overlay!.Size} at {app.Overlay.DeviceDpi} dpi");var panel=app.Overlay;
             var expanded=panel.Size;
-            using(var target=panel.CaptureProgressFrame(1,1))
+            using(var target=panel.CaptureProgressFrame(1))
                 Check(panel.Expanded && !panel.IsMorphing && expanded==target.Size && expanded.Width>=480 && Screen.FromControl(panel).WorkingArea.Contains(panel.Bounds),"expanded overlay fits the complete rendered layer");
             panel.ToggleDetails();Pump(70);
             Check(panel.IsMorphing && panel.Width<expanded.Width,"F8 collapse progresses before reversal");

@@ -35,8 +35,8 @@ internal static class Showcase
     }
 
     internal static LootReply[] Replies() => [
-        new("Storm Trail", "TAK", "More speed and life, and it closes most of the Fire gap.", "+15% Movement Speed, +34 Life, +16% Fire Resistance", "24 Evasion Rating") { Slot = "Boots", Candidate = 1, Milliseconds = 640 },
-        new("Wrath Coat", "KORU", "Your coat has more life, and this one costs you Lightning Resistance. Salvage it to recover the quality and socket.", "+61 Evasion Rating", "42 Life, 31% Lightning Resistance") { Slot = "Body", Candidate = 2, Milliseconds = 580, Out = new("SALVAGE", "", false) },
+        new("Storm Trail", "TAK", "More speed and life, and it closes most of the Fire gap.", "+15% Movement Speed, +34 Life, +16% Fire Resistance", "24 Evasion") { Slot = "Boots", Candidate = 1, Milliseconds = 640 },
+        new("Wrath Coat", "KORU", "Your coat has more life, and this one costs you Lightning Resistance. Salvage it to recover the quality and socket.", "+61 Evasion", "42 Life, 31% Lightning Resistance") { Slot = "Body", Candidate = 2, Milliseconds = 580, Out = new("SALVAGE", "", false) },
         new("Iron Loop", "KORU", "Weaker than Frost Coil in every stat you use.", "+14 Mana", "28% Cold Resistance") { Slot = "Ring R", Candidate = 3, Milliseconds = 560, Out = new("SELL", "", false) }];
 
     static Bitmap Panel(Session app, LootReply card, float scale)
@@ -211,6 +211,8 @@ internal static class Showcase
         if (Directory.Exists(root)) Directory.Delete(root, true);
     }
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr hdc, uint flags);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Box box);
+    struct Box { public int Left, Top, Right, Bottom; }
 
     // Skills, a guide, a history and an evening, so that no page of the pictures is empty. All invented.
     internal static void Fill(Session app, string dir)
@@ -228,8 +230,8 @@ internal static class Showcase
         var rows = new List<ReviewEntry>();
         void Seen(string name, string kind, string verdict, string gains, string losses, string slot, double hours, string build = "") =>
             rows.Add(new(Guid.NewGuid(), build == "" ? ReviewLog.BuildKey(p) : build, "", 1, DateTimeOffset.UtcNow.AddHours(-hours), new(name, verdict, "", gains, losses) { Slot = slot, Certainty = .86 }) { Kind = kind });
-        Seen("Storm Trail", "Boots", "TAK", "+15% Movement Speed, +34 Life", "24 Evasion Rating", "Boots", .2);
-        Seen("Wrath Coat", "Body Armours", "KORU", "+61 Evasion Rating", "42 Life, 31% Lightning Resistance", "Body", .4);
+        Seen("Storm Trail", "Boots", "TAK", "+15% Movement Speed, +34 Life", "24 Evasion", "Boots", .2);
+        Seen("Wrath Coat", "Body Armours", "KORU", "+61 Evasion", "42 Life, 31% Lightning Resistance", "Body", .4);
         Seen("Iron Loop", "Rings", "KORU", "+14 Mana", "28% Cold Resistance", "Ring R", .7);
         Seen("Viper Coil", "Rings", "TAK", "+18% Fire Resistance, +21 Life", "9 Dexterity", "Ring L", 1.1, build: "earlier");
         Seen("Ember Touch", "Gloves", "KORU", "+12% Fire Resistance", "10% Attack Speed, 20 Life", "Gloves", 3, build: "earlier");
@@ -240,7 +242,7 @@ internal static class Showcase
         Seen("Rust Band", "Rings", "KORU", "+9 Life", "28% Cold Resistance", "Ring R", 50, build: "earlier");
         File.WriteAllText(Path.Combine(dir, $"reviews-{p.MemoryId:N}.json"), System.Text.Json.JsonSerializer.Serialize(rows));
     }
-    internal static void Pages(string folder)
+    internal static void Pages(string folder, string fit = "")
     {
         Directory.CreateDirectory(folder);
         string root = Path.Combine(Path.GetTempPath(), "affixary-pages-" + Guid.NewGuid().ToString("N")), dir = Path.Combine(root, "data");
@@ -251,13 +253,52 @@ internal static class Showcase
             Obsidian.Dress(app.S);
             app.Replies.AddRange(Replies()); app.AnswerText = "GPT  /  Storm Trail  /  Demo";
             var cuts = new List<string>();
-            void Look(string name) { foreach (string cut in Theme.Cuts!) cuts.Add(name + "  |  " + cut); Theme.Cuts.Clear(); }
-            Theme.Cuts = [];
+            var steps = new List<string>(); var edges = new List<string>();
+            void Look(string name)
+            {
+                foreach (string cut in Theme.Cuts!) cuts.Add(name + "  |  " + cut);
+                Theme.Cuts.Clear();
+                foreach (var page in Theme.Stood!.GroupBy(t => t.On))
+                {
+                    var all = page.DistinctBy(t => (t.Text, t.Left, t.Foot)).ToArray();
+                    for (int i = 0; i < all.Length; i++) for (int j = i + 1; j < all.Length; j++)
+                    {
+                        int off = all[j].Foot - all[i].Foot;
+                        if (off is 0 or > 3 or < -3 || all[i].Right > all[j].Left && all[j].Right > all[i].Left) continue;
+                        steps.Add($"{name}  |  {off:+0;-0}  |  {all[i].Text}  |  {all[j].Text}");
+                    }
+                }
+                Theme.Stood.Clear();
+            }
+            // Edges that almost meet: what looks like one line of the page but is a few points off it.
+            void Edges(string name, Control root)
+            {
+                var found = new List<(string What, Rectangle At)>();
+                void Walk(Control c, int x, int y)
+                {
+                    if (c is Sheet s) foreach (var f in s.Frames) found.Add(("frame", new(x + f.X, y + f.Y, f.Width, f.Height)));
+                    foreach (Control k in c.Controls)
+                    {
+                        if (k is not Sheet and not PageHost) found.Add((k.GetType().Name + " " + (k.Text.Length > 0 ? k.Text : k.AccessibleName), new(x + k.Left, y + k.Top, k.Width, k.Height)));
+                        Walk(k, x + k.Left, y + k.Top);
+                    }
+                }
+                Walk(root, 0, 0);
+                foreach (bool right in new[] { false, true })
+                    for (int i = 0; i < found.Count; i++) for (int j = i + 1; j < found.Count; j++)
+                    {
+                        int off = right ? found[j].At.Right - found[i].At.Right : found[j].At.X - found[i].At.X;
+                        if (off is 0 or > 5 or < -5) continue;
+                        edges.Add($"{name}  |  {(right ? "right" : "left")} {off:+0;-0}  |  {found[i].What} {found[i].At}  |  {found[j].What} {found[j].At}");
+                    }
+            }
+            Theme.Cuts = []; Theme.Stood = [];
             void Page(string name, int page, int tab, int w = 928, int h = 624, int dpi = 96)
             {
                 using var home = new Home(app, page) { TestDpi = dpi };
                 if (page == 1) home.TestSlot("Gloves");
-                home.Preview(Path.Combine(folder, name + ".png"), w, h, page, tab);
+                home.PageCheck = (sheet, room) => { if (dpi == 96) Edges(name, sheet); if (sheet.Bottom > room) edges.Add($"{name}  |  scrolls {sheet.Bottom - room}  |  {sheet.Bottom} of {room}, orb {sheet.GlobeBand}, {sheet.Flex}"); };
+                home.Preview(name[0] == '.' ? "" : Path.Combine(folder, name + ".png"), w, h, page, tab);
                 Theme.CutLabels(home); Look(name);
             }
             // The windows of their own. They are drawn from their sheet, nothing is shown.
@@ -269,7 +310,7 @@ internal static class Showcase
                     var found = view.Controls.OfType<Sheet>().FirstOrDefault() ?? view.Controls[0].Controls.OfType<Sheet>().First();
                     var parent = found.Parent!; parent.Controls.Remove(found); found.CreateControl();
                     using (var shot = new Bitmap(found.Width, found.Height)) { found.DrawToBitmap(shot, found.ClientRectangle); shot.Save(Path.Combine(folder, name + ".png"), ImageFormat.Png); }
-                    Theme.CutLabels(found); Look(name); parent.Controls.Add(found);
+                    Theme.CutLabels(found); Look(name); Edges(name, found); parent.Controls.Add(found);
                 }
             }
             void Dialogs(string tag)
@@ -288,16 +329,34 @@ internal static class Showcase
             void Set(string tag, int w, int h, int dpi = 96)
             {
                 foreach (var (name, page, tab, high) in new[] { ("home", 0, 0, 0), ("build", 7, 0, 0), ("skills", 12, 0, 0), ("guide", 13, 0, 0), ("gaps", 5, 0, 1000), ("person", 3, 0, 0), ("slot", 1, 0, 0), ("history", 8, 0, 0), ("changes", 8, 1, 0), ("session", 9, 0, 0),
-                    ("set0", 4, 0, 760), ("set1", 4, 1, 0), ("set2", 4, 2, 0), ("set3", 4, 3, 0), ("set4", 4, 4, 0), ("set5", 4, 5, 0), ("health", 10, 0, 0) }) Page(tag + name, page, tab, w, high > 0 ? high : h, dpi);
+                    ("set0", 4, 0, 0), ("set1", 4, 1, 0), ("set2", 4, 2, 0), ("set3", 4, 3, 0), ("set4", 4, 4, 0), ("set5", 4, 5, 0), ("health", 10, 0, 0) }) Page(tag + name, page, tab, w, high > 0 ? high : h, dpi);
+            }
+            void Speak(string language) { app.S.UiLanguage = app.S.ReplyLanguage = language; Words.Apply(app.S); }
+            // Every page in every size of Windows, only measured.
+            if (fit != "")
+            {
+                foreach (string language in fit.Split(',')) foreach (bool small in new[] { false, true }) foreach (int dpi in new[] { 96, 120, 144, 168, 192 })
+                {
+                    app.S.CompactView = small; Speak(language);
+                    Set($".{language}{(small ? "-small" : "")}-{dpi}-", small ? 700 : 928, small ? 540 : 624, dpi);
+                }
+                File.WriteAllLines(Path.Combine(folder, "fit.txt"), edges.Where(e => e.Contains("scrolls")).Concat(steps.Distinct()).Concat(cuts.Distinct().Select(c => "cut  |  " + c)));
+                return;
             }
             Set("en-", 928, 624); Dialogs("en-");
-            app.S.UiLanguage = app.S.ReplyLanguage = "tr"; Words.Apply(app.S); Set("tr-", 928, 624); Dialogs("tr-");
-            app.S.CompactView = true; Set("compact-", 700, 540); app.S.CompactView = false; Set("tr120-", 928, 624, 120);
+            Speak("tr"); Set("tr-", 928, 624); Dialogs("tr-");
+            app.S.CompactView = true; Set("compact-", 700, 540); Speak("en"); Set("compact-en-", 700, 540); Speak("tr"); app.S.CompactView = false; Set("tr120-", 928, 624, 120);
             var cards = Replies();
             for (int i = 0; i < cards.Length; i++) { using var card = Panel(app, cards[i], 1.5f); card.Save(Path.Combine(folder, "card" + i + ".png"), ImageFormat.Png); Look("card" + i); }
+            foreach (string language in new[] { "en", "tr" })
+            {
+                Speak(language);
+                using var pop = new Popup(app, null, "GPT  /  ", [BuildHealth.Analyze(app.P).Card()]) { TestOffscreen = true };
+                using var card = pop.Whole(144); card.Save(Path.Combine(folder, "card-check-" + language + ".png"), ImageFormat.Png); Look("card-check-" + language);
+            }
             app.Replies.Clear(); app.AnswerText = ""; Page("empty", 0, 0); app.P.Skills.Clear(); app.P.CopiedGems.Clear(); app.P.TargetBuild = null; Page("noskills", 12, 0); Page("noguide", 13, 0);
             // A weapon for both hands takes two items off, and its changes have the longest names.
-            app.S.UiLanguage = app.S.ReplyLanguage = "en"; Words.Apply(app.S);
+            Speak("en");
             string Blade(string kind, string name, int hit) => $"Item Class: {kind}\nRarity: Rare\n{name}\nTest Blade\n--------\nPhysical Damage: {hit}-{hit * 2}\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.50\n--------\nItem Level: 50\n--------\n+9 to Strength";
             string both = "Main " + app.P.Set; app.P.Record(both, Reader.Parse(Blade("Daggers", "Pale Fang", 30))); app.P.Record("Off " + app.P.Set, Reader.Parse(Blade("Daggers", "Dusk Fang", 28)));
             var great = Reader.Parse(Blade("Two Hand Swords", "Dire Edge", 90));
@@ -308,12 +367,154 @@ internal static class Showcase
             using (var pop = new Popup(app, Compare.All(app.P, great).First(r => r.Slot == both), "GPT  /  ", [longer]) { TestOffscreen = true })
             using (var card = pop.Whole(144)) card.Save(Path.Combine(folder, "card-long.png"), ImageFormat.Png);
             Look("card-both");
-            File.WriteAllLines(Path.Combine(folder, "cuts.txt"), cuts.Distinct());
+            File.WriteAllLines(Path.Combine(folder, "cuts.txt"), cuts.Distinct()); File.WriteAllLines(Path.Combine(folder, "steps.txt"), steps.Distinct()); File.WriteAllLines(Path.Combine(folder, "edges.txt"), edges.Distinct());
+            Theme.Stood = null; Theme.Cuts = null;
         }
         catch (Exception e) { File.WriteAllText(Path.Combine(folder, "error.txt"), e.ToString()); }
         if (Directory.Exists(root)) Directory.Delete(root, true);
     }
 
+    // Every control in every state it can have, side by side: at rest, under the pointer, pressed, reached with the keyboard and switched off.
+    internal static void States(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        string root = Path.Combine(Path.GetTempPath(), "affixary-states-" + Guid.NewGuid().ToString("N"));
+        bool? old = ActionButton.MotionOverride; ActionButton.MotionOverride = false;
+        try
+        {
+            using var app = Make(Path.Combine(root, "data")); Obsidian.Dress(app.S);
+            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            void Call(Control c, string name, object with) => typeof(Control).GetMethod(name, hidden)!.Invoke(c, [with]);
+            foreach (int dpi in new[] { 96, 144 })
+            {
+                using var form = new Form { BackColor = Theme.Black, ClientSize = new(1080 * dpi / 96, 900 * dpi / 96) };
+                var s = new Sheet(dpi, Theme.Black) { W = 1040, Bounds = new(0, 0, form.ClientSize.Width, form.ClientSize.Height) };
+                form.Controls.Add(s);
+                string[] states = ["rest", "over", "pressed", "keyboard", "off"];
+                var over = new List<Control>(); var held = new List<Control>();
+                for (int i = 0; i < states.Length; i++) s.Txt(states[i], 130 + i * 185, 8, 170, 12, Theme.Muted);
+                int y = 34;
+                void Row(string name, int high, Func<int, Control> make)
+                {
+                    s.Txt(name, 10, y + 4, 116, 12, Theme.Muted);
+                    for (int i = 0; i < states.Length; i++)
+                    {
+                        var c = make(130 + i * 185);
+                        if (i is 1 or 2) over.Add(c); if (i == 2) held.Add(c); if (i == 3) c.Tag = "ring"; if (i == 4) c.Enabled = false;
+                    }
+                    y += high;
+                }
+                Row("button", 44, x => s.Button("Add skill", x, y, 130, () => { }, "", 32));
+                Row("main", 52, x => s.Button("Save profile", x, y, 150, () => { }, "primary", 38));
+                Row("quiet", 44, x => s.Button("Test sound", x, y, 110, () => { }, "quiet", 28));
+                Row("picker", 44, x => s.Button("Near pointer   ▾", x, y, 160, () => { }, "", 30));
+                Row("tool", 44, x => { var b = s.Button("", x, y, 34, () => { }, "tool", 34); b.Symbol = "\uE713"; return b; });
+                Row("toggle", 44, x => s.Button("Auto-send", x, y, 130, () => { }, "toggleOn", 30));
+                Row("switch", 40, x => s.Add(new ObsidianSwitch { Checked = true }, x, y, 60, 28));
+                Row("switch off", 40, x => s.Add(new ObsidianSwitch(), x, y, 60, 28));
+                Row("check", 36, x => s.Check("I verified these", true, x, y, 150));
+                Row("check off", 36, x => s.Check("I verified these", false, x, y, 150));
+                Row("swatch", 40, x => s.Add(new AccentSwatch(Theme.Gold, false, "Gold", () => { }), x, y, 28, 28));
+                Row("swatch on", 40, x => s.Add(new AccentSwatch(Theme.Gold, true, "Gold", () => { }), x, y, 28, 28));
+                Row("offer", 66, x => { var b = s.Button("Storm Trail", x, y, 170, () => { }, "offer", 54); b.Symbol = "Boots"; b.IndexTag = "Buy"; b.OfferColor = Theme.Good; return b; });
+                Row("offer on", 66, x => { var b = s.Button("Storm Trail", x, y, 170, () => { }, "offerOn", 54); b.Symbol = "Boots"; b.IndexTag = "Buy"; b.OfferColor = Theme.Good; return b; });
+                Row("choice", 44, x => s.Choices("a" + x, x, y, 170, ["English", "Türkçe"], 0, _ => { }, 32)[1]);
+                Row("choice on", 44, x => s.Choices("b" + x, x, y, 170, ["English", "Türkçe"], 0, _ => { }, 32)[0]);
+                Row("line", 68, x => { var b = s.Button("", x, y, 175, () => { }, "entry", 58); b.Symbol = "Boots"; b.Entry = ("Storm", "Equip", "14:24", default); b.IndexTag = "+34 Life"; b.OfferColor = Theme.Good; return b; });
+                form.CreateControl(); _ = form.Handle; foreach (Control c in s.Controls) _ = c.Handle;
+                foreach (var c in over) Call(c, "OnMouseEnter", EventArgs.Empty);
+                foreach (var c in held) Call(c, "OnMouseDown", new MouseEventArgs(MouseButtons.Left, 1, 4, 4, 0));
+                // Each control is drawn on its own, because only one can be reached with the keyboard.
+                using var shot = new Bitmap(s.Width, s.Height); s.DrawToBitmap(shot, s.ClientRectangle);
+                using (var g = Graphics.FromImage(shot)) foreach (Control c in s.Controls)
+                {
+                    Theme.Ringed = c.Tag is "ring" ? c : null; using var one = new Bitmap(c.Width, c.Height); c.DrawToBitmap(one, c.ClientRectangle); g.DrawImage(one, c.Left, c.Top, c.Width, c.Height);
+                }
+                Theme.Ringed = null; shot.Save(Path.Combine(folder, $"states-{dpi}.png"), ImageFormat.Png);
+                using var menu = Home.BuildMenu(_ => { }, ["Near pointer", "Top right", "Top left", "Bottom right", "Bottom left"], dpi, current: 2);
+                menu.Items[1].Select(); menu.Size = menu.GetPreferredSize(Size.Empty); menu.CreateControl(); _ = menu.Handle; menu.PerformLayout();
+                using var list = new Bitmap(menu.Width, menu.Height); menu.DrawToBitmap(list, menu.ClientRectangle); list.Save(Path.Combine(folder, $"menu-{dpi}.png"), ImageFormat.Png);
+            }
+            // The menu of the icon beside the clock, as it is filled when it opens.
+            var tray = (ContextMenuStrip)typeof(Session).GetField("menu", hidden)!.GetValue(app)!;
+            void Opened(ToolStripDropDown list, string name)
+            {
+                typeof(ToolStripDropDown).GetMethod("OnOpening", hidden)!.Invoke(list, [new System.ComponentModel.CancelEventArgs()]);
+                list.CreateControl(); _ = list.Handle; list.PerformLayout(); list.Size = list.GetPreferredSize(Size.Empty);
+                if (list.Items.Count > 1) list.Items[1].Select();
+                using var seen = new Bitmap(list.Width, list.Height); list.DrawToBitmap(seen, list.ClientRectangle); seen.Save(Path.Combine(folder, name + ".png"), ImageFormat.Png);
+            }
+            Opened(tray, "tray");
+            foreach (var part in tray.Items.OfType<ToolStripMenuItem>().Where(i => i.HasDropDownItems || i.Text == "Build").ToArray())
+            {
+                typeof(ToolStripDropDownItem).GetMethod("OnDropDownShow", hidden)?.Invoke(part, [EventArgs.Empty]);
+                Opened(part.DropDown, "tray-" + (part.Text == "Build" ? "build" : "tools"));
+            }
+            // The small text beside the pointer.
+            using (var home = new Home(app, 0) { StartPosition = FormStartPosition.Manual, Location = new(-5000, -5000) })
+            {
+                home.Show();
+                var hints = (ToolTip)typeof(Home).GetField("hints", hidden)!.GetValue(home)!;
+                hints.SetToolTip(home, "Settings   Ctrl+,"); hints.Show("Settings   Ctrl+,", home, 40, 40, 4000);
+                for (int i = 0; i < 40; i++) { Application.DoEvents(); Thread.Sleep(10); }
+                nint tip = (nint)typeof(ToolTip).GetProperty("Handle", hidden)!.GetValue(hints)!;
+                GetWindowRect(tip, out var at);
+                using var small = new Bitmap(Math.Max(1, at.Right - at.Left), Math.Max(1, at.Bottom - at.Top));
+                using (var g = Graphics.FromImage(small)) { var hdc = g.GetHdc(); PrintWindow(tip, hdc, 2); g.ReleaseHdc(hdc); }
+                small.Save(Path.Combine(folder, "tip.png"), ImageFormat.Png);
+            }
+        }
+        catch (Exception e) { File.WriteAllText(Path.Combine(folder, "error.txt"), e.ToString()); }
+        ActionButton.MotionOverride = old;
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+    }
+
+    // Two pictures for a post, large enough to be read on a phone: the cards over the game and the window with the glass.
+    internal static void Post(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        string root = Path.Combine(Path.GetTempPath(), "affixary-post-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var app = Make(Path.Combine(root, "data"));
+            Fill(app, Path.Combine(root, "data")); app.TestReviews(); Obsidian.Dress(app.S);
+            var cards = Replies();
+            using var pair = Pair(Path.Combine(root, "pair")); Obsidian.Dress(pair.S);
+            const int w = 1600, gap = 44;
+            using (var main = Panel(app, cards[0], 2.5f))
+            using (var left = Panel(app, cards[1], 1.68f))
+            using (var both = new Popup(pair, null, "GPT  /  ", pair.Replies) { TestOffscreen = true })
+            using (var right = both.Whole((int)(96 * 1.68f)))
+            {
+                int top = 236, low = top + main.Height + gap, tall = Math.Max(left.Height, right.Height);
+                using var stage = Stage(w, low + tall + 72, Color.FromArgb(22, 70, 48));
+                using (var g = Graphics.FromImage(stage))
+                {
+                    Orb.Smooth(g);
+                    var word = Orb.Cast("Is it an upgrade?", 104, Theme.Gold); Orb.Print(g, word, (w - word.Width) / 2, 132);
+                    using var font = Obsidian.CreateFont(40, false, false, true); using var ink = new SolidBrush(Color.FromArgb(214, 202, 182));
+                    using var mid = new StringFormat { Alignment = StringAlignment.Center };
+                    g.DrawString("Press Ctrl+C on the item. The answer appears over the game.", font, ink, new RectangleF(0, 156, w, 60), mid);
+                    Lay(g, main, new Rectangle((w - main.Width) / 2, top, main.Width, main.Height), 18);
+                    int side = (w - left.Width - right.Width) / 3;
+                    Lay(g, left, new Rectangle(side, low, left.Width, left.Height), 18);
+                    Lay(g, right, new Rectangle(w - side - right.Width, low, right.Width, right.Height), 18);
+                }
+                Save(stage, Path.Combine(folder, "reddit-1.png"));
+            }
+            app.Replies.AddRange(cards); app.AnswerText = "GPT  /  Storm Trail  /  Demo";
+            string file = Path.Combine(root, "home.png");
+            using (var home = new Home(app, 0) { TestDpi = 192 }) home.Preview(file, 860, 640, 0, 0);
+            using (var page = new Bitmap(file))
+            using (var stage = Stage(page.Width + 96, page.Height + 96, Color.FromArgb(22, 70, 48)))
+            {
+                using (var g = Graphics.FromImage(stage)) { Orb.Smooth(g); Lay(g, page, new Rectangle(48, 44, page.Width, page.Height), 18); }
+                Save(stage, Path.Combine(folder, "reddit-2.png"));
+            }
+        }
+        catch (Exception e) { File.WriteAllText(Path.Combine(folder, "error.txt"), e.ToString()); }
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+    }
     internal static void Run(string folder)
     {
         Directory.CreateDirectory(folder);
@@ -359,7 +560,7 @@ internal static class Showcase
             // Vendor mode with three offers.
             LootReply Offer(string name, string verdict, string why, string gains, string losses, string slot, string price, int n) => new(name, verdict, why, gains, losses) { Slot = slot, Candidate = n, Price = price, Milliseconds = 700, TopPick = n == 1 };
             app.Replies.Clear();
-            app.Replies.AddRange([Offer("Storm Trail", "BUY", "Closes most of your Fire gap, and the speed is worth the price.", "+15% Movement Speed, +34 Life, +16% Fire Resistance", "24 Evasion Rating", "Boots", "1,250 Gold", 1),
+            app.Replies.AddRange([Offer("Storm Trail", "BUY", "Closes most of your Fire gap, and the speed is worth the price.", "+15% Movement Speed, +34 Life, +16% Fire Resistance", "24 Evasion", "Boots", "1,250 Gold", 1),
                 Offer("Iron Loop", "PASS", "Frost Coil is better in every stat you use.", "+14 Mana", "28% Cold Resistance", "Ring R", "830 Gold", 2),
                 Offer("Raw Brow", "PASS", "It costs more Life than the Resistance is worth.", "+9% Fire Resistance", "41 Life", "Helmet", "960 Gold", 3)]);
             app.VendorMode = true; Shot("vendor", jade, Page(0, 0)); app.VendorMode = false;

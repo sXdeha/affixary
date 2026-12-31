@@ -85,8 +85,16 @@ internal static partial class Orb
         Frame(g, shape, r, u, (tint == null ? .12f : .55f) + .55f * light - .2f * press, show * (.62f + .38f * Math.Max(light, tint == null ? 0 : 1)));
     }
 
+    /// <summary>The mark of the keyboard: one line of gold on the edge of the plate it stands on.</summary>
+    internal static void Ring(Graphics g, RectangleF r, float radius, float u, Color? ink = null)
+    {
+        if (r.Width < 3 || r.Height < 3) return;
+        using var shape = Notch(r, Math.Clamp(Math.Min(radius, r.Height / 2) * .34f, 2.5f * u, 9 * u));
+        using var pen = new Pen(ink ?? Gold, Math.Max(1, 1.5f * u)); g.DrawPath(pen, shape);
+    }
+
     /// <summary>The main button: a double frame with a stone on each side and a glow inside that never goes out.</summary>
-    internal static void Seal(Graphics g, RectangleF r, float u, Color ink, float light = 0, float press = 0, float show = 1)
+    internal static void Seal(Graphics g, RectangleF r, float u, Color ink, float light = 0, float press = 0, float show = 1, bool ring = false)
     {
         if (r.Width < 6 || r.Height < 6) return;
         r = RectangleF.FromLTRB(r.Left + 4 * u, r.Top + .5f, r.Right - 4 * u, r.Bottom - .5f);
@@ -101,6 +109,8 @@ internal static partial class Orb
             using var second = Notch(inside, cut * .75f);
             using var pen = new Pen(Fade(Gilt.At(.62f), (70 + 60 * light) * show), Math.Max(1, .8f * u)); g.DrawPath(pen, second);
         }
+        // The frame is gold already, so the keyboard lights it up. The stones stay on top of the line.
+        if (ring) { using var pen = new Pen(Obsidian.Ink, Math.Max(1, 1.5f * u)); g.DrawPath(pen, shape); }
         float cy = r.Y + r.Height / 2, s = Math.Min(4.6f * u, r.Height * .14f);
         foreach (float x in new[] { r.Left, r.Right })
         {
@@ -183,7 +193,7 @@ internal static partial class Orb
         float size = r.Height / 2 - 3.4f * u + held * .8f * u, from = r.X + r.Height / 2, way = r.Width - r.Height;
         Bead(g, from + way * on, r.Y + r.Height / 2, size, on, hover, show);
         if (!focus) return;
-        using var ring = Plain(RectangleF.Inflate(r, 3 * u, 3 * u), r.Height / 2 + 3 * u); using var pen = new Pen(Gold, 1.4f * u); g.DrawPath(pen, ring);
+        using var ring = Plain(r, r.Height / 2); using var pen = new Pen(Gold, Math.Max(1, 1.5f * u)); g.DrawPath(pen, ring);
     }
 
     /// <summary>A thin line that fades at both ends.</summary>
@@ -227,7 +237,7 @@ internal static partial class Orb
         using (var body = Down(r, Warm(5, 4, 3), Warm(22, 18, 13))) g.FillPath(body, shape);
         if (on > 0) Glow(g, shape, r.X + r.Width / 2, r.Y + r.Height / 2, r.Width * .8f, r.Height * .8f, Gold, 90 * show * on);
         float rest = .1f + .4f * hover; Frame(g, shape, r, u, rest + (.7f - rest) * on, show);
-        if (focus) { using var pen = new Pen(Obsidian.Ink, u); g.DrawPath(pen, shape); }
+        if (focus) { using var pen = new Pen(Gold, Math.Max(1, 1.5f * u)); g.DrawPath(pen, shape); }
         // The stone grows out of the middle into its setting.
         float gap = .5f - .30f * on; if (on > .02f) Stone(g, RectangleF.Inflate(r, -r.Width * gap, -r.Height * gap), Gold, hover, show * on);
     }

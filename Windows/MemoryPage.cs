@@ -32,16 +32,18 @@ internal sealed partial class Home
         int top = BuildTabs(), cx = W / 2, room = Room - top, art = room >= 400 ? 128 : room >= 330 ? 96 : 72, text = Math.Min(W - 40, 640);
         var title = P.PlanPending ? Words.GoalFirst : slot != "" ? Words.NextUp(slot) : problem ? Words.SomethingToFix : Words.GearFine;
         string lead = P.PlanPending ? Words.GoalFirstNote : problem ? issue!.Summary : slot != "" ? health!.Target : Words.GearFineNote;
+        // The title names the slot already.
+        if (slot != "" && lead.Split("   ·   ", 2) is [var named, var rest] && (named == slot || slot.StartsWith(named.Split(' ')[0] + " ", StringComparison.Ordinal) && named.EndsWith(" Hand", StringComparison.Ordinal))) lead = rest;
         string step = problem && health!.Target != "" && health.Target != lead ? health.Target : "";
         string doubt = memory.Inferred > 0 ? Words.InferredGearRecords(memory.Inferred) : "";
         Color leadInk = issue is { Score: >= 90 } ? Bad : issue is { Score: >= 65 } ? Warn : Soft;
-        int height = art + 14 + 56 + body.TextHeight(lead, text, 16) + 6 + (step == "" ? 0 : body.TextHeight(step, text, 15) + 6) + (doubt == "" ? 0 : 24) + 58;
+        int height = art + 14 + 62 + body.TextHeight(lead, text, 16) + 6 + (step == "" ? 0 : body.TextHeight(step, text, 15) + 6) + (doubt == "" ? 0 : 24) + 58;
         int r = Math.Clamp((int)((room - (height - art)) / 2 / Orb.Reach), 34, 88);
         int y = top + Math.Max(0, (room - (height - art) - Sheet.OrbHigh(r)) * 45 / 100);
         body.Flex = new(top + height - art, 34, 88, .45f);
         y = body.OrbAt(new("", 0, Gold, slot), cx, y, r) + 8;
         body.Mark(y);
-        body.Headline(cx, y, W - 40, 42, title); y += 56;
+        body.Headline(cx, y, W - 40, 42, title); y += 62;
         body.Mark(y);
         y = body.CenterText(lead, cx, y, text, 16, problem ? leadInk : Soft) + 6;
         if (step != "") y = body.CenterText(step, cx, y, text, 15, Soft) + 6;
@@ -111,8 +113,8 @@ internal sealed partial class Home
                     if (g != P.CopiedGems[0]) body.Rule(y);
                     bool update = P.Skills.Any(s => s.Name.Equals(g.Name, StringComparison.OrdinalIgnoreCase));
                     GemLine(g, y, W - 208);
-                    body.Button(Words.Ignore, W - 84, y + 11, 84, () => { P.CopiedGems.Remove(g); app.SaveSkills(); }, "", 30).AccessibleName = Words.Ignore + ", " + g.Name;
-                    body.Button(update ? Words.Update : Words.AddShort, W - 192, y + 11, 100, () => { P.Track(g); app.SaveSkills(); }, "primary", 30).AccessibleName = (update ? Words.Update : Words.AddShort) + ", " + g.Name;
+                    body.Button(Words.Ignore, W - 82, y + 11, 82, () => { P.CopiedGems.Remove(g); app.SaveSkills(); }, "", 30).AccessibleName = Words.Ignore + ", " + g.Name;
+                    body.Button(update ? Words.Update : Words.AddShort, W - 190, y + 11, 100, () => { P.Track(g); app.SaveSkills(); }, "primary", 30).AccessibleName = (update ? Words.Update : Words.AddShort) + ", " + g.Name;
                     y += 52;
                 }
                 return y;
@@ -133,14 +135,14 @@ internal sealed partial class Home
             var name = id == 0 ? "" : skills[id - 1];
             if (name == P.PrimarySkill || name != "" && !P.Skills.Any(g => !g.Support && g.Name == name)) return;
             P.PrimarySkill = name; app.SaveSkills();
-        }, new[] { Words.FromPlan }.Concat(skills), primary);
+        }, new[] { Words.FromPlan }.Concat(skills), primary, current: P.PrimarySkill == "" ? 0 : Array.IndexOf(skills, P.PrimarySkill) is >= 0 and var at ? at + 1 : -1);
         var focus = body.Button(Words.Priority + Words.Focus(P.Focus) + "  ▾", half + 8, y, Math.Min(half, 210), () => { }, "", 32);
         focus.AccessibleName = Words.BuildPriority;
         focus.Click += (_, _) => Choose(id =>
         {
             if (P != owner || P.Focus == Profile.Focuses[id]) return;
             P.Focus = Profile.Focuses[id]; app.SaveSkills();
-        }, Profile.Focuses.Select(Words.Focus), focus);
+        }, Profile.Focuses.Select(Words.Focus), focus, current: Array.IndexOf(Profile.Focuses, P.Focus));
         body.Button(Words.AddSkill, W - add, y, add, () => EditGem(null), P.CopiedGems.Count == 0 ? "primary" : "", 32);
         y += 46;
         if (P.Skills.Count == 0) return y;
@@ -152,7 +154,7 @@ internal sealed partial class Home
                 if (!first) body.Rule(y);
                 first = false;
                 GemLine(gem, y, W - 190);
-                body.Button(Words.Edit, W - 170, y + 11, 82, () => EditGem(gem), "", 30).AccessibleName = Words.Edit + ", " + gem.Name;
+                body.Button(Words.Edit, W - 172, y + 11, 82, () => EditGem(gem), "", 30).AccessibleName = Words.Edit + ", " + gem.Name;
                 body.Button(Words.Remove, W - 82, y + 11, 82, () => { P.Skills.Remove(gem); if (P.PrimarySkill == gem.Name) P.PrimarySkill = ""; app.SaveSkills(); }, "", 30).AccessibleName = Words.Remove + ", " + gem.Name;
                 y += 52;
             }
@@ -167,7 +169,7 @@ internal sealed partial class Home
         bool main = !gem.Support && gem.Name == P.SelectedSkill;
         body.Dot(4, y + 21, 9, gem.Support ? Muted : main ? Gold : Obsidian.Mix(Gold, Black, .35f));
         body.Txt(gem.Name, 26, y + 5, w - 26, 16, White, true, 24);
-        string facts = string.Join("   ·   ", new[] { main ? Words.MainSkill2 : gem.Support ? "Support" : "", gem.Level > 0 ? "Level " + gem.Level : "", gem.Requirements }.Where(t => t != ""));
+        string facts = string.Join("   ·   ", new[] { main ? Words.MainSkill2 : gem.Support ? "Support" : "", gem.Level > 0 ? "Level " + gem.Level : "", gem.Requirements == "" ? "" : Words.NeedsText(gem.Requirements) }.Where(t => t != ""));
         body.Txt(facts == "" ? "Skill" : facts, 26, y + 28, w - 26, 13, Soft, false, 20);
     }
 
@@ -222,12 +224,20 @@ internal sealed partial class Home
         bool unknown = P.PlanPending || tb.Class.Length == 0 || P.Class.Length == 0;
         string fit = mismatch ? Words.CompareClass : unknown ? Words.UnknownClass : Words.MatchedClass;
         string phase = stage.Certain ? stage.StageLabel : Words.UncertainStage;
-        int rowY = Math.Max(y + 84, Paragraph(fit + "   ·   " + phase, 16, y + 54, W - 24, Odak.Body,
-            mismatch || unknown || !stage.Certain ? Warn : Soft) + 12);
+        // Only the part that is open gets the color of a question.
+        Color fitInk = mismatch || unknown ? Warn : Soft, phaseInk = stage.Certain ? Soft : Warn;
+        string both = fit + "   ·   " + phase; int lead = body.Measure(fit + "   ·   ", Odak.Body), rowY = y + 84;
+        if (fitInk != phaseInk && lead + body.Measure(phase, Odak.Body) + 8 <= W - 24)
+        {
+            body.Txt(fit, 16, y + 54, lead + 4, Odak.Body, fitInk, false, 22);
+            body.Txt(phase, 16 + lead, y + 54, W - 24 - lead, Odak.Body, phaseInk, false, 22);
+        }
+        else rowY = Math.Max(rowY, Paragraph(both, 16, y + 54, W - 24, Odak.Body, fitInk == Warn || phaseInk == Warn ? Warn : Soft) + 12);
         if (tb.PrimarySkills.Count > 0)
         {
-            int matched = tb.PrimarySkills.Count(name => P.Skills.Any(g => !g.Support && Gem.Same(name, g.Name)));
-            rowY = Paragraph(Words.GuideSkillCount(matched, tb.PrimarySkills.Count) + "   ·   " + string.Join(", ", tb.PrimarySkills.Take(3)),
+            // The names stand in the list below, so only the ones that are still missing are told here.
+            var absent = tb.PrimarySkills.Where(name => !P.Skills.Any(g => !g.Support && Gem.Same(name, g.Name))).ToArray();
+            rowY = Paragraph(Words.GuideSkillCount(tb.PrimarySkills.Count - absent.Length, tb.PrimarySkills.Count) + (absent.Length > 0 ? Words.GuideSkillsMissing(absent.Take(3)) : ""),
                 16, rowY, W - 24, Odak.Note, Soft) + 12;
         }
         if (tb.Warnings.Count > 0)
@@ -239,7 +249,8 @@ internal sealed partial class Home
             if (items.Length > 0) rows.Add((label, string.Join(", ", items), color ?? Soft));
         }
 
-        AddRow(Words.BpShortSkills, tb.PrimarySkills.Concat(tb.SupportGems.Select(g => g + " (S)")), White);
+        if (tb.PrimarySkills.Count + tb.SupportGems.Count > 0)
+            rows.Add((Words.BpShortSkills, string.Join("   ·   ", new[] { string.Join(", ", tb.PrimarySkills), tb.SupportGems.Count > 0 ? Words.GuideSupports(tb.SupportGems) : "" }.Where(t => t != "")), White));
         AddRow(Words.BpShortScaling, tb.DamageScaling);
         AddRow(Words.BpShortPriorities, tb.StatPriorities);
         AddRow(Words.BpShortDefenses, tb.DefensiveRequirements);
@@ -254,7 +265,7 @@ internal sealed partial class Home
         int labelW = 112;
         foreach (var (label, value, color) in rows)
         {
-            body.Txt(label, 0, rowY + 7, labelW, 13, Muted, true, 20);
+            body.Txt(label, 0, rowY + 7, labelW, 13, Muted, true, 20, foot: body.Foot(Odak.Body));
             int nextY = Paragraph(value, labelW + 10, rowY + 7, W - labelW - 12, Odak.Body, color);
             rowY = Math.Max(rowY + 32, nextY + 7);
         }

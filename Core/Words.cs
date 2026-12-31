@@ -33,13 +33,13 @@ public static partial class Words {
     public static string ShowPanel => English?"Show panel":"Panelde göster";
     public static string CheckTotal => English?"Check total":"Toplamı doğrula";
     public static string Capped => English?"Capped":"Sınıra ulaştın";
-    public static string EstimatedCap => English?"Estimated   /   Cap ":"Tahmini değerler   /   Sınır ";
-    public static string ActiveSetCap => English?"Active set   /   Cap ":"Aktif set   /   Sınır ";
+    public static string EstimatedCap => English?"Estimated   ·   Cap ":"Tahmini değerler   ·   Sınır ";
+    public static string ActiveSetCap => English?"Active set   ·   Cap ":"Aktif set   ·   Sınır ";
     public static string NoUrgentIssuesInThe => English?"No urgent issues in the recorded values.":"Kayıtlı değerlerde öncelikli bir sorun görünmüyor.";
     public static string NEXTTARGET => English?"NEXT TARGET":"SONRAKİ HEDEF";
+    public static string ToFix => English ? "To fix" : "Düzeltilecekler";
     public static string SlotPriority => English?"Slot priority":"Slot sıralaması";
-    public static string Recorded => English?" recorded   /   ":" kayıt   /   ";
-    public static string Missing => English?"Missing   /   ":"Eksik kayıt   /   ";
+    public static string Recorded => English?" recorded":" kayıtlı";
     public static string Inspect => English?"Inspect":"İncele";
     public static string For => English?" for ":" için ";
     public static string PrioritiesUseRecordedStatsAnd => English?"Priorities use recorded stats and estimated build fit.":"Öncelikler kayıtlı değerlere ve tahmini build uyumuna dayanır.";
@@ -64,7 +64,8 @@ public static partial class Words {
     public static string GemUpdated => English?"Gem updated.":"Gem güncellendi.";
     public static string GemAlreadyTracked => English?"Gem already tracked.":"Gem zaten kayıtlı.";
     public static string GemCopiedAddItIn => English?"Gem copied. Add it on the Skills tab.":"Gem kopyalandı. Skill’ler sekmesinden ekleyebilirsin.";
-    public static string Items => English?" items":" eşya";
+    public static string ItemCount(int n) => English?n==1?"1 item":n+" items":n+" eşya";
+    static string PointCount(int n) => English?n==1?"1 point":n+" points":n+" puan";
     public static string ReturnToGearTracking => English?"Return to gear tracking":"Kapat ve ekipman takibine dön";
     public static string CompareVendorItemsTogether => English?"Compare vendor items together":"Satıcıdaki eşyaları birlikte karşılaştır";
     public static string On => English?"on":"açık";
@@ -83,7 +84,7 @@ public static partial class Words {
     public static string CopyAnItemAndInspect => English?"Copy an item and inspect the clipboard.":"Eşyayı kopyalayıp panodan incele.";
     public static string CopiedItemsWillAppearHere => English?"Copied items will appear here.":"Kopyaladığın eşyalar burada sıralanır.";
     public static string QueuePaused => English?"Queue paused":"Sıra durduruldu";
-    public static string ItemsQueued => English?" items queued":" eşya sırada";
+    public static string ItemsQueued(int n) => ItemCount(n)+(English?" queued":" sırada");
     public static string BatchComparison => English?"Batch comparison":"Toplu karşılaştırma";
     public static string SendNow => English?"Send now":"Şimdi gönder";
     public static string ClearQueue => English?"Clear queue":"Sırayı temizle";
@@ -237,7 +238,7 @@ public static partial class Words {
     public static string RecordEquippedGear => English?"Record equipped gear":"Takılı eşya kaydı";
     public static string ITEMDETAILS => English?"ITEM DETAILS":"EŞYA BİLGİLERİ";
     public static string NoMeasuredDifference => English?"No measured difference":"Ölçülen bir fark yok";
-    public static string Current => English?"Current   /   ":"Takılı   /   ";
+    public static string Current => English?"Equipped: ":"Takılı: ";
     public static string COPIEDITEM => English?"COPIED ITEM":"KOPYALANAN EŞYA";
     public static string EditTotals => English ? "Edit values" : "Değerleri düzenle";
     public static string EnterUncappedValuesInBuilds => English?"Enter uncapped values on the Character tab. Recheck after Passive changes.":"Uncapped değerleri Karakter sekmesinde gir. Passive değişiminden sonra kontrol et.";
@@ -247,13 +248,12 @@ public static partial class Words {
     public static string BuildPriority => English?"Build priority":"Build önceliği";
     public static string FromPlan => English?"From plan":"Plana göre";
     public static string TrackAll => English?"Add all":"Tümünü ekle";
-    public static string Copied => English?"Copied   /   ":"Kopyalandı   /   ";
     public static string Update => English?"Update":"Güncelle";
     public static string Track => English?"Track":"İzle";
     public static string CopyAGemInGame => English?"Copy a gem in game or add a skill by name.":"Oyunda bir gem kopyala veya adını yazarak skill ekle.";
     public static string Edit => English?"Edit":"Düzenle";
     public static string EditSkill => English?"Edit skill":"Skill düzenle";
-    public static string RequirementsOptionalEGDex => English?"Requirements   /   Optional, e.g. 30 Dex, 18 Int":"Requirements   /   İsteğe bağlı, ör. 30 Dex, 18 Int";
+    public static string RequirementsOptionalEGDex => English?"Requirements (optional, e.g. 30 Dex, 18 Int)":"Requirements (isteğe bağlı, ör. 30 Dex, 18 Int)";
     public static string Cancel2 => English?"Cancel":"İptal";
     public static string CheckTheNameAndRequirements => English?"Check the name and requirements.":"Adı ve gereksinimleri kontrol et.";
     public static string AlreadyTrackedEditTheExisting => English?"Already tracked. Edit the existing entry.":"Zaten kayıtlı. Mevcut kaydı düzenle.";
@@ -298,13 +298,13 @@ public static partial class Words {
     public static string PreviousSubmissionUncertain => English?"Previous submission uncertain":"Önceki gönderim belirsiz";
     public static string SendNotVerifiedCheckThe => English?"Send not verified. Check the chat first.":"Gönderim doğrulanamadı. Önce sohbeti kontrol et.";
     public static string QueueFull => English?"Queue full":"Sıra dolu";
-    public static string VendorModeComparingDifferentSlots => English?"Vendor   /   Comparing different slots together.":"Satıcı   /   Farklı slotlar birlikte karşılaştırılacak.";
+    public static string VendorModeComparingDifferentSlots => English?"Vendor   ·   Comparing different slots together.":"Satıcı   ·   Farklı slotlar birlikte karşılaştırılacak.";
     public static string History3 => English?"History   ·   ":"Geçmiş   ·   ";
     public static string Items2(object? p0) => string.Format(Words.Culture,English?"{0} items  /  ":"{0} eşya  /  ",p0);
     public static string DEMO => English?"DEMO":"ÖRNEK";
-    public static string WaitingItems(object? p0) => string.Format(Words.Culture,English?"Waiting  ·  {0} items":"Bekliyor  ·  {0} eşya",p0);
+    public static string WaitingItems(int n) => (English?"Waiting  ·  ":"Bekliyor  ·  ")+ItemCount(n);
     public static string LastRequestFailed => English?"Last request failed":"Son istek başarısız";
-    public static string NewUseArrows(object? p0) => string.Format(Words.Culture,English?"{0} new   /   Use arrows":"{0} yeni   /   Oklarla geç",p0);
+    public static string NewUseArrows(object? p0) => string.Format(Words.Culture,English?"{0} new   ·   Use the arrows":"{0} yeni   ·   Oklarla geç",p0);
     public static string TopPick2 => English?"Top pick":"İlk tercih";
     public static string Cached => English?"  ·  Cached":"  ·  Önbellek";
     public static string CharacterTotalsAreEstimated => English?"Character totals are estimated.":"Karakter toplamları tahmini.";
@@ -342,7 +342,9 @@ public static partial class Words {
     public static string GoldFirstNoClearUpgrade => English?"Gold first. No clear upgrade.":"Gold öncelikli. Belirgin bir yükseltme yok.";
     public static string High => English?"High":"Yüksek";
     public static string TryToKeep(object? p0,object? p1) => string.Format(Words.Culture,English?" Try to keep {0}% {1}.":" {0}% {1} kaybetmemeye çalış.",p0,p1);
-    public static string LookForOn(object? p0,object? p1) => string.Format(Words.Culture,English?"Look for {1} on {0}.":"{0} için {1} ara.",p0,p1);
+    public static string LookForOn(object? p0,object? p1) => string.Format(Words.Culture,English?"Look for {1} on {0}.":"{0} için {1} ara.",p0,Listed(p1+""));
+    // Names with commas between them, read as a sentence. A list that ends in "and" or "or" already is one.
+    public static string Listed(string names) => names.LastIndexOf(", ",StringComparison.Ordinal) is > 0 and var at && !new[]{" and "," or "," ve "," veya "}.Any(names[at..].Contains)?names[..at]+(English?" and ":" ve ")+names[(at+2)..]:names;
     public static string MainSkillConflictsWithPlan => English?"Main skill and goal do not match":"Ana skill ile hedef farklı";
     public static string VerifyTheMainSkillIn => English?"Your main skill and your build goal name different skills. Make them match.":"Ana skill’in ile build hedefin farklı skill’leri gösteriyor. İkisini eşleştir.";
     public static string NoActiveSkillRecorded => English?"No active skill recorded":"Aktif skill kaydı eksik";
@@ -350,16 +352,16 @@ public static partial class Words {
     public static string MainHandNotConfirmed => English?"Main Hand not confirmed":"Main Hand doğrulanmadı";
     public static string PressCtrlCOnYour => English?"Press Ctrl+C on your equipped Main Hand. Target: ":"Takılı Main Hand üzerinde Ctrl+C kullan. Hedef: ";
     public static string Needs(object? p0,object? p1,object? p2) => string.Format(Words.Culture,English?"{0} needs {1} {2}.":"{0} için {1} {2} gerekiyor.",p0,p1,p2);
-    public static string ExcludeTheItemSOwn(object? p0) => string.Format(Words.Culture,English?" Exclude the item's own {0} points.":" Eşyanın kendi {0} puanını sayma.",p0);
-    public static string VerifyTotal(object? p0,object? p1) => string.Format(Words.Culture,English?"Verify total {0}   ·   {1}":"{0} toplamını doğrula   ·   {1}",p0,p1);
+    public static string ExcludeTheItemSOwn(int n) => English?$" Do not count the {PointCount(n)} on the item itself.":$" Eşyanın kendi {n} puanını sayma.";
+    public static string VerifyTotal(object? p0,object? p1) => string.Format(Words.Culture,English?"Total {0} unconfirmed   ·   {1}":"{0} toplamını doğrula   ·   {1}",p0,p1);
     public static string UpdateTotalsInLiveBuild => English?" Update the total on the Character tab.":" Toplamı Karakter sekmesinde güncelle.";
-    public static string NeedsMorePoints(object? p0,object? p1,object? p2) => string.Format(Words.Culture,English?"{0}   ·   {1} needs {2} more points":"{0}   ·   {1} için {2} puan eksik",p0,p1,p2);
+    public static string NeedsMorePoints(object? p0,object? p1,int n) => string.Format(Words.Culture,English?n==1?"{0}   ·   {1} needs 1 more point":"{0}   ·   {1} needs {2} more points":"{0}   ·   {1} için {2} puan eksik",p0,p1,n);
     public static string CheckRingOrAmuletBonuses => English?" Check Ring or Amulet bonuses.":" Ring veya Amulet üzerindeki bonusları kontrol et.";
     public static string LowMarginSpare(object? p0,object? p1) => string.Format(Words.Culture,English?"Low {0} margin   ·   {1} spare":"{0} sınırına yakın   ·   {1} puan pay",p0,p1);
-    public static string YouCanLoseAtMost(object? p0) => string.Format(Words.Culture,English?" You can lose at most {0} points.":" Değişimde en fazla {0} puan kaybedebilirsin.",p0);
+    public static string YouCanLoseAtMost(int n) => English?$" You can lose at most {PointCount(n)}.":$" Değişimde en fazla {PointCount(n)} kaybedebilirsin.";
     public static string ResistanceTotalsEstimated => English?"Resistance totals estimated":"Resistance kaydı tahmini";
     public static string ConfirmUncappedResistanceTotalsIn => English?"Confirm your uncapped Resistances on the Character tab.":"Güncel uncapped Resistance değerlerini Karakter sekmesinde doğrula.";
-    public static string LookForMorePointsOf(object? p0,object? p1) => string.Format(Words.Culture,English?"Look for {1} more points of {0}.":"{0} için toplam {1} puan daha ara.",p0,p1);
+    public static string LookForMorePointsOf(object? p0,int n) => string.Format(Words.Culture,English?n==1?"Look for 1 more point of {0}.":"Look for {1} more points of {0}.":"{0} için toplam {1} puan daha ara.",p0,n);
     public static string ConflictsWithYourPlan => English?" conflicts with your plan":" seçili planla uyumsuz";
     public static string FindADaggerForBlade => English?"Find a Dagger for Blade of Night.":"Blade of Night için Dagger ara.";
     public static string UseABowAndQuiver => English?"Use a Bow and Quiver for Lightning Arrow.":"Lightning Arrow için Bow ve Quiver kullan.";
@@ -370,7 +372,7 @@ public static partial class Words {
     public static string FindAAboveWeaponDPS(object? p0,object? p1,object? p2) => string.Format(Words.Culture,English?"Find a {2} above {1:0.#} Weapon DPS for {0}. Compare Attack Speed and skill bonuses.":"{0} için {1:0.#} Weapon DPS üstü {2} ara. Attack Speed ve skill bonuslarını da karşılaştır.",p0,p1,p2);
     public static string LacksLifeAndElementalResistance(object? p0) => string.Format(Words.Culture,English?"{0} lacks Life and Elemental Resistance":"{0} üzerinde Life ve Elemental Resistance yok",p0);
     public static string ContributesLittle => English?"Adds little to your plan":"Planına az katkı sağlıyor";
-    public static string ContributesLittleToYourPlan(object? p0,object? p1) => string.Format(Words.Culture,English?"{0}   ·   {1} contributes little to your plan":"{0}   ·   {1} planına az katkı sağlıyor",p0,p1);
+    public static string ContributesLittleToYourPlan(object? p0,object? p1) => string.Format(Words.Culture,English?"{0}   ·   {1} adds little to your plan":"{0}   ·   {1} planına az katkı sağlıyor",p0,p1);
     public static string HeldRecord(string slot,string name) => English?$"{slot} record unreadable: {name}":$"{slot} kaydı okunamadı: {name}";
     public static string HeldRecordHelp => English?"The text is kept. Copy the equipped item again with Ctrl+C.":"Metin saklandı. Takılı eşyayı Ctrl+C ile yeniden kopyala.";
     public static string InferredGearRecords(object? p0) => string.Format(Words.Culture,English?"Inferred gear records: {0}":"{0} tahmini ekipman kaydı var",p0);
@@ -446,8 +448,8 @@ public static partial class Words {
     public static string Items3(object? p0) => string.Format(Words.Culture,English?"{0} items":"{0} eşya",p0);
     public static string CouldNotMatchReplyTo => English?"Could not match reply to item. Check the Build önerisi chat.":"Yanıtı eşyayla eşleştiremedim. Kararı Build önerisi sohbetinden oku.";
     public static string GearOnly => English?"Gear only":"Sadece ekipman";
-    public static string PointsShort => English?" points short":" puan eksik";
-    public static string Estimated => English?" estimated":" tahmin";
+    public static string PointsShort(int n) => PointCount(n)+(English?" short":" eksik");
+    public static string Estimated => English?" estimated":" tahmini";
     public static string Check => English?"Check":"Kontrol et";
     public static string None => English?"None":"Yok";
     public static string S => English?" s":" sn";
@@ -513,13 +515,11 @@ public static partial class Words {
     public static string Copy => English?"Copy":"Kopyala";
     public static string RECORDED => English?"RECORDED":"KAYITLI";
     public static string Inferred => English?"Inferred":"Tahmini";
-    public static string Manual => English?"Manual":"Manuel";
     public static string BUILDFIT => English?"Build fit":"Build uyumu";
     public static string Close => English?"Close":"Kapat";
     public static string To => English?" to ":" ile ";
     public static string STATCHANGES => English?"STAT CHANGES":"STAT FARKI";
-    public static string MarketNoPriceData => English?"Market   /   No price data":"Market   /   Fiyat bilgisi yok";
-    public static string Candidate => English?"Candidate   /   ":"Aday   /   ";
+    public static string Candidate => English?"Candidate: ":"Aday: ";
     public static string TOTALS => English?"TOTALS":"TOPLAMLAR";
     public static string Gear => English?"Gear":"Ekipman";
     public static string Character => English?"Character":"Karakter";
@@ -529,7 +529,7 @@ public static partial class Words {
     public static string MainSkill2 => English?"Main skill":"Ana skill";
     public static string Clear => English?"Clear":"Sil";
     public static string Add => English?"Add   ·   ":"Ekle   ·   ";
-    public static string FromGear => English?"From gear   /   ":"Ekipmandan   /   ";
+    public static string FromGear => English?"From gear: ":"Ekipmandan: ";
     public static string ClearWaitingItems => English?"Clear waiting items":"Bekleyenleri temizle";
     public static string ClosePanel => English?"Close panel":"Paneli kapat";
     public static string ProfileSaveFailed => English?"Profile save failed":"Profil kaydedilemedi";
@@ -548,7 +548,7 @@ public static partial class Words {
     public static string Check2 => English?"Check":"Kontrol";
     public static string Target => English?"Target: ":"Hedef: ";
     public static string NEstimatedTotals => English?"\nEstimated totals.":"\nToplamlar tahmini.";
-    public static string PointsShort2(object? p0,object? p1,object? p2) => string.Format(Words.Culture,English?"{0} {1}%   ·   {2} points short":"{0} {1}%   ·   {2} puan eksik",p0,p1,p2);
+    public static string PointsShort2(object? p0,object? p1,int? n) => string.Format(Words.Culture,"{0} {1}%   ·   ",p0,p1)+PointsShort(n??0);
     public static string CheckRequirementsWithout(object? p0) => string.Format(Words.Culture,English?" Swapping it takes away {0}, so check your requirements first.":" Değiştirirsen {0} gider, önce gereksinimlerine bak.",p0);
     public static string AmbiguousSlotForVerify(object? p0,object? p1) => string.Format(Words.Culture,English?"Ambiguous slot for {0}. Verify {1}.":"{0} için değişecek slot belirsiz. {1} seçimini doğrula.",p0,p1);
     public static string EvasionOrEnergyShield => English?"Evasion or Energy Shield":"Evasion veya Energy Shield";
@@ -569,7 +569,6 @@ public static partial class Words {
     public static string LogTrackingOff => English?"Log tracking off":"Log takibi kapalı";
     public static string WaitingForPoEClientTxt => English?"Waiting for PoE2 Client.txt":"PoE 2 Client.txt bekleniyor";
     public static string NoUniqueLevelMatchSet => English?"No unique level match. Set the character name on the Character tab.":"Level eşleşmedi. Karakter sekmesinde karakter adını kontrol et.";
-    public static string LastZone => English?"Last zone   /   ":"Son bölge   /   ";
     public static string CheckTheLevelOrLeave => English?"Check the level or leave it blank.":"Level değerini kontrol et veya boş bırak.";
     public static string CloseOverlay => English?"Close overlay":"Paneli kapat";
     public static string UseManualInspection => English?"Use manual inspection":"Manuel inceleme kullan";
@@ -604,8 +603,10 @@ public static partial class Words
     public static string MatchedClass => English ? "Class matches" : "Sınıf eşleşiyor";
     public static string UnknownClass => English ? "Class not verified" : "Sınıf doğrulanamadı";
     public static string GuideSkillCount(int matched, int count) => English ? $"Recorded primary skills: {matched}/{count}" : $"Kayıtlı ana skill: {matched}/{count}";
-    public static string LocalDelta(string slot, string worn, int unread) => (English ? $"{slot}  ·  vs {worn}" : $"{slot}  ·  {worn} ile fark") +
-        (unread == 0 ? "" : English ? $"  ·  {unread} unread effect{(unread == 1 ? "" : "s")}" : $"  ·  {unread} okunmayan etki");
+    public static string GuideSkillsMissing(IEnumerable<string> names) => (English ? "   ·   Not recorded: " : "   ·   Kayıtlı değil: ") + string.Join(", ", names);
+    public static string GuideSupports(IEnumerable<string> names) => "Support: " + string.Join(", ", names);
+    public static string LocalDelta(string slot, string worn, int unread) => WearingNow(slot, worn) +
+        (unread == 0 ? "" : English ? $"   ·   {unread} unread effect{(unread == 1 ? "" : "s")}" : $"   ·   {unread} okunmayan etki");
     public static string ManualIdle => English ? "Then paste the draft into your chat and bring the reply back here." : "Sonra taslağı sohbete yapıştırır, yanıtı buraya alırsın.";
     public static string UncertainStage => English ? "Stage unclear" : "Aşama belirsiz";
 }

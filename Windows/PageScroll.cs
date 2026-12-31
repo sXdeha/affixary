@@ -24,7 +24,7 @@ internal sealed class PageScroll : Control
     Canvas? dark, bright, ground, frame;
     // What the real page paints at the goal. The edges of its letters are a trace stronger, so it fades in at the end.
     Canvas? real;
-    int goal, at, top, side;
+    int goal, at, top, side, sheet;
     // Bars that are still filling go on while the page glides. They are not part of the pictures, every frame gets them as they are now.
     Sheet? filling;
     double length;
@@ -75,8 +75,9 @@ internal sealed class PageScroll : Control
         var room = Rectangle.Intersect(new(body.Left, 0, body.Width, page.ClientSize.Height), page.ClientRectangle);
         if (room.Width <= 0 || room.Height <= 0 || body.Height <= 0) return false;
         side = room.X - body.Left; filling = body.Filling ? body : null;
-        at = -page.AutoScrollPosition.Y; top = body.Top + at;
+        at = -page.AutoScrollPosition.Y; top = body.Top + at; sheet = body.ScaleDpi;
         body.BarsAside = filling != null;
+        PageEdge.Tint(page, plain: true);
         try
         {
             dark = new(room.Width, body.Height); bright = new(room.Width, body.Height);
@@ -131,6 +132,7 @@ internal sealed class PageScroll : Control
         {
             int line = y + place - top;
             if (line < 0 || line >= dark!.H) ground!.Row(y).CopyTo(frame.Row(y)); else Lay(frame.Row(y), ground!.Row(y), dark.Row(line), bright!.Row(line));
+            Canvas.Lerp(frame.Row(y), ground!.Row(y), PageEdge.Cover(frame.H - 1 - y, top + dark!.H - place - frame.H, sheet));
         }
         GlassBar.Of(page)?.Lean(place);
     }

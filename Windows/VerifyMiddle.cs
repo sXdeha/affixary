@@ -112,6 +112,8 @@ internal static class VerifyMiddle
                 check(over < own, $"a change of the page covers the choices too {where}: {over} {own}");
                 // The wheel moves the page, never the choices above it. Every category has them at the same place.
                 ActionButton.MotionOverride = true;
+                // The pages fit into the window as it opens, so it is made shorter and they have a way to scroll.
+                home.MinimumSize = Size.Empty; home.ClientSize = new(home.ClientSize.Width, home.ClientSize.Height * 3 / 4); Until(() => false, 350);
                 home.Go(4, fromKeyboard: true); Until(() => !MotionClock.Active, 2000);
                 Rectangle Bar() => home.RectangleToClient(home.TestRail!.RectangleToScreen(home.TestRail.Markers[0].Area));
                 var place = Bar(); var host = (PageHost)home.TestBody.Parent!; int moved = 0; string wrong = "";

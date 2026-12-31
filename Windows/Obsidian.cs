@@ -118,7 +118,6 @@ internal static class Obsidian
     public const float DurNavMs = 200f;
     public const float DurMorphMs = 155f;
     public const float DurBarMs = 900f;
-    public const float DurNoticeAccentMs = 220f;
 
     // Single proportional family, including legacy technical labels.
     static readonly HashSet<string> installed = LoadFamilies();
@@ -289,7 +288,7 @@ internal static class Obsidian
                 cand = Cell(r.Next);
             }
             string unitDelta = Item.Res.Contains(d.Key) || d.Key.EndsWith('%') ? "%" : "";
-            rows.Add(new DeltaRow(label, cur, cand, d.Delta.ToString("+0.##;−0.##;0", Words.Culture) + unitDelta, d.Delta > 0, StatCategoryColor(d.Key)));
+            rows.Add(new DeltaRow(label, cur, cand, d.Delta.ToString("+#,0.##;−#,0.##;0", Words.Culture) + unitDelta, d.Delta > 0, StatCategoryColor(d.Key)));
         }
         return rows;
     }
@@ -379,6 +378,15 @@ internal static class Obsidian
         return rows;
     }
 
+    // The numbers of a change look like every other number of the card: 1500 is 1,500 and in Turkish 1.500.
+    internal static string Spelled(string change) => AnyNumber.Replace(change, m =>
+    {
+        string n = m.Value; int at = n.IndexOfAny(['.', ',']);
+        if (at > 0 && n.Length - at == 4) n = n.Remove(at, 1);
+        return decimal.TryParse(n.Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var v)
+            ? v.ToString("#,0.##", Words.Culture) : m.Value;
+    });
+    static readonly Regex AnyNumber = new(@"\d+(?:[.,]\d+)?", RegexOptions.Compiled);
     static List<DeltaRow> ParseSide(string raw, bool positive)
     {
         var list = new List<DeltaRow>();
@@ -410,7 +418,7 @@ internal static class Obsidian
             if (delta.Length == 1) delta = Words.EffectChange(label, positive);
             // These stats exist only as percentages. A reply may leave the sign out.
             if (!delta.Contains('%') && delta.Length > 1 && AlwaysPercent.IsMatch(label)) delta += "%";
-            list.Add(new DeltaRow(label, "", "", delta, positive, StatCategoryColor(label)));
+            list.Add(new DeltaRow(label, "", "", Spelled(delta), positive, StatCategoryColor(label)));
         }
         return list;
     }

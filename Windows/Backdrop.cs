@@ -70,6 +70,17 @@ internal sealed unsafe class Canvas : IDisposable
         finally { g.ReleaseHdc(hdc); }
         if (done == 0) g.DrawImageUnscaled(Image, 0, 0);
     }
+    // The same rows as a glass: each one as thick as cover says, of 256.
+    internal Bitmap Glass(Func<int, int> cover)
+    {
+        for (int y = 0; y < H; y++)
+        {
+            uint a = (uint)Math.Clamp(cover(y), 0, 256) * 255 / 256;
+            foreach (ref uint p in Row(y))
+                p = a << 24 | ((p >> 16 & 255) * a + 127) / 255 << 16 | ((p >> 8 & 255) * a + 127) / 255 << 8 | ((p & 255) * a + 127) / 255;
+        }
+        return new(W, H, W * 4, PixelFormat.Format32bppPArgb, (IntPtr)data);
+    }
     internal Canvas Clone() { var c = new Canvas(W, H); c.CopyFrom(this); return c; }
 
     // dst moves toward src by weight / 256. Eight or sixteen pixels at a time.
@@ -315,6 +326,66 @@ internal sealed class Backdrop : IDisposable
     public void Dispose() { now?.Dispose(); old?.Dispose(); mid?.Dispose(); now = old = mid = null; }
 }
 
+// A page that goes on below its area fades into the light there, so no line is cut in half. At its end nothing is covered.
+internal static class PageEdge
+{
+    // How much of the light covers a row, of 256. The last rows before the end of the page come free one after the other.
+    internal static int Cover(int toEdge, int hidden, int dpi)
+    {
+        double reach = 30 * dpi / 96d;
+        if (hidden <= 0 || toEdge < 0 || toEdge >= reach) return 0;
+        double t = 1 - toEdge / reach;
+        return (int)Math.Round(256 * t * t * (3 - 2 * t) * Math.Min(1, hidden / reach));
+    }
+    // The last thing every control of a page paints.
+    internal static void Soften(Graphics g, Control c)
+    {
+        if (Backdrop.Flat != null) return;
+        int x = 0, y = 0;
+        for (Control? p = c; p?.Parent is { } parent; p = parent)
+        {
+            x += p.Left; y += p.Top;
+            if (parent is not PageHost area) continue;
+            if (p is Sheet page && area.Parent is Home { Light: { } light })
+                Paint(g, light, new(x, y, c.Width, c.Height), area.Location, area.ClientSize.Height, page.Bottom - area.ClientSize.Height, page.ScaleDpi);
+            return;
+        }
+    }
+    // Windows paints the fields itself, so their colors go toward the dark there. Plain gives them back for a picture of the whole page.
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextBox, Ink> fields = [];
+    sealed class Ink { internal Color Fore, Back, SetFore, SetBack; }
+    internal static void Tint(PageHost area, bool plain = false)
+    {
+        if (area.Controls.Count != 1 || area.Controls[0] is not Sheet page || area.Parent is not Home) return;
+        int height = area.ClientSize.Height, hidden = page.Bottom - height;
+        foreach (Control c in page.Controls)
+        {
+            if (c is not TextBox field) continue;
+            float cover = plain ? 0 : Cover(Math.Max(0, height - page.Top - field.Top - field.Height / 2), hidden, page.ScaleDpi) / 256f;
+            if (!fields.TryGetValue(field, out var ink)) { if (cover == 0) continue; fields.Add(field, ink = new()); }
+            // A color that somebody else has given it since is its new own color.
+            if (field.ForeColor != ink.SetFore) ink.Fore = field.ForeColor;
+            if (field.BackColor != ink.SetBack) ink.Back = field.BackColor;
+            ink.SetFore = Obsidian.Mix(ink.Fore, Obsidian.Void, cover); ink.SetBack = Obsidian.Mix(ink.Back, Obsidian.Void, cover);
+            if (field.ForeColor != ink.SetFore) field.ForeColor = ink.SetFore;
+            if (field.BackColor != ink.SetBack) field.BackColor = ink.SetBack;
+        }
+    }
+    // The part of the light over one control. Its place is told from the corner of the page area.
+    internal static void Paint(Graphics g, Backdrop light, Rectangle at, Point area, int height, int hidden, int dpi)
+    {
+        int top = Math.Max(at.Top, height - 30 * dpi / 96 - 1), end = Math.Min(at.Bottom, height);
+        if (hidden <= 0 || end <= top || at.Width <= 0 || !g.IsVisible(new Rectangle(0, top - at.Y, at.Width, end - top))) return;
+        using var veil = new Canvas(at.Width, end - top);
+        light.Fill(veil, new(area.X + at.X, area.Y + top));
+        using var glass = veil.Glass(row => Cover(height - 1 - top - row, hidden, dpi));
+        var saved = g.Save();
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor; g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+        g.DrawImage(glass, new Rectangle(0, top - at.Y, veil.W, veil.H), 0, 0, veil.W, veil.H, GraphicsUnit.Pixel);
+        g.Restore(saved);
+    }
+}
+
 // The page area. It shows the light and never erases to a flat color first.
 internal sealed class PageHost : Panel
 {
@@ -331,8 +402,9 @@ internal sealed class PageHost : Panel
     // The light stays still while the page moves over it, whoever has moved the page.
     internal PageScroll? Glide;
     internal Action? Moved;
-    protected override void OnControlAdded(ControlEventArgs e) { base.OnControlAdded(e); if (e.Control is { } c) c.LocationChanged += (_, _) => { Moved?.Invoke(); if (Glide is not { Active: true }) Invalidate(true); }; }
+    protected override void OnControlAdded(ControlEventArgs e) { base.OnControlAdded(e); if (e.Control is { } c) c.LocationChanged += (_, _) => { Moved?.Invoke(); PageEdge.Tint(this); if (Glide is not { Active: true }) Invalidate(true); }; }
     protected override void OnSizeChanged(EventArgs e) { Glide?.Stop(); base.OnSizeChanged(e); }
+    protected override void OnLayout(LayoutEventArgs e) { base.OnLayout(e); PageEdge.Tint(this); }
     // Windows brings the focused control back into view after every layout, also when the player has just scrolled away from it.
     // Only a key that moves the focus may move the page.
     protected override Point ScrollToControl(Control active)

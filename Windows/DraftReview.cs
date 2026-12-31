@@ -37,14 +37,14 @@ internal sealed class DraftReview : Form
         s.Headline(286, 0, 560, 24, (app.Service.Label + "  ·  " + Words.DraftPreview, false));
 
         selection = s.Add(new ChoiceList(Words.Draft) { Font = s.FontAt(13, false, true) }, 0, 46, 572, 30);
-        s.Well(0, 86, 572, 248, Obsidian.InkSoft, true);
+        s.TextPlate(0, 86, 572, 248);
         text = s.Add(new TextBox
         {
             ReadOnly = true, Multiline = true, WordWrap = true, ScrollBars = ScrollBars.Vertical,
             BorderStyle = BorderStyle.None, Font = s.FontAt(12, false, true),
-            BackColor = Obsidian.Recessed, ForeColor = Soft, AccessibleName = Words.DraftPreview
+            BackColor = Obsidian.Surface, ForeColor = Soft, AccessibleName = Words.DraftPreview
         }, 12, 96, 548, 228);
-        DarkScroll(text);
+        DarkScroll(Sheet.Whole(text));
         selection.SelectedIndexChanged += (_, _) =>
         {
             if (selection.SelectedIndex >= 0) text.Text = rows[selection.SelectedIndex].Prompt.ReplaceLineEndings("\r\n");

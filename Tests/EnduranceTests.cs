@@ -25,6 +25,10 @@ static class EnduranceTests {
         check(Endurance.Weakest(Endurance.For(p,swap,"Ring L")) is {Name:"Fire",Text:"≈4,000 → 3,430"},"the weakest element after the swap is named");
         check(Endurance.Weakest(Endurance.For(p,Make("Rings","+45 to maximum Life\n+20% to Fire Resistance"),"Ring L"))==null,"a change within the error is not shown");
         check(Near(Of(Make("Rings","+40 to maximum Life\n+20% to Fire Resistance\n+30 to Strength\n+30% to Cold Resistance"),"Cold res").After,2060/.25),"30 Strength are 60 Life, and the cap holds");
+        // The details call an element the weakest only when it was that before and clearly stays it.
+        check(Endurance.Still([new("Fire res",3750,6000),new("Cold res",5000,5000),new("Lightning res",3570,3570),new("Chaos res",2000,2000)]) is {Name:"Lightning"},"the element that was the weakest and stays it is named");
+        check(Endurance.Still([new("Fire res",8160,8320),new("Cold res",8160,8320),new("Lightning res",4250,8320)])==null,"an element that another one only catches up with is not the weakest");
+        check(Endurance.Still([new("Fire res",3000,6000),new("Cold res",5000,5000),new("Lightning res",3570,3570)])==null,"nor is it still the weakest when another one was weaker before");
         p.Totals["Fire res"]=90;
         check(Near(Of(Make("Rings","+40 to maximum Life\n+10% to Fire Resistance\n+30% to Cold Resistance"),"Fire res").After,2000/.25),"Resistance above the cap does not count");
         check(Near(Of(Make("Rings","+40 to maximum Life\n+20% to Fire Resistance\n+2% to Maximum Fire Resistance\n+30% to Cold Resistance"),"Fire res").After,2000/.23),"a higher maximum counts");

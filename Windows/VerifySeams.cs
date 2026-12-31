@@ -27,7 +27,7 @@ internal static class VerifySeams
     {
         var at = home.PointToClient(sheet.PointToScreen(Point.Empty));
         using var bare = new Canvas(sheet.Width, sheet.Height); home.Light.Fill(bare, at);
-        using (var g = Graphics.FromImage(bare.Image)) sheet.PaintPart(g, Point.Empty, new(Point.Empty, sheet.Size), true);
+        using (var g = Graphics.FromImage(bare.Image)) { sheet.PaintPart(g, Point.Empty, new(Point.Empty, sheet.Size), true); PageEdge.Soften(g, sheet); }
         using var full = bare.Clone(); full.Print(sheet, Point.Empty);
         var bad = new List<string>();
         foreach (Control c in over)

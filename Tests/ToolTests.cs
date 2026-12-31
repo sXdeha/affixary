@@ -161,5 +161,15 @@ static class ToolTests {
         var bow=Hero(75,75,75);bow.Record("Main I",Reader.Parse("Item Class: Bows\nRarity: Normal\nCrude Bow\n--------\nPhysical Damage: 1-2\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.20\n--------\nItem Level: 3"));
         check(Lights(Of(bow),"Warden Bow") && Lights(Of(bow),"Shortbow") && !Lights(Of(bow),"Crossbow"),"a weak bow asks for a bow, not a crossbow");
         check(VendorSearch.For(new Profile{PlanPending=true},BuildHealth.Analyze(new Profile()))==null,"no goal, no search");
+        bool english=Words.English;
+        foreach(string lang in new[]{"en","tr"}){
+            Words.Apply(new State{UiLanguage=lang});bool en=lang=="en";
+            check(Words.LookForOn("Amulet","Skill Level, Attributes, Fire Resistance")==(en?"Look for Skill Level, Attributes and Fire Resistance on Amulet.":"Amulet için Skill Level, Attributes ve Fire Resistance ara."),"a list of stats reads like a sentence "+lang);
+            check(Words.ItemCount(1)==(en?"1 item":"1 eşya") && Words.ItemCount(3)==(en?"3 items":"3 eşya") && Words.ItemsQueued(1)==(en?"1 item queued":"1 eşya sırada") &&
+                Words.PointsShort(1)==(en?"1 point short":"1 puan eksik") && Words.PointsShort(13)==(en?"13 points short":"13 puan eksik"),"one of a thing is not written as many "+lang);
+            string ready=en?"Movement Speed, Life and Fire Resistance":"Movement Speed, Life ve Fire Resistance";
+            check(Words.Listed("Life")=="Life" && Words.Listed(ready)==ready && Words.NeedsText("Level 58, 112 Dex")==(en?"Requires Level 58, 112 Dex":"Level 58, 112 Dex gerekir"),"the level of a gem and the level it needs are told apart "+lang);
+        }
+        Words.Apply(new State{UiLanguage=english?"en":"tr"});
     }
 }

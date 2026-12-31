@@ -39,7 +39,7 @@ internal sealed partial class Session {
         if(rows.Length==0 || rows.Any(r=>r.Unreadable)){Failure(Words.ReplyMismatch);return;}
         Run?.Complete(group,rows);
         LastResult=Words.Completed;
-        LastSuccess=TimeNow()+"   ·   "+rows[0].Source+"   ·   "+rows.Length+Words.Items;
+        LastSuccess=TimeNow()+"   ·   "+rows[0].Source+"   ·   "+Words.ItemCount(rows.Length);
         if(Window?.Page==9)Window.RefreshPage();
     }
     void InspectClassic(Item candidate){

@@ -193,10 +193,8 @@ internal sealed partial class Sheet
             g.Restore(state);
         });
     }
-    internal void Well(int x, int y, int w, int h, Color? accentLeft = null, bool hairlineBorder = true)
-    {
-        Later(g => { var saved = g.Save(); g.SmoothingMode = SmoothingMode.AntiAlias; Orb.Pane(g, new RectangleF(Pad + Px(x) + .5f, Px(y) + .5f, Px(w) - 1, Px(h) - 1), Px(14), ScaleDpi / 96f); g.Restore(saved); });
-    }
+    // What a field of text stands on. It has one even color, so the field on it has no edge of its own.
+    internal void TextPlate(int x, int y, int w, int h) => RoundedSurface(x, y, w, h, Obsidian.Surface, Obsidian.Hairline);
 
     // Signature LensCore vector emblem painted directly on Sheet
     internal void LensCoreAt(int x, int y, int size, LensState state, float phase = 0f)
@@ -254,7 +252,7 @@ internal sealed partial class Sheet
                 Txt(row.Current == "" ? "—" : row.Current, x + cStat, curY + textY, cCur, 14, row.Current == "?" ? Dim : Muted, false, 22, true, true);
                 Txt(row.Candidate == "" ? "—" : row.Candidate, x + cStat + cCur, curY + textY, cCand, 14, White, false, 22, true, true);
                 Color dInk = row.Positive == true ? Good : row.Positive == false ? Bad : Dim;
-                Txt(row.Delta, x + cStat + cCur + cCand, curY + textY, cDelta, 15, dInk, true, 22, true, true);
+                Txt(row.Delta, x + cStat + cCur + cCand, curY + textY, cDelta, 15, dInk, true, 22, true, true, foot: Foot(14, 22));
                 curY += rowH;
                 Rect(x, curY, w, 1, rIdx == rows.Count - 1 ? Hairline : Obsidian.RowDivider);
             }
@@ -269,7 +267,7 @@ internal sealed partial class Sheet
                 StatMark(row.Label, x, curY + 7);
                 Txt(Obsidian.Neat(row.Label), x + 26, curY + 4, cStat - 26, 14, Soft, false, 22);
                 Color dInk = row.Positive == true ? Good : row.Positive == false ? Bad : Dim;
-                Txt(row.Delta, x + w - cDelta, curY + 3, cDelta, 15, dInk, true, 22, true, true);
+                Txt(row.Delta, x + w - cDelta, curY + 4, cDelta, 15, dInk, true, 22, true, true, foot: Foot(14, 22));
                 curY += 32;
                 if (rIdx < rows.Count - 1) Rect(x, curY, w, 1, Obsidian.RowDivider);
             }
@@ -278,6 +276,7 @@ internal sealed partial class Sheet
     }
     #if VERIFY_UI
     internal readonly List<string> Painted = [];
+    internal readonly List<Rectangle> Frames = [];
     #endif
     // A short sum of what the page says and of the controls on it. Two pages with the same sum look the same.
     internal int Sum { get; private set; }

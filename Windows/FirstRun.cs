@@ -76,13 +76,13 @@ internal sealed class FirstRun : Form
             s.Label(label, x, y, width);
             var button = s.Button(options[index] + "   ▾", x, y + 22, width, () => { }, "", 30);
             button.AccessibleName = label + "   " + options[index];
-            button.Click += (_, _) => Home.Choose(id => { set(id); button.Text = options[id] + "   ▾"; button.AccessibleName = label + "   " + options[id]; }, options, button);
+            button.Click += (_, _) => Home.Choose(id => { set(id); index = id; button.Text = options[id] + "   ▾"; button.AccessibleName = label + "   " + options[id]; }, options, button, current: index);
         }
 
         var goal = s.Field(Words.BuildGoal, customPlan == "" ? Profile.Plans[plan] : customPlan, 202, 124, 276, 80);
         goal.TextChanged += (_, _) => customPlan = goal.Text;
         var presetBtn = s.Button((Words.English ? "Presets" : "Şablon") + "  ▾", 488, 146, 96, () => { }, "", 30);
-        presetBtn.Click += (_, _) => Home.Choose(id => { plan = id; customPlan = Profile.Plans[id]; goal.Text = customPlan; }, Profile.Plans, presetBtn);
+        presetBtn.Click += (_, _) => Home.Choose(id => { plan = id; customPlan = Profile.Plans[id]; goal.Text = customPlan; }, Profile.Plans, presetBtn, current: Array.IndexOf(Profile.Plans, goal.Text.Trim()));
 
         Pick(Words.PanelPosition, 0, 192, 190, Words.Anchors, position, id => position = id);
         Pick(Words.ReplyLocale, 202, 192, 180, Words.Languages, state.ReplyLanguage == "en" ? 0 : 1, id => state.ReplyLanguage = id == 0 ? "en" : "tr");

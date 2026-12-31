@@ -15,7 +15,7 @@ public static partial class Words {
     public static string ProfileMoreHint(int filled)=>(English?"Attributes, defences, Act, League and notes":"Attribute, savunma, Act, League ve notlar")+
         (filled==0?"":English?"   ·   "+filled+" filled":"   ·   "+filled+" alan dolu");
     public static string ResistanceForm=>English?"Resistance   ·   uncapped, with equipped gear":"Resistance   ·   uncapped, takılı ekipman dahil";
-    public static string MissingRecords=>English?"Also missing   ·   ":"Diğer eksik kayıtlar   ·   ";
+    public static string MissingRecords=>English?"Also check   ·   ":"Bunlara da bak   ·   ";
     public static string SlotTargets=>English?"What to look for in empty slots":"Kayıtsız slotlarda aranacaklar";
     public static string ChooseModel=>English?"Choose a model":"Model seç";
     public static string ConfirmModel=>English?"Use this model":"Bu modeli kullan";
@@ -43,7 +43,7 @@ public static partial class Words {
     public static (string Text,bool Accent)[] NextUp(string slot)=>English?[("Next up: ",false),(slot,true)]:[("Sırada ",false),(slot,true),(" var",false)];
     public static string LookAt(string slot){
         string key=slot.StartsWith("Main")?"Main":slot.StartsWith("Off")?"Off":slot.StartsWith("Ring")?"Ring":slot;
-        return English?key switch{"Main"=>"See weapon","Off"=>"See off hand",_=>"See "+key.ToLowerInvariant()}:
+        return English?key switch{"Main"=>"See weapon","Off"=>"See Off Hand",_=>"See "+key}:
             "Bu slota bak";
     }
     public static (string Text,bool Accent)[] GearFine=>English?[("Your gear has ",false),("no urgent gap",true)]:[("Ekipmanında ",false),("acil bir açık",true),(" yok",false)];
@@ -57,6 +57,7 @@ public static partial class Words {
     public static string AutoSend=>English?"Auto-send":"Oto. gönder";
     public static string AutoSendState(bool on)=>AutoSend+" "+(on?On:Off);
     public static string LastVerdict(string name,string verdict)=>(English?"Last check: ":"Son karar: ")+name+", "+verdict;
+    public static string NeedsText(string needs)=>English?"Requires "+needs:needs+" gerekir";
     public static string NeedsLevel(int level)=>English?"Requires Level "+level:"Level "+level+" gerekir";
     public static string LevelSet(int level,string set)=>(level>0?"Level "+level+", ":"")+"Set "+set;
     public static string CopySlotTitle(string slot)=>English?$"{slot} not recorded yet":$"{slot} henüz kayıtlı değil";

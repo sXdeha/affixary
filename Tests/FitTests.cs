@@ -68,7 +68,7 @@ static class FitTests {
         // A weapon the skills cannot be used with.
         var staff=Hero("Quarterstaves",null,"Ice Strike","Tempest Bell","Herald of Ice");
         var spear=Make("Spears","50% increased Physical Damage","Pike","Physical Damage: 150-290\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.60","Rare");
-        check(SlotChoice.Obstacle(staff,spear,"Main I")=="Ice Strike, Tempest Bell only work with a Quarterstaff.","the reason names the skills: "+SlotChoice.Obstacle(staff,spear,"Main I"));
+        check(SlotChoice.Obstacle(staff,spear,"Main I")=="Ice Strike and Tempest Bell only work with a Quarterstaff.","the reason names the skills: "+SlotChoice.Obstacle(staff,spear,"Main I"));
         check(SlotChoice.Obstacle(staff,Make("Quarterstaves","50% increased Physical Damage","Pole","Physical Damage: 150-290\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.60","Rare"),"Main I")=="","another weapon of the kind is fine");
         staff.Gear["Main II"]=Make("Quarterstaves","+10 to maximum Mana","Spare","Physical Damage: 50-90\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.20","Rare").Raw;
         check(Fit.Stops(staff,spear,"Main I").Length==0,"the other weapon set can still use them");

@@ -134,6 +134,21 @@ internal static class VerifyPolish {
         string error=Path.Combine(at,"error.txt");check(!File.Exists(error),"every page can be drawn: "+(File.Exists(error)?File.ReadAllText(error):""));
         var cuts=File.ReadAllLines(Path.Combine(at,"cuts.txt"));
         check(cuts.Length==0,"every text fits where it stands: "+string.Join(" / ",cuts));
+        // Texts of one line stand on one height, and a page scrolls only when it has more to say than the window can hold.
+        // The numbers in the bars are drawn from their own corner, so they are not on the line of the tabs.
+        static string[] Uneven(IEnumerable<string> lines)=>[..lines.Where(l=>!l.EndsWith("|  Character") && !l.EndsWith("|  Karakter"))];
+        static string[] Rolling(IEnumerable<string> lines)=>[..lines.Where(l=>l.Contains("  |  scrolls ") && !new[]{"skills","guide","gaps"}.Any(l.Contains) &&
+            !((l.Contains("compact") || l.Contains("small")) && l.Contains("set2")))];
+        var steps=Uneven(File.ReadAllLines(Path.Combine(at,"steps.txt")));
+        check(steps.Length==0,"texts of one line stand on one height: "+string.Join(" / ",steps));
+        var rolls=Rolling(File.ReadAllLines(Path.Combine(at,"edges.txt")));
+        check(rolls.Length==0,"a page that has room for its lines does not scroll: "+string.Join(" / ",rolls));
+        // The same at every size Windows offers.
+        string scaled=Path.Combine(folder,"scaled");Showcase.Pages(scaled,"en");
+        error=Path.Combine(scaled,"error.txt");check(!File.Exists(error),"every page can be drawn in every size of Windows: "+(File.Exists(error)?File.ReadAllText(error):""));
+        if(File.Exists(error))return;
+        var fit=File.ReadAllLines(Path.Combine(scaled,"fit.txt"));var off=Rolling(fit).Concat(Uneven(fit.Where(l=>!l.Contains("  |  scrolls ")))).ToArray();
+        check(off.Length==0,"every page fits and stands even in every size of Windows: "+string.Join(" / ",off));
     }
     static void Filled(string folder,Action<bool,string> check){
         var old=ActionButton.MotionOverride;ActionButton.MotionOverride=true;
@@ -235,6 +250,19 @@ internal static class VerifyPolish {
                 wait.Display();Until(()=>false,350);
                 var seen=new HashSet<float>();Until(()=>{seen.Add(wait.TracePhase);return false;},500);
                 check(seen.Count>=20,"the light of a running request moves with every frame");
+                // The gold mark breathes, and nothing outside the part that is drawn again has to change for it.
+                var tools=wait.Dismiss!;
+                Bitmap Look(Func<float,bool> when){
+                    Until(()=>when(wait.TracePhase),3000);
+                    var shot=new Bitmap(tools.Width,tools.Height);using var g=Graphics.FromImage(shot);tools.RenderTools(g);return shot;
+                }
+                using(var bright=Look(p=>p is >.2f and <.3f))using(var calm=Look(p=>p is >.7f and <.8f)){
+                    int more=0,outside=0;
+                    // The orb in the middle turns by itself, so only the side of the mark is compared.
+                    for(int y=0;y<bright.Height;y++)for(int x=0;x<bright.Width/4;x++)if(bright.GetPixel(x,y)!=calm.GetPixel(x,y)){if(tools.Lens.Contains(x,y))more++;else outside++;}
+                    check(more>100 && outside==0,$"the mark breathes while an answer is on its way {more} {outside}");
+                    bright.Save(Path.Combine(folder,"wait-bright.png"));calm.Save(Path.Combine(folder,"wait-calm.png"));
+                }
                 wait.DismissPanel();
                 check(Until(()=>wait.IsDisposed || !wait.Visible,2000) && Until(()=>!MotionClock.Active,1000),"the clock rests when the request panel has closed");
             }
@@ -455,11 +483,25 @@ internal static class VerifyPolish {
                 int high=TextRenderer.MeasureText(Words.ApiCost(provider.Id)+Words.SendsAfterSaving,font,new Size(532*dpi/96,int.MaxValue),TextFormatFlags.WordBreak).Height;
                 check(high<=56*dpi/96+1,$"the note about sending fits the key window, {provider.Id} {lang} {dpi}");
             }
+            bool en=lang=="en";
+            check(Obsidian.Spelled("+1500")==(en?"+1,500":"+1.500") && Obsidian.Spelled("+15%")=="+15%" && Obsidian.Spelled("12.5")==(en?"12.5":"12,5"),"a large number is written the same on every card "+lang);
             check(!Theme.Caption(Reader.Parse(Gear)).Contains("iLvl",StringComparison.OrdinalIgnoreCase) &&
                 Theme.Caption(Reader.Parse(Gear.Replace("Leather Boots\n--------","Leather Boots\n--------\nRequirements:\nLevel: 45\n--------"))).Contains(Words.NeedsLevel(45)),"an item shows the level it needs, not its item level "+lang);
         }
         using var many=Home.BuildMenu(_=>{},Enumerable.Range(0,200).Select(i=>"Line "+i),96);
         check(many.GetPreferredSize(Size.Empty).Height>0 && many.Items.Count==200,"a menu longer than the screen keeps the layout that scrolls");
+        // The line that is chosen now is marked, and nothing else in the list looks different.
+        static Bitmap Shown(int current){
+            using var menu=Home.BuildMenu(_=>{},["First goal","Second goal","Third goal"],96,current:current);
+            menu.PerformLayout();_=menu.Handle;menu.Size=menu.GetPreferredSize(Size.Empty);menu.PerformLayout();
+            var shot=new Bitmap(menu.Width,menu.Height);menu.DrawToBitmap(shot,new(Point.Empty,menu.Size));return shot;
+        }
+        using(var plain=Shown(-1))using(var chosen=Shown(1)){
+            int third=plain.Height/3;
+            int[] rows=[..Enumerable.Range(0,plain.Height).Where(y=>Enumerable.Range(0,plain.Width).Any(x=>plain.GetPixel(x,y)!=chosen.GetPixel(x,y)))];
+            check(rows.Length>0 && rows[0]>=third-4 && rows[^1]<=third*2+4,"a list marks the line that is chosen now and leaves the others alone");
+        }
+        check(new LensCue(17,"Hold · 12 more Int",Color.White) is {Word:"Hold",Missing:"12 more Int"} && new LensCue(1,"Equip · now",Color.White) is {Word:"Equip · now",Missing:""},"the orb says the verdict alone, what is missing stands below it");
     }
     // Sending turns itself on as soon as everything is set up. Only the switch turns it off for good.
     static void Sending(string folder,Action<bool,string> check){

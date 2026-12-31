@@ -71,7 +71,7 @@ internal sealed class ApiSetup : Form
         string Secret() => entered == "" ? priorKey : entered;
         var fetch = s.Button(Words.LoadModels, 366, y + 68, 166, () => { }, "", 30);
 
-        s.Label(Words.ChooseModel, 0, y + 116, 520);
+        s.FieldName(Words.ChooseModel, 0, y + 116, 520);
         var pick = s.Add(new ChoiceList(Words.ChooseModel) { Font = s.FontAt(13, false, true) }, 0, y + 138, 532, 30);
 
         var use = s.Button(Words.ConfirmModel, 339, y + 250, 193, () =>

@@ -57,7 +57,8 @@ internal sealed partial class Home
     LootReply? expandedReason, expandedStats;
     int DecisionPane()
     {
-        int count = app.Replies.Count, w = W, room = Room;
+        // With more than one answer the first line shares its height with the arrows on the right.
+        int count = app.Replies.Count, lead = count > 1 ? 4 : 0, w = W, room = Room - lead * 5 / 4;
         replyIndex = Math.Clamp(replyIndex, 0, count - 1);
         var r = app.Replies[replyIndex];
         unseen = News(r);
@@ -120,6 +121,7 @@ internal sealed partial class Home
         bool explainable = app.Explainable(r), ownReason = !explainable && guarded && !choice && r.Reason.Length > 0;
         bool openReason = ownReason && ReferenceEquals(expandedReason, r);
         if (openReason) note = r.Reason;
+        if (cue.Missing != "") lines.Insert(0, (cue.Missing + ".", 15, White));
         lines.RemoveAll(l => string.IsNullOrWhiteSpace(l.Text));
 
         int cx = x + (w - x) / 2, wide = w - x, text = Math.Min(wide - 40, 640);
@@ -135,17 +137,18 @@ internal sealed partial class Home
         int fixedH = 24 + 38 + (shop ? 26 : 0) + textH + (rows.Count > 0 ? 70 : 0) + (stands ? 30 : 0) + (weak ? 30 : 0) + (explainable ? 50 : 0) + 38;
         // The verdict takes what the other parts leave, within reason.
         int most = shop ? 72 : 104, tallest = Math.Clamp((int)((room - fixedH) / 1.16), 44, most);
-        var (size, high) = body.FitWord(cue.Text, Math.Min(wide - 24, 780), note != "" || all ? Math.Min(tallest, 64) : tallest, 24);
+        var (size, high) = body.FitWord(cue.Word, Math.Min(wide - 24, 780), note != "" || all ? Math.Min(tallest, 64) : tallest, 24);
         int height = fixedH + high, y = all ? 0 : Math.Max(0, (room - height) * 45 / 100);
-        var orb = body.PlanOrb(cue.Text, cue.Id, signal, slot, Math.Min(4, rows.Count), wide, all ? 0 : room, fixedH, rows.Count > 0 ? 70 : 0);
+        var orb = body.PlanOrb(cue.Word, cue.Id, signal, slot, Math.Min(4, rows.Count), wide, all ? 0 : room, fixedH, rows.Count > 0 ? 70 : 0);
         if (orb is { } plan) { height = plan.Whole; y = all ? 0 : Math.Max(0, (room - height) * 45 / 100); }
 
+        y += lead;
         if (count > 1)
         {
             void Step(int n) { pendingStageKind = StageTransitionKind.ItemTurn; pendingStageDir = n >= 0 ? 1 : -1; replyIndex = (replyIndex + n + count) % count; RefreshPage(); }
-            body.Button("‹", w - 116, 0, 32, () => Step(-1), "quiet", 32).Font = body.FontAt(21);
-            body.Center($"{replyIndex + 1} / {count}", w - 84, 0, 52, 32, 13, Soft);
-            body.Button("›", w - 32, 0, 32, () => Step(1), "quiet", 32).Font = body.FontAt(21);
+            body.Button("‹", w - 116, 0, 32, () => Step(-1), "quiet", 32);
+            body.Center($"{replyIndex + 1} / {count}", w - 84, lead, 52, 24, 15, Soft);
+            body.Button("›", w - 32, 0, 32, () => Step(1), "quiet", 32);
             if (y < 30) y = Math.Max(y, height + 30 <= room ? 30 : y);
         }
         int side = count > 1 && y < 34 ? 236 : 40;
@@ -154,7 +157,7 @@ internal sealed partial class Home
         body.CenterItem((r.TopPick ? Words.TopPick : "") + r.Name, cx, y, wide - (y < 34 && count > 1 ? 236 : 40), shop ? 23 : 27, 36, candidate); y += 38;
         if (shop) { body.Center(r.PriceLabel, x, y - 2, wide, 24, 15, string.IsNullOrWhiteSpace(r.Price) ? Warn : White, true); y += 26; }
         if (orb is { } put) y = body.OrbVerdict(put, cx, y, Cells(rows.Take(4)));
-        else { body.Mark(y, .88f); body.Word(cue.Text, cx, y, size, signal, wide - 8); y += high; }
+        else { body.Mark(y, .88f); body.Word(cue.Word, cx, y, size, signal, wide - 8); y += high; }
         body.Mark(y);
         foreach (var l in lines) y = body.CenterText(l.Text, cx, y, text, l.Size, l.Ink, names) + 6;
         if (rows.Count > 0 && orb is not { Flanks: true })

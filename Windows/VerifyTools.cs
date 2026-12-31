@@ -38,6 +38,11 @@ internal static class VerifyTools {
             check(button.Kind=="primary" && home.TestBody.Controls.OfType<ActionButton>().Count(b=>b.Kind=="primary")==1,"the gaps page has one main button "+lang);
             var want=VendorSearch.For(app.P,BuildHealth.Analyze(app.P))!;
             check(home.TestBody.Painted.Contains(Words.SearchWants(want.Wants)),"it says what will light up "+lang);
+            var health=BuildHealth.Analyze(app.P);
+            string[] told=[..health.Report.Priorities.Select(row=>health.Guidance(app.P,row).Why),..health.Report.Defences.Where(r=>r.Missing>0).Select(r=>Words.PointsShort2(ChatDraft.StatName(r.Name),r.Total,r.Missing))];
+            var twice=health.Findings.Where(f=>f.Score>=Finding.Problem && told.Contains(f.Summary)).ToArray();
+            check(twice.Length>0 && !twice.Any(f=>home.TestBody.Painted.Contains(f.Summary)),$"the bars and the slots tell their problem once {lang} {twice.Length}");
+            check(health.Target=="" || home.TestBody.Painted.Count(t=>t.Contains(health.Target))==1,"the next target is told once, not again in the list "+lang);
             button.Exercise();
             check(home.TestCopied==want.Text && home.TestBody.Painted.Contains(Words.SearchCopied),"a press copies the search and says where to paste it "+lang);
             home.RefreshPage();
@@ -50,6 +55,10 @@ internal static class VerifyTools {
         app.S.CompactView=false;
     }
     static void Decision(string folder,Session app,Action<bool,string> check,string lang,LootReply take,LootReply leave){
+        foreach(bool cached in new[]{false,true})using(var pop=new Popup(app,null,"GPT  /  ",[take with{Cached=cached,Milliseconds=1200}]){TestOffscreen=true}){
+            pop.TestPicture(96).Dispose();if(!pop.Expanded)pop.ToggleDetails();pop.TestPicture(96).Dispose();
+            check(pop.TestPainted.Any(t=>t.Contains((take with{Milliseconds=1200}).Timing))!=cached,$"only an answer that was waited for shows its time {lang} {cached}");
+        }
         foreach(var (card,name) in new[]{(take,"take"),(leave,"leave")}){
             foreach(bool open in new[]{false,true}){
                 using var pop=new Popup(app,null,"GPT  /  ",[card]){TestOffscreen=true};

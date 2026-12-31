@@ -26,7 +26,7 @@ internal static class Theme
     public static string[] Pages => Words.Nav;
     public static readonly string[] Glyph = ["\uE80F", "\uE8F1", "\uE721", "\uE77B", "\uE713", "\uE9D2", "\uE7B8", "\uE9F9", "\uE81C", "\uE823", "\uE9D9"];
     public static readonly string[] Positions = ["Near pointer", "Top right", "Top left", "Bottom right", "Bottom left"];
-    public static string F(double? v) => v?.ToString("0.#", Words.Culture) ?? "—";
+    public static string F(double? v) => v?.ToString("#,0.#", Words.Culture) ?? "—";
     public static string Caption(Item i) => i.Rarity + "   ·   " + i.Kind + (i.Level > 0 ? "   ·   " + Words.NeedsLevel(i.Level) : "");
     public static Color LootInk(Advice a) => a.Action switch { "EQUIP" => Good, "STASH" or "REVIEW" or "IDENTIFY" => Warn, _ => White };
     public static Color Status(Result r) => r.Verdict == "EQUIP" ? Good : r.Verdict is "KEEP" or "CHECK" ? Warn : White;
@@ -88,9 +88,39 @@ internal static class Theme
         if (Obsidian.Booked && font.Height > rect.Height && rect.Height > 0) { int more = (font.Height - rect.Height + 1) / 2; rect = new(rect.X, rect.Y - more, rect.Width, rect.Height + 2 * more); }
         #if VERIFY_UI
         Cut(text, font, rect, false);
+        if (Stood != null)
+        {
+            int wide = Math.Min(rect.Width, TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width);
+            Log(g, text, font, right ? rect.Right - wide : center ? rect.X + (rect.Width - wide) / 2 : rect.X, wide, rect.Y + (rect.Height - Stand(font).High) / 2);
+        }
         #endif
         TextRenderer.DrawText(g, text, font, rect, color, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis |
             TextFormatFlags.VerticalCenter | TextFormatFlags.PreserveGraphicsTranslateTransform | (right ? TextFormatFlags.Right : center ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left));
+    }
+    // How high a line of this font is and how far below its upper end the letters stand.
+    static readonly Dictionary<(string, float, FontStyle), (int High, int Foot)> feet = [];
+    internal static (int High, int Foot) Stand(Font font)
+    {
+        var key = (font.Name, font.Size, font.Style);
+        lock (feet)
+        {
+            if (feet.TryGetValue(key, out var known)) return known;
+            const TextFormatFlags plain = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+            var size = TextRenderer.MeasureText("H", font, Size.Empty, plain);
+            using var shot = new Bitmap(size.Width + 8, size.Height + 8, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+            using (var on = Graphics.FromImage(shot)) { on.Clear(Color.Black); TextRenderer.DrawText(on, "H", font, new Point(4, 4), Color.White, plain); }
+            int foot = 0;
+            for (int y = 0; y < shot.Height; y++) for (int x = 0; x < shot.Width; x++) if (shot.GetPixel(x, y).G > 90) foot = y + 1 - 4;
+            return feet[key] = (size.Height, foot);
+        }
+    }
+    // How far below the top of its box a text stands. Without a height it starts at the top, as a paragraph does.
+    internal static int Foot(Font font, int height = 0)
+    {
+        var (high, foot) = Stand(font);
+        if (height <= 0) return foot;
+        int more = Obsidian.Booked && font.Height > height ? (font.Height - height + 1) / 2 : 0;
+        return (height + 2 * more - high) / 2 - more + foot;
     }
     // A short sign made of letters, such as the name of a key. A font leaves more room above its letters than below them,
     // here the letters themselves stand in the middle.
@@ -115,6 +145,15 @@ internal static class Theme
         TextRenderer.DrawText(g, text, font, new Point(Half(rect.X * 2 + rect.Width - ink.X), Half(rect.Y * 2 + rect.Height - ink.Y)), color, plain);
     }
     #if VERIFY_UI
+    // Every text with its ends and the height its letters stand on. Texts of one line stand on the same height.
+    internal sealed record Placed(Graphics On, string Text, int Left, int Right, int Foot, int High);
+    internal static List<Placed>? Stood;
+    internal static void Log(Graphics g, string text, Font font, int x, int wide, int top)
+    {
+        if (Stood == null || string.IsNullOrWhiteSpace(text)) return;
+        using var place = g.Transform; int left = x + (int)place.OffsetX, foot = top + Stand(font).Foot + (int)place.OffsetY;
+        lock (Stood) Stood.Add(new(g, text, left, left + wide, foot, Stand(font).High));
+    }
     // Every text that did not fit where it was drawn. Names of items may be long, a sentence of the application may not be cut.
     internal static HashSet<string>? Cuts;
     internal static void Cut(string text, Font font, Rectangle rect, bool wraps)
@@ -146,6 +185,13 @@ internal static class Theme
         path.CloseFigure();
         return path;
     }
+    // The mark of the keyboard. It is only drawn while the player moves with the keys.
+    #if VERIFY_UI
+    internal static Control? Ringed;
+    internal static bool Ring(Control c, bool cues) => c.Focused && cues || c == Ringed;
+    #else
+    internal static bool Ring(Control c, bool cues) => c.Focused && cues;
+    #endif
     // One switch for the whole application: a round white knob that slides, and stretches while it is held.
     internal static void PaintSwitch(Graphics g, RectangleF r, float on, float held, float hover, bool enabled, bool focus)
     {
@@ -175,8 +221,11 @@ internal static class Theme
 internal sealed class EdgeLabel : Label
 {
     protected override void OnPaintBackground(PaintEventArgs e) => Backdrop.Under(e.Graphics, this, Parent?.BackColor ?? BackColor);
-    protected override void OnPaint(PaintEventArgs e) =>
+    protected override void OnPaint(PaintEventArgs e)
+    {
         Theme.Draw(e.Graphics, Text, Font, ClientRectangle, ForeColor, TextAlign == ContentAlignment.MiddleRight, TextAlign == ContentAlignment.MiddleCenter);
+        PageEdge.Soften(e.Graphics, this);
+    }
 }
 
 internal class ActionButton : Button
@@ -415,6 +464,7 @@ internal class ActionButton : Button
         int D(int n) => (int)Math.Round(n * u);
         float near = Math.Max(light, pressAmt);
         if (near > .01f || focus) Orb.Plate(g, new(0, 0, Width - 1, Height - 1), D(14), u, light * .6f, pressAmt, focus ? 1 : near);
+        if (focus) Orb.Ring(g, new(0, 0, Width - 1, Height - 1), D(14), u);
         int x = D(10), art = D(36), text = x + (Symbol == "" && Entry.Cue.Id == 0 ? 0 : D(52)), end = Width - D(30);
         if (Symbol != "") FocusArt.Slot(g, new Rectangle(x, (Height - art) / 2, art, art), Symbol);
         else Entry.Cue.Draw(g, x + art / 2f, Height / 2f, u, 1);
@@ -434,13 +484,19 @@ internal class ActionButton : Button
             from += wide + D(14);
         }
         Draw(g, Entry.Verdict, strong, new(end - side, top, side, line), OfferColor, true);
-        Draw(g, Entry.When, small, new(end - side, low, side, D(20)), Obsidian.InkMuted, true);
+        Draw(g, Entry.When, small, new(end - side, low + Foot(plain, D(20)) - Foot(small, D(20)), side, D(20)), Obsidian.InkMuted, true);
         // The way in stands at the end of the line and leans forward under the pointer.
-        float cx = end + D(14) + 2.5f * u * near, cy = Height / 2f, r = 4.5f * u;
-        using var pen = new Pen(Mix(Obsidian.InkGhost, Gold, near), 1.6f * u) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
-        g.DrawLines(pen, [new PointF(cx - r / 2, cy - r), new PointF(cx + r / 2, cy), new PointF(cx - r / 2, cy + r)]);
+        Way(g, end + D(14) + 2.5f * u * near, Height / 2f, u, Mix(Obsidian.InkGhost, Gold, near), 1);
     }
-    protected override void OnPaint(PaintEventArgs e)
+    // A small open arrow, to the right or to the left.
+    static void Way(Graphics g, float cx, float cy, float u, Color ink, int side)
+    {
+        float r = 4.5f * u;
+        using var pen = new Pen(ink, 1.6f * u) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        g.DrawLines(pen, [new PointF(cx - side * r / 2, cy - r), new PointF(cx + side * r / 2, cy), new PointF(cx - side * r / 2, cy + r)]);
+    }
+    protected override void OnPaint(PaintEventArgs e) { var plain = e.Graphics.Save(); PaintFace(e); e.Graphics.Restore(plain); PageEdge.Soften(e.Graphics, this); }
+    void PaintFace(PaintEventArgs e)
     {
         var g = e.Graphics;
         Color ground = Parent!.BackColor;
@@ -450,7 +506,7 @@ internal class ActionButton : Button
         bool nav = Kind.StartsWith("nav"), primary = Kind == "primary", on = Kind == "on";
         bool selected = Kind is "navOn" or "on";
         bool toggle = Kind.StartsWith("toggle"), quiet = Kind == "quiet";
-        bool focus = Focused && ShowFocusCues;
+        bool focus = Ring(this, ShowFocusCues);
         g.SmoothingMode = SmoothingMode.AntiAlias;
 
         if (Kind == "entry") { PaintEntry(g, dpi / 96f, focus); return; }
@@ -514,7 +570,7 @@ internal class ActionButton : Button
                     int Run(string text, Font font, Color color)
                     {
                         int wide = TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.NoPadding).Width;
-                        Draw(g, text, font, new Rectangle(x, y, wide + D(2), half), color);
+                        Draw(g, text, font, new Rectangle(x, y + Foot(strong, half) - Foot(font, half), wide + D(2), half), color);
                         return wide;
                     }
                     if (Rank.Level > 0)
@@ -526,7 +582,7 @@ internal class ActionButton : Button
                     var chip = new Rectangle(x, y + (half - high) / 2, text + D(RankChip), high);
                     // A stone parts the two, as on a clasp.
                     if (Rank.Level > 0) Orb.Lozenge(g, x + D(1), y + half / 2f + (dpi / 96f), 3.2f * (dpi / 96f), 3.2f * (dpi / 96f), Obsidian.Brass);
-                    Draw(g, Rank.Set, small, new Rectangle(x + (Rank.Level > 0 ? D(10) : 0), y, text + D(2), half), Mix(Obsidian.InkMuted, Obsidian.InkSoft, light));
+                    x += Rank.Level > 0 ? D(10) : 0; Run(Rank.Set, small, Mix(Obsidian.InkMuted, Obsidian.InkSoft, light));
                 }
             }
             else Orb.Tab(g, Text, Font, ClientRectangle, Mix(Mix(Obsidian.InkMuted, Obsidian.Ink, light), Obsidian.AccentLight, Open), true);
@@ -588,6 +644,9 @@ internal class ActionButton : Button
                 using var pen = new Pen(Gold, Math.Max(1f, 1.5f * dpi / 96f));
                 g.DrawPath(pen, path);
             }
+            #if VERIFY_UI
+            if (Text.Length > 2) Theme.Cut(Text, Font, new Rectangle(0, 0, Width - D(14), Height), false);
+            #endif
             Draw(g, Text, Faces is { } faces ? under > .5f ? faces.Marked : faces.Plain : Font, ClientRectangle, fgSeg, false, true);
             return;
         }
@@ -597,10 +656,9 @@ internal class ActionButton : Button
         {
             float open = Open, near = Math.Max(light, pressAmt), u = dpi / 96f, give = pressAmt * u * 1.4f;
             var plate = new RectangleF(give, give, Math.Max(2, Width - 1 - give * 2), Math.Max(2, Height - 1 - give * 2));
-            using var shape = Round(plate, plate.Height / 2);
             Color rest = Mix(Obsidian.InkSoft, White, near), lit = Mix(Obsidian.AccentLight, White, .35f * near);
             Orb.Plate(g, plate, plate.Height / 2, u, light, pressAmt, near);
-            if (focus) { using var ring = new Pen(Gold, Math.Max(1f, 1.5f * u)); g.DrawPath(ring, shape); }
+            if (focus) Orb.Ring(g, plate, plate.Height / 2, u);
             var sign = Mix(rest, lit, open);
             if (Orb.Sign(g, Symbol, ClientRectangle, sign, D(16))) return;
             using var cog = Face(D(15), false, Obsidian.IconFamily);
@@ -662,18 +720,10 @@ internal class ActionButton : Button
         using (var bg = new SolidBrush(quiet ? Color.FromArgb((int)(230 * Math.Max(light, pressAmt)), face) : face))
         {
             float u = dpi / 96f;
-            if (primary) Orb.Seal(g, bounds, u, Gold, light, pressAmt, Enabled ? 1 : .5f);
+            if (primary) Orb.Seal(g, bounds, u, Gold, light, pressAmt, Enabled ? 1 : .5f, focus && Enabled);
             else Orb.Plate(g, bounds, rad, u, light, pressAmt, quiet ? Math.Max(light, pressAmt) : Enabled ? 1 : .5f, on ? Gold : null);
             if (Enabled && primary) PaintSheen(g, path);
-            if (focus && primary && Enabled)
-            {
-                using var outer = new Pen(Obsidian.Ink);
-                g.DrawPath(outer, path);
-                using var inner = Round(RectangleF.Inflate(bounds, -D(2), -D(2)), Math.Max(1, rad - D(2)));
-                using var fp = new Pen(Obsidian.Void, Math.Max(1, D(1)));
-                g.DrawPath(fp, inner);
-            }
-            else if (focus)
+            if (focus && !primary)
             {
                 using var pen = new Pen(Gold, Math.Max(1f, 1.5f * dpi / 96f));
                 g.DrawPath(pen, path);
@@ -681,6 +731,7 @@ internal class ActionButton : Button
         }
 
         var rect = ClientRectangle;
+        if (Text is "‹" or "›") { Way(g, Width / 2f, Height / 2f, dpi / 96f, fg, Text == "›" ? 1 : -1); return; }
         if (Symbol != "")
         {
             if (Text.Length == 0 && Orb.Sign(g, Symbol, ClientRectangle, fg, D(16))) return;
@@ -689,6 +740,11 @@ internal class ActionButton : Button
             Draw(g, Symbol, sym, new Rectangle(left, rect.Y, D(16), Height), fg, false, true);
             rect.X = left + D(20); rect.Width = Width - rect.X - D(4);
         }
+        #if VERIFY_UI
+        // A text that touches the ends of its button counts as cut. The stones of the main button need more room.
+        int free = D(primary ? 10 : 6);
+        if (Text.Length > 2 && Symbol == "") Theme.Cut(Text, Font, new Rectangle(0, 0, Width - 2 * free, Height), false);
+        #endif
         Draw(g, Text, Font, rect, fg, false, Symbol == "");
     }
 }
@@ -768,11 +824,21 @@ internal sealed partial class Sheet : Panel
         ScaleDpi = dpi; DoubleBuffered = true; BackColor = color; ForeColor = White;
         SetStyle(ControlStyles.ResizeRedraw, true);
     }
-    public void Txt(string text, int x, int y, int w, int s = 13, Color? color = null, bool bold = false, int h = 24, bool right = false, bool mono = false, bool display = false)
+    // The height a text of this kind stands on, for another one beside it.
+    internal int Foot(int size, int h = 0, bool bold = false, bool mono = false) => Theme.Foot(FontAt(size, bold, mono), h > 0 ? Px(h) : 0);
+    // A field of text shows whole lines. What is left over is shared between its upper and its lower edge.
+    internal static T Whole<T>(T box) where T : TextBoxBase
+    {
+        int spare = box.Height % Math.Max(1, Theme.Stand(box.Font).High);
+        box.SetBounds(box.Left, box.Top + spare / 2, box.Width, box.Height - spare);
+        return box;
+    }
+    public void Txt(string text, int x, int y, int w, int s = 13, Color? color = null, bool bold = false, int h = 24, bool right = false, bool mono = false, bool display = false, int? foot = null)
     {
         Sum = HashCode.Combine(Sum, text, x, y, color);
         if (bold && !mono) text = Language.Text(text);
         var f = FontAt(s, bold, mono, display); var r = new Rectangle(Pad + Px(x), Px(y), Px(w), Px(h));
+        if (foot is int line) r.Y += line - Theme.Foot(f, r.Height);
         Later(g => Draw(g, text, f, r, color ?? White, right));
     }
     internal void Wrapped(string value, Font font, Rectangle box, Color color)
@@ -781,8 +847,14 @@ internal sealed partial class Sheet : Panel
         #if VERIFY_UI
         Theme.Cut(value, font, box, true);
         #endif
-        Later(g => TextRenderer.DrawText(g, value, font, box, color, TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix |
-            TextFormatFlags.EndEllipsis | TextFormatFlags.PreserveGraphicsTranslateTransform));
+        Later(g =>
+        {
+            #if VERIFY_UI
+            Theme.Log(g, value, font, box.X, Math.Min(box.Width, TextRenderer.MeasureText(value, font, Size.Empty, TextFormatFlags.NoPadding).Width), box.Y);
+            #endif
+            TextRenderer.DrawText(g, value, font, box, color, TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix |
+                TextFormatFlags.EndEllipsis | TextFormatFlags.PreserveGraphicsTranslateTransform);
+        });
     }
 
     readonly record struct SemanticRun(string Text, int X, int Y, int W, int H, bool Highlight);
@@ -1046,6 +1118,9 @@ internal sealed partial class Sheet : Panel
     }
     public void RoundedSurface(int x, int y, int w, int h, Color fill, Color border, int radius = Obsidian.RadiusSharp)
     {
+        #if VERIFY_UI
+        Frames.Add(new(Pad + Px(x), Px(y), Px(w), Px(h)));
+        #endif
         Later(g =>
         {
             var prev = g.SmoothingMode;
@@ -1085,7 +1160,7 @@ internal sealed partial class Sheet : Panel
             MaxLength = length,
             ReadOnly = readOnly,
             TextAlign = align
-        }, x + 9, y + 7, w - 18, 18);
+        }, x + 8, y + 6, w - 16, 18);
         input.Enter += (_, _) => { focused = true; if (!readOnly) input.SelectAll(); Invalidate(new Rectangle(Pad + Px(x) - 1, Px(y) - 1, Px(w) + 2, Px(32))); };
         input.Leave += (_, _) => { focused = false; Invalidate(new Rectangle(Pad + Px(x) - 1, Px(y) - 1, Px(w) + 2, Px(32))); };
         return input;
@@ -1096,9 +1171,11 @@ internal sealed partial class Sheet : Panel
         if (onChange != null) c.CheckedChanged += (_, _) => onChange(c.Checked);
         return c;
     }
-    public TextBox Field(string title, string value, int x, int y, int w, int length = 50, bool readOnly = false, bool mono = false)
+    // The name above a field, or above a button that stands among fields.
+    public void FieldName(string title, int x, int y, int w) => Txt(FocusArt.Caption(title), x, y, w, 12, Muted, true, 18, false, true);
+    public TextBox Field(string title, string value, int x, int y, int w, int length = 50, bool readOnly = false, bool mono = false, string? caption = null)
     {
-        Txt(FocusArt.Caption(title), x, y, w, 12, Muted, true, 18, false, true);
+        FieldName(caption ?? title, x, y, w);
         bool focused = false;
         Later(g =>
         {
@@ -1114,7 +1191,7 @@ internal sealed partial class Sheet : Panel
             AccessibleName = title,
             MaxLength = length,
             ReadOnly = readOnly
-        }, x + 8, y + 29, w - 16, 20);
+        }, x + 8, y + 28, w - 16, 20);
         input.Enter += (_, _) => { focused = true; input.SelectAll(); Invalidate(new Rectangle(Pad + Px(x), Px(y + 21), Px(w) + 2, Px(33))); };
         input.Leave += (_, _) => { focused = false; Invalidate(new Rectangle(Pad + Px(x), Px(y + 21), Px(w) + 2, Px(33))); };
         return input;
@@ -1136,7 +1213,7 @@ internal sealed partial class Sheet : Panel
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Point Origin { get; set; }
     protected override void OnPaintBackground(PaintEventArgs e) => Backdrop.Under(e.Graphics, this, BackColor);
-    protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); foreach (var draw in drawings) draw(e.Graphics); }
+    protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); foreach (var draw in drawings) draw(e.Graphics); PageEdge.Soften(e.Graphics, this); }
     protected override void Dispose(bool disposing) { if (disposing) { StopSheetMotion(); StopMarkers(); } base.Dispose(disposing); if (disposing) { foreach (var f in fonts.Values) f.Dispose(); foreach (var f in own) f.Dispose(); } }
 }
 
@@ -1154,11 +1231,54 @@ internal sealed class LensMenuRenderer : ToolStripProfessionalRenderer
         e.TextColor = e.Item.Enabled ? (e.Item.Selected ? Color.White : Obsidian.Ink) : Obsidian.InkGhost;
         if (e.Item.Owner is AnimatedMenu menu)
         {
+            if (menu.Current == e.Item) e.TextColor = e.Item.Selected ? Obsidian.AccentLight : Gold;
             int inset = (int)Math.Round(Inset * menu.Dpi / 96d);
             Theme.Draw(e.Graphics, e.Item.Text ?? "", menu.Font, new Rectangle(inset, 0, e.Item.Width - inset, e.Item.Height), e.TextColor);
             return;
         }
+        // Windows lays the letters at the top of their room. They stand in the middle of the line, and the keys of a command are quieter than its name.
+        if (e.Item.Enabled && e.Text != e.Item.Text) e.TextColor = Obsidian.InkMuted;
+        e.TextRectangle = new(e.TextRectangle.X, 0, e.TextRectangle.Width, e.Item.Height);
+        e.TextFormat = e.TextFormat & ~TextFormatFlags.Bottom | TextFormatFlags.VerticalCenter;
         base.OnRenderItemText(e);
+    }
+    // What is on carries the stone of a check box, and what opens further has the arrow of a line in a list.
+    protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+    {
+        float u = e.Item.Owner!.DeviceDpi / 96f, size = 9 * u; var at = e.ImageRectangle; var state = e.Graphics.Save();
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        Orb.Stone(e.Graphics, new(at.X + (at.Width - size) / 2, at.Y + (at.Height - size) / 2, size, size), Gold, e.Item.Selected ? 1 : 0, e.Item.Enabled ? 1 : .45f);
+        e.Graphics.Restore(state);
+    }
+    protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+    {
+        if (e.Item?.Owner is not { } owner || e.Direction != ArrowDirection.Right) { e.ArrowColor = Obsidian.InkSoft; base.OnRenderArrow(e); return; }
+        float u = owner.DeviceDpi / 96f, r = 3.6f * u, x = e.ArrowRectangle.X + e.ArrowRectangle.Width / 2f, y = e.ArrowRectangle.Y + e.ArrowRectangle.Height / 2f; var state = e.Graphics.Save();
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var pen = new Pen(e.Item.Selected ? Gold : Obsidian.InkSoft, 1.5f * u) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+            e.Graphics.DrawLines(pen, [new PointF(x - r / 2, y - r), new PointF(x + r / 2, y), new PointF(x - r / 2, y + r)]);
+        e.Graphics.Restore(state);
+    }
+    protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+    {
+        e.Graphics.Clear(Obsidian.Surface); Orb.Rule(e.Graphics, 0, e.Item.Width, e.Item.Height / 2f, e.Item.Owner!.DeviceDpi / 96f, .5f);
+    }
+    // The menu beside the clock is made by Windows. It takes the letters and the room between the lines from here.
+    internal static void Dress(ToolStripDropDown menu)
+    {
+        string look = $"{menu.DeviceDpi} {Obsidian.Booked}"; var old = menu.Tag is string ? menu.Font : null;
+        // The lists that open from it follow once they are filled.
+        if (menu.Tag == null) foreach (var line in menu.Items.OfType<ToolStripMenuItem>())
+        {
+            line.DropDownOpening += (_, _) => Space(line.DropDown); line.DropDownOpened += (_, _) => Theme.RoundCorners(line.DropDown);
+        }
+        if (!look.Equals(menu.Tag)) { menu.Font = Obsidian.CreateFont((int)Math.Round(14 * menu.DeviceDpi / 96d)); menu.Tag = look; old?.Dispose(); }
+        Space(menu);
+    }
+    static void Space(ToolStripDropDown menu)
+    {
+        int room = (int)Math.Round(4 * menu.DeviceDpi / 96d);
+        foreach (var item in menu.Items.OfType<ToolStripMenuItem>()) item.Padding = new(0, room, 0, room);
     }
     sealed class MenuColors : ProfessionalColorTable
     {
@@ -1189,7 +1309,7 @@ internal sealed class ChoiceList : ActionButton
         Click += (_, _) =>
         {
             var original = Items;
-            Home.Choose(i => { if (!IsDisposed && Items == original) Pick(i); }, original, this);
+            Home.Choose(i => { if (!IsDisposed && Items == original) Pick(i); }, original, this, current: SelectedIndex);
         };
     }
     internal void Options(string[] values, int index = -1)

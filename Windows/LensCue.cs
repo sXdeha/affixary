@@ -4,6 +4,11 @@ namespace Lens;
 
 internal readonly record struct LensCue(int Id,string Text,Color Ink)
 {
+    // An orb and a headline say the verdict alone. What is missing stands below them.
+    int Gap=>Id==17?Text.IndexOf(" · ",StringComparison.Ordinal):-1;
+    internal string Word=>Gap>0?Text[..Gap]:Text;
+    internal string Missing=>Gap>0?Text[(Gap+3)..]:"";
+
     // Already worn, already saved or already being judged.
     internal const int Known=14;
     // A skill gem was copied. Only the Obsidian look has this sign and its sound.

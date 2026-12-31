@@ -65,7 +65,7 @@ public static partial class Words
     public static string DescPreferGold => English ? "Prefer Gold over disenchant shards on low-value items." : "Düşük değerli eşyalarda shard yerine Gold değerini öne alır.";
     public static string TitleAutoProgress => English ? "Read level from game log" : "Seviyeyi oyun günlüğünden al";
 
-    public static string DescShortcutInspect => English ? "Inspect the current clipboard item immediately." : "Panodaki eşyayı anında değerlendirir.";
+    public static string DescShortcutInspect => English ? "Judges the item in your clipboard right away." : "Panodaki eşyayı anında değerlendirir.";
     public static string DescShortcutConfirm => English ? "Records a suggested item as worn, or adds a gem you just copied." : "Önerilen eşyayı takılı olarak kaydeder, yeni kopyaladığın gem'i build'ine ekler.";
     public static string DescShortcutManualActive => English ? "Active in manual transfer mode." : "Manuel aktarım yönteminde etkindir.";
     public static string BuiltInShortcutsTitle => English ? "Built-in shortcuts" : "Yerleşik kısayollar";
@@ -73,11 +73,11 @@ public static partial class Words
         ? "F8 Details   ·   Ctrl+F Search history   ·   Ctrl+1/2/3 Navigation   ·   Ctrl+L Session   ·   Ctrl+D Diagnostics"
         : "F8 Detaylar   ·   Ctrl+F Geçmişte ara   ·   Ctrl+1/2/3 Gezinme   ·   Ctrl+L Oturum   ·   Ctrl+D Tanılama";
 
-    public static string DescDiagnostics => English ? "Inspect runtime metrics, storage integrity and route status." : "Çalışma metrikleri, veri bütünlüğü ve bağlantı özeti.";
+    public static string DescDiagnostics => English ? "Connection, memory use and saved files at a glance." : "Bağlantı, bellek kullanımı ve kayıtların durumu.";
     public static string OpenDiagnostics => English ? "Open diagnostics" : "Tanılamayı aç";
     public static string DescDataFolder => English ? "Local folder where profiles and settings are stored." : "Profil ve ayar dosyalarının saklandığı yerel klasör.";
     public static string OpenFolder => English ? "Open folder" : "Klasörü aç";
     public static string LabelVersion => English ? "Application version" : "Uygulama sürümü";
-    public static string DescExitApp => English ? "Stop clipboard listening and close the tray icon." : "Pano izlemeyi durdurur ve uygulamayı kapatır.";
+    public static string DescExitApp => English ? "Stops reading copied items and closes the app." : "Kopyalanan eşyaları okumayı bırakır ve uygulamayı kapatır.";
     public static string ExitShort => English ? "Exit" : "Çıkış";
 }

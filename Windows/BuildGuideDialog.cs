@@ -169,10 +169,10 @@ internal sealed class BuildGuideDialog : Form
         }
         else
         {
-            s.Label(Words.GuideTextLabel, 0, y, w - 336);
-            var fileBtn = s.Button(Words.GuideLoadSavedFile, w - 334, y - 6, 174, LoadSavedFile, "", 28);
+            s.Label(Words.GuideTextLabel, 0, y, w - 390);
+            var fileBtn = s.Button(Words.GuideLoadSavedFile, w - 386, y - 6, 190, LoadSavedFile, "", 28);
             fileBtn.Enabled = !busy;
-            var clipBtn = s.Button(hasText ? Words.GuideAppendTab : Words.GuideImportClipboard, w - 154, y - 6, 154,
+            var clipBtn = s.Button(hasText ? Words.GuideAppendTab : Words.GuideImportClipboard, w - 188, y - 6, 188,
                 () => ImportFromClipboard(append: hasText), !hasText ? "primary" : "", 28);
             clipBtn.Enabled = !busy;
 
@@ -190,7 +190,7 @@ internal sealed class BuildGuideDialog : Form
                 Enabled = !busy,
                 AccessibleName = Words.GuideTextLabel
             }, 10, y + 34, w - 20, 152);
-            DarkScroll(box);
+            DarkScroll(Sheet.Whole(box));
             // A pasted code is longer than the usual limit of a text field.
             box.MaxLength = 0;
             box.TextChanged += (_, _) =>
@@ -218,12 +218,13 @@ internal sealed class BuildGuideDialog : Form
         if (statusText != "")
         {
             s.Card(0, y, w, 50, 14, statusWarn ? Warn : null);
-            s.Wrapped(statusText, s.FontAt(12), new Rectangle(s.Px(16), s.Px(y + 8), s.Px(w - 32), s.Px(36)), statusWarn ? Warn : Mint);
+            int tall = Math.Min(38, s.TextHeight(statusText, w - 32, 12));
+            s.Wrapped(statusText, s.FontAt(12), new Rectangle(s.Px(16), s.Px(y + (50 - tall) / 2), s.Px(w - 32), s.Px(tall + 4)), statusWarn ? Warn : Mint);
             y += 60;
         }
         else
         {
-            s.Wrapped(Words.GuideTextHint, s.FontAt(12), new Rectangle(0, s.Px(y), s.Px(w), s.Px(36)), Muted);
+            s.Wrapped(tab == 0 ? Words.GuideUrlHint : Words.GuideTextHint, s.FontAt(12), new Rectangle(0, s.Px(y), s.Px(w), s.Px(36)), Muted);
             y += 40;
         }
 
@@ -254,8 +255,9 @@ internal sealed class BuildGuideDialog : Form
             s.Card(0, y, w, 54, 14, coverage.PossiblyIncomplete ? Warn : null);
             s.Dot(12, y + 23, 8, covInk);
             int appendW = 166;
-            s.Wrapped(covText, s.FontAt(12), new Rectangle(s.Px(26), s.Px(y + 8), s.Px(w - appendW - 38), s.Px(40)), covInk);
-            var addTab = s.Button(Words.GuideAppendTab, w - appendW - 8, y + 12, appendW, () => ImportFromClipboard(append: true), "", 28);
+            int covH = Math.Min(40, s.TextHeight(covText, w - appendW - 38, 12));
+            s.Wrapped(covText, s.FontAt(12), new Rectangle(s.Px(26), s.Px(y + (54 - covH) / 2), s.Px(w - appendW - 38), s.Px(covH + 4)), covInk);
+            var addTab = s.Button(Words.GuideAppendTab, w - appendW - 8, y + 13, appendW, () => ImportFromClipboard(append: true), "", 28);
             addTab.Enabled = !busy;
             y += 64;
 
@@ -274,7 +276,7 @@ internal sealed class BuildGuideDialog : Form
                     Font = s.FontAt(12),
                     Text = guideText[..Math.Min(guideText.Length, 2400)].Replace("\n", Environment.NewLine)
                 }, 10, y + 8, w - 20, 80);
-                DarkScroll(preview);
+                DarkScroll(Sheet.Whole(preview));
                 y += 106;
             }
         }
