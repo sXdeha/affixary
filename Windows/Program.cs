@@ -11,6 +11,7 @@ internal static class Program
         #if VERIFY_UI
         if(args.Length==2 && args[0]=="--isolated-bridge"){VerifyWorkflow.Isolated(args[1]);return;}
         #endif
+        Haste.For(Haste.Start);
         ApplicationConfiguration.Initialize();
         // The menu, a card or a wide button gets the picture it is painted in from one that stays. By default anything larger than
         // a small button would ask Windows for new memory with every painting.
@@ -61,6 +62,7 @@ internal static class Program
         if(args.Length==2 && args[0]=="--waits"){MotionRecorder.Waits(args[1]);return;}
         if(args.Length==2 && args[0]=="--switch"){VerifyPolish.Switch(args[1]);return;}
         if(args.Length==2 && args[0]=="--latency"){VerifyLatency.Run(args[1]);return;}
+        if(args.Length==2 && args[0]=="--start"){VerifyStart.Run(args[1]);return;}
         if(args.Length==2 && args[0]=="--say"){VerifySay.Run(args[1]);return;}
         if(args.Length==2 && args[0]=="--verify"){ Verify.Run(args[1]); return; }
         #endif
@@ -75,9 +77,8 @@ internal static class Program
         Store? store=null;
         try{
             // A Data folder that Windows does not let us list is told like any other problem of the record.
-            store=Store.Resolve(AppContext.BaseDirectory,Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
-            var state=store.Load();bool connect=false;
+            var state=Opening.Read(()=>(store=Store.Resolve(AppContext.BaseDirectory,Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory))).Load());bool connect=false;
             Words.Apply(state);
             if(store.IsFresh){
                 using var welcome=new FirstRun(state);
@@ -106,7 +107,7 @@ internal sealed class KeySink : NativeWindow,IDisposable
     public Action<int>? Pressed;
     public KeySink()=>CreateHandle(new CreateParams{Parent=new IntPtr(-3)});
     protected override void WndProc(ref Message m){
-        if(m.Msg==0x312)Pressed?.Invoke(m.WParam.ToInt32());
+        if(m.Msg==0x312){Haste.For(Haste.Moment);Pressed?.Invoke(m.WParam.ToInt32());}
         base.WndProc(ref m);
     }
     public static string? From(Keys data){

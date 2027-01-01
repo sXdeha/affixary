@@ -7,6 +7,8 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationIcon>lens.ico</ApplicationIcon>
     <AssemblyTitle>Affixary</AssemblyTitle>
+    <!-- .NET would compile busy code twice, once only to watch it. That took a second of the processor after every start and made nothing here faster. -->
+    <TieredPGO>false</TieredPGO>
     <Product>Affixary</Product>
     <DefineConstants Condition="'$(VerifyUI)'=='true'">$(DefineConstants);VERIFY_UI</DefineConstants>
   </PropertyGroup>

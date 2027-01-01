@@ -1,4 +1,6 @@
-param([switch]$UI,[switch]$Archives)
+# Tests, compiles and packs the app. The packages are written to outputs as AffixarySetup.exe and AffixaryUpdate.exe.
+# Only a release writes them with the number of the version as well, so a trial never replaces a package that players already have.
+param([switch]$UI,[switch]$Archives,[switch]$Final)
 $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try {
@@ -20,6 +22,7 @@ try {
     }
     dotnet publish Windows/Affixary.csproj -c Release -p:VerifyUI=false -p:DebugType=None -p:DebugSymbols=false --artifacts-path "$stage\artifacts" -o $app --no-self-contained
     if ($LASTEXITCODE) {throw 'Publish failed.'}
+    & "$PSScriptRoot\scripts\Ahead.ps1" $app
     Copy-Item -Path 'Packaging\*' -Destination $app
     Copy-Item -LiteralPath README.md -Destination $app
     Set-Content -LiteralPath (Join-Path $app 'portable.flag') -Value 'Local profiles in Data'
@@ -37,12 +40,13 @@ try {
     & "$PSScriptRoot\Updater\CheckPaths.ps1" -Package $updater
     Copy-Item -LiteralPath $updater -Destination $out -Force
     $version=([xml](Get-Content -Raw Directory.Build.props)).Project.PropertyGroup.Version
-    Copy-Item -LiteralPath $updater -Destination (Join-Path $out "AffixaryUpdate-$version.exe") -Force
+    if($Final){Copy-Item -LiteralPath $updater -Destination (Join-Path $out "AffixaryUpdate-$version.exe") -Force}
     $setup=Join-Path $stage "AffixarySetup-$version.exe"
     & $compiler '/nologo' '/target:winexe' '/optimize+' '/platform:x64' '/codepage:65001' '/win32icon:Windows\lens.ico' "/out:$setup" @payload "/resource:$app\Uninstall.cmd,payload.Uninstall.cmd" $stamp 'Updater\Setup.cs' 'Updater\Runtime.cs'
     if ($LASTEXITCODE) {throw 'Setup build failed.'}
     & "$PSScriptRoot\Updater\CheckPaths.ps1" -Package $setup
-    Copy-Item -LiteralPath $setup -Destination $out -Force
+    Copy-Item -LiteralPath $setup -Destination (Join-Path $out 'AffixarySetup.exe') -Force
+    if($Final){Copy-Item -LiteralPath $setup -Destination $out -Force}
     if(!$Archives){Write-Output "Ready: $app";return}
     Compress-Archive -LiteralPath $app -DestinationPath (Join-Path $out "Affixary-$version-win-x64.zip") -Force
     Write-Output "Output: $out"

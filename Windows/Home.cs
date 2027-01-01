@@ -122,7 +122,7 @@ internal sealed partial class Home : Form
             Warmup.Start();
             var area = Screen.FromControl(this).WorkingArea;
             FitWindow(area);
-            CenterToScreen(); ready = true; RefreshPage();
+            Haste.For(Haste.Moment); CenterToScreen(); ready = true; RefreshPage();
         };
         ResizeEnd += (_, _) => { holding = false; Land(); if (flight == null && WindowState == FormWindowState.Normal) resting = Bounds; ResizeContent(true); };
         bool minimized = false;

@@ -44,7 +44,9 @@ internal static class VerifyLatency {
         // LENS_ONLY=window: the home page stands open beside the game and follows.
         Home? home=null;var old=ActionButton.MotionOverride;ActionButton.MotionOverride=true;
         if(Environment.GetEnvironmentVariable("LENS_ONLY")=="window"){home=MotionRecorder.ShowRealHome(app,0,928,624);app.Window=home;for(long end=Environment.TickCount64+2500;Environment.TickCount64<end;){Application.DoEvents();Thread.Sleep(2);}}
-        for(int i=0;i<6;i++){
+        // LENS_ITEMS=2 stops after the first items of the session.
+        int items=int.TryParse(Environment.GetEnvironmentVariable("LENS_ITEMS"),out int few)?few:6;
+        for(int i=0;i<items;i++){
             var item=Reader.Parse(gear.Replace("Old Trail","New Trail "+i).Replace("+10","+"+(40+i)));
             echo.Calls=0;app.Replies.Clear();
             using var jit=i==0 && Environment.GetEnvironmentVariable("LENS_JIT")!=null?new Compiled():null;var spent=System.Runtime.JitInfo.GetCompilationTime(true);long made=System.Runtime.JitInfo.GetCompiledMethodCount(true);

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.23.10
+
+Affixary opens in about half the time.
+
+- **The window is there sooner.** On the PC it was measured on, it takes 0.3 seconds now. It used to be 0.7.
+- **The card shows up faster after a copy,** and stutters less when the verdict comes in. You notice it most on the first item of a session.
+- **Less work in the background** during the first seconds after the start.
+- The download grew from 2.7 to 6 MB. That's the price for the faster start.
+
 ## 1.23.9
 
 A smoother app, and verdicts that always say why.

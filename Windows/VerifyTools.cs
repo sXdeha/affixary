@@ -9,6 +9,7 @@ internal static class VerifyTools {
     static string Gear(string kind,string name,string shown,string mods)=>$"Item Class: {kind}\nRarity: Rare\n{name}\nTest Base\n--------\n{shown}\n--------\nItem Level: 82\n--------\n{mods}";
     internal static void Run(string folder,Action<bool,string> check){
         VerifyGuide.Run(folder,check);
+        Start(folder,check);
         foreach(string lang in new[]{"tr","en"}){
             string dir=Path.Combine(folder,"tools-"+Guid.NewGuid().ToString("N"));
             using(var app=Showcase.Make(dir)){
@@ -30,6 +31,20 @@ internal static class VerifyTools {
                 Code(folder,app,check,lang);
             }
         }
+    }
+    // The record is read beside the first work of the window. What comes back, and what goes wrong, has to be the same as when it is read alone.
+    static void Start(string folder,Action<bool,string> check){
+        string dir=Path.Combine(folder,"start-"+Guid.NewGuid().ToString("N"));using(Showcase.Make(dir))MotionRecorder.Seed(dir);
+        Store? store=null;string alone=JsonSerializer.Serialize(new Store(dir).Load()),beside=JsonSerializer.Serialize(Opening.Read(()=>(store=new Store(dir)).Load()));
+        check(alone==beside && alone.Length>2000 && store is{IsFresh:false},$"a record read beside the first work of the window is the same record {alone.Length}");
+        File.WriteAllText(Path.Combine(dir,"profiles.json"),"{ not a record");
+        string Told(Func<State> read){try{read();return "nothing";}catch(Exception e){return e.GetType().Name+" "+e.Message;}}
+        string first=Told(()=>new Store(dir).Load()),second=Told(()=>Opening.Read(()=>new Store(dir).Load()));
+        check(first==second && first!="nothing",$"and a broken one is told in the same words: {second}");
+        // The wish for the fast cores ends by itself, and a long one is not cut by a short one that follows.
+        Haste.Rest();bool? before=Haste.TestFast;Haste.For(700);Haste.For(50);bool? during=Haste.TestFast;Thread.Sleep(250);bool? still=Haste.TestFast;
+        long limit=Environment.TickCount64+4000;while(Haste.TestFast==true && Environment.TickCount64<limit)Thread.Sleep(20);
+        check(before is null || before==false && during==true && still==true && Haste.TestFast==false,$"the fast cores are asked for only for a moment {before} {during} {still} {Haste.TestFast}");
     }
     static void Search(string folder,Session app,Action<bool,string> check,string lang){
         using(var home=new Home(app,5)){

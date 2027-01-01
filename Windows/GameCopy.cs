@@ -130,6 +130,7 @@ internal sealed partial class GameCopy:NativeWindow,IDisposable
         if(!fromGameProcess && (!Pressed(Keys.ControlKey)||!Pressed(Keys.C)))return;
         var ticket=new CopyTicket(id,window,game);
         if(!Current(ticket))return;
+        Haste.For(Haste.Moment);
         app.OnGame(game);
         source=window;sourceProcess=game;
         pendingCopy=ticket;copyPoint=PointInGame(window);retries=0;carried=previous;

@@ -227,6 +227,8 @@ internal sealed class OverlayClose : Form
         pressed = false; Capture = false;
         base.OnMouseUp(e);
         if (popup.IsDisposed) return;
+        // The card never takes the focus, so a press on it is not a press in the window in front.
+        if (action != Tool.None) Haste.For(Haste.Moment);
         switch (action)
         {
             case Tool.Close: popup.DismissPanel(); break;

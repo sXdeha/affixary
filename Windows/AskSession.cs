@@ -343,6 +343,7 @@ internal sealed partial class Session {
             if(response.Error==ApiError.None)await Pairing.Join(request,P,S,model,response.Text,Finds(group[0]),Known,body=>selected.Send(transport,model,secret,body,job.Token),Mine);
             if(!Mine())return;
             string detail=response.Detail;
+            Haste.For(Haste.Moment);
             held=Window;held?.Hold();
             if(response.Error==ApiError.None)success=Accept(request,response.Text,Math.Max(1,Environment.TickCount64-SentAt),out detail);
             if(!success){

@@ -15,6 +15,7 @@ internal sealed partial class Session {
 
     internal void RefreshChat(){if(!closing && Window?.Page==0)Window.RefreshPage();}
     internal void Enqueue(Item item){
+        Haste.For(Haste.Moment);
         if(!item.Vendor && Queue.Count==0 && !Asking && TryCache([item]))return;
         if(!Configured || !AutoAsk || queueUnavailable){Status(queueUnavailable?Words.JournalError:Words.KeyInvalid,true,true);return;}
         if(item.Raw.Length>18000){Failure(Words.QueueFull);Status(Words.DraftTooLong,true,true);return;}

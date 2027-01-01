@@ -628,7 +628,7 @@ internal static class MotionRecorder
     internal static Home ShowRealHome(Session app, int startPage, int w, int h)
     {
         var home = new Home(app, startPage) { StartPosition = FormStartPosition.Manual, FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, Opacity = .01 };
-        SetWindowLongW(home.Handle, -20, GetWindowLongW(home.Handle, -20) | 0x20);
+        LetThrough(home);
         home.Show();
         for (int i = 0; i < 6; i++) { Application.DoEvents(); Thread.Sleep(10); }
         home.Location = Screen.PrimaryScreen!.Bounds.Location;
@@ -636,6 +636,12 @@ internal static class MotionRecorder
         Application.DoEvents();
         return home;
     }
+
+    // The mouse reaches what lies below, and the keyboard stays where it is.
+    internal static void LetThrough(Home home) { home.TestQuiet = true; SetWindowLongW(home.Handle, -20, GetWindowLongW(home.Handle, -20) | 0x20); }
+
+    // The invented record, written the way the app writes it.
+    internal static void Seed(string dir) { using var app = MakeDemoSession(dir); new Store(dir).Save(app.S); }
 
     static Home ShowOffscreenHome(Session app, int startPage, int w, int h)
     {
